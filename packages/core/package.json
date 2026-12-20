@@ -1,0 +1,13 @@
+{
+  "name": "@traitverse/core",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@traitverse/schema": "workspace:*"
+  },
+  "version": "0.0.0",
+  "exports": {
+    "./package.json": "./package.json",
+    "./*": "./src/*.ts"
+  }
+}

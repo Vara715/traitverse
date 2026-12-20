@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/schema"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/content"
+    },
+    {
+      "path": "packages/renderer"
+    },
+    {
+      "path": "apps/web"
+    },
+    {
+      "path": "tsconfig.tools.json"
+    }
+  ]
+}
