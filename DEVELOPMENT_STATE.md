@@ -2,14 +2,27 @@
 
 ## Phase 0 · inspection and design
 
-Inspected on 2026-12-20 on `hybrid/t_6dbef91a34` at `c05244b5ba51e8e033a43b53b77b6402ce1747f9`. The task worktree and index were clean at entry.
+Inspected on 2026-12-20 on `hybrid/t_38ce9dfd6e` at `1f6a3b997dc45bc8b6f3be1f16dc03b7ae16e39b`. This retry inherited unstaged edits to DEVELOPMENT_STATE.md, HANDOFF.md and docs/ARCHITECTURE.md. The index was clean and the task checkout had no untracked files.
+
+**First incomplete slice.** Browser Quick Start should launch six named agents on one seeded obstacle course and show rankings from their recorded goal crossings. Today the two setup controls live in separate worktrees. The integration owner’s first step is to bring those controls into one verifiable web workspace.
 
 | What was inspected | Finding |
 | --- | --- |
-| Tracked files | Five files in HEAD. README.md contains only the project title. DEVELOPMENT_STATE.md, HANDOFF.md, docs/ARCHITECTURE.md and docs/adr/0001-authoritative-core.md are tracked documents. The supplied excerpts describe an earlier checkout. |
-| Working code and package boundaries | No application code, package manifests, workspace, lockfile, tests or CI workflow. No reusable implementation of simulation, validation, transport, rendering or storage was found. |
-| Reusable decisions | The [architecture](docs/ARCHITECTURE.md) and [accepted ADR](docs/adr/0001-authoritative-core.md) specify the core API, seed and tick rules, worker protocol and ownership. All package paths there are proposed. |
+| Tracked files | Five files in HEAD. README.md contains only the project title. DEVELOPMENT_STATE.md, HANDOFF.md, docs/ARCHITECTURE.md and docs/adr/0001-authoritative-core.md are tracked documents. |
+| Working code and package boundaries | This worktree has no application code, manifests, lockfile, tests or CI. Two sibling worktrees contain uncommitted workspace implementations, described below. |
+| Reusable decisions | The [architecture](docs/ARCHITECTURE.md) and [accepted ADR](docs/adr/0001-authoritative-core.md) specify the core API, seed and tick rules, worker protocol and ownership. The sibling scaffolds reserve those package names. Gameplay contracts and behavior remain open. |
 | Requirements source | DEVELOPMENT_PROMPT.md is absent from this worktree. The complete 18-section original is in the main checkout at `/data/traitverse/DEVELOPMENT_PROMPT.md`, ignored by its untracked .gitignore. Verified SHA-256 `154401544591cca4c850c522876687eef4d3a3e28999c8be61aee7563fb4f7e1`. The release summary below travels with the repository. |
+
+## Implementation found outside this branch
+
+| Linked worktree | Source inspected | Verification evidence |
+| --- | --- | --- |
+| `t_a9d30152ac` at `31eb40f` | Untracked pnpm workspace, lockfile, CI, four shared package manifests, Vite/React web app and smoke tests. The app charts Balanced and Focused trait weights and saves the selected profile to IndexedDB. Phaser is a renderer dependency. | A direct Node import of `apps/web/src/profiles.ts` returned six weights totaling 12 per profile, with Discipline weights of 2 and 4 respectively. The sibling state records a frozen lockfile-only check, clean lint, core typecheck and three passing unit cases. Its full install lacked Phaser, idb-keyval, Zustand and Zod after registry DNS failed. Full web typecheck, production build, browser persistence smoke and hosted CI still need a passing run. |
+| `t_096a6e941b` at `7e2b46f` | Untracked pnpm workspace with a different lockfile and Vite version. The setup component defaults to six numbered circles and lets the player select 2–10. The four shared-package entry files export empty modules. | Its handoff records lint, shared-package typecheck and TSX transpilation. Frozen install, full web typecheck and browser execution are unverified. Preserve the lineup behavior when integrating setup. |
+
+Neither scaffold contains a seeded course, simulation step, worker, arena or finish events. The profile and lineup controls are reusable setup work. The accepted fixed-tick ADR still governs the first playable slice.
+
+**Checks reproduced on this retry.** In `t_a9d30152ac`, the direct Node profile check, Oxlint and the core TypeScript check all exited 0. The core check covers the compiler guard against host globals. The three Vitest results above come from the sibling’s verification record. Its full typecheck stopped in the web project and Vite could not load the build config after the incomplete install. See the [handoff](HANDOFF.md#checks-reproduced-on-this-retry) for commands.
 
 ## Product contract and release gates
 
@@ -24,19 +37,19 @@ Inspected on 2026-12-20 on `hybrid/t_6dbef91a34` at `c05244b5ba51e8e033a43b53b77
 
 | Area | Observed on Linux x86_64 | Consequence for bootstrap |
 | --- | --- | --- |
-| JavaScript | Node 26.14.0, npm 12.2.3, pnpm 10.28.0. Corepack, tsc, Vite and Playwright CLI absent from PATH. | Pin the installed pnpm version in the root manifest. Install build and test tools as workspace dependencies. |
-| Browsers | Firefox 161.0.1 and Brave 139.1.81.135 on PATH. Playwright cache contains Chromium and headless shell revision 1259. Shell reports Chrome for Testing 160.0.8195.19. | Use an installed browser for the first visual check. For E2E, match the browser revision to the pinned Playwright runner and verify a launch. Only version probes ran here. |
+| JavaScript | Node 26.14.0, npm 12.2.3, pnpm 10.28.0. Corepack, tsc, Vite and Playwright CLI absent from PATH. | Both sibling manifests pin this pnpm version. Install build and test tools as workspace dependencies. |
+| Browsers | Firefox 161.0.1 and Brave 139.1.81.135 on PATH. Playwright cache contains Chromium and headless shell revision 1259. Shell reports Chrome for Testing 160.0.8195.19. | Use an installed browser for the first visual check. The newer scaffold pins Playwright 1.56.1, which requests shell revision 1194. Provision its matching shell for E2E. Only version probes ran here. |
 | Native build | Rust/Cargo 1.97.1, installed Rust target x86_64-unknown-linux-gnu, GCC 16.2.1, Clang 23.1.5, CMake 4.5.1, Ninja 1.13.2, Make 4.4.1, Python 3.14.10. | Web and worker can be built independently of desktop packaging. |
 | Linux desktop | GTK 3.24.52 and libsoup 3.8.1 visible to pkg-config. No webkit2gtk-4.1 or javascriptcoregtk-4.1 metadata, no cargo-tauri on PATH. | Recheck Linux Tauri 2 prerequisites at the desktop milestone. |
 
-**First missing prerequisite.** The installed pnpm responds to a version probe. The project still needs manifests, dependency resolution and a lockfile before an install or build can be verified. No project scripts or runnable browser page exist yet.
+**Runtime for the first verification.** Both worktrees select Node 26.14.0 and pnpm 10.28.0. The profile workspace also admits Node `^22.12.0 || ^24.0.0 || ^26.0.0` in its manifest. The verification target is Linux x86_64 with the installed Node version for headless execution and Playwright 1.56.1’s Chromium 141.0.7390.37 headless shell for the browser worker. Determinism on that pair is pending the same-engine, same-config, same-seed and same-command comparison.
 
 ## Shortest path to the visible run
 
 | Order | Work and observable exit condition |
 | --- | --- |
-| 1 · Workspace and contracts | Use the installed pnpm. Create root scripts and workspaces, then define versioned config, commands, snapshots and events. Validate one reachable obstacle course with a fork, six preset characters, equal starting capabilities and an explicit seed. Gate on frozen install and green CI, including schema tests. |
+| 1 · Workspace and contracts | Integrate the existing workspace, verify its full pipeline, then define versioned config, commands, snapshots and events. Validate one reachable obstacle course with a fork, six preset characters, equal starting capabilities and an explicit seed. Gate on frozen install and green CI, including schema tests. |
 | 2 · Headless obstacle run | Advance fixed ticks using limited observations, trait-weighted action choices, navigation and collision-safe movement. On the reference seed, all six reach the goal within the scenario tick limit. Run twice and compare ordered event digests and finish ticks. Exercise timeout separately and show unfinished participants as DNF. |
 | 3 · Visible obstacle run | Quick Start loads that same config in a worker. Draw six named agents and obstacles in Phaser. Observe continuous movement, pause, single-step and resume to a results view derived from finish events. Verify the browser and headless runs agree on finish ticks, ties and DNF for identical inputs, also at a second speed. Capture the command, seed, result and browser evidence in the handoff. |
 
-Phase 0 inspection is complete. Workspace install and CI are the first open gates. The six-agent run and all later gameplay gates are pending. The [handoff](HANDOFF.md) gives the exact resume commands.
+Phase 0 inspection is complete. Workspace integration, frozen install and CI are the first open gates. The six-agent run and all later gameplay gates are pending. The [handoff](HANDOFF.md) gives the exact resume commands.
