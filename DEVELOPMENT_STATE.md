@@ -2,9 +2,14 @@
 
 ## Phase 0 · inspection and design
 
-Inspected on 2026-12-20 at `8b3d24c1a7f5b1f9755e3ab93596ed8ee22d4663` (“first commit”), branch `hybrid/t_4609d22578`. HEAD contains only a title in README.md. The retry started with an unstaged README edit and five untracked files: DEVELOPMENT_PROMPT.md, this state, HANDOFF.md, docs/ARCHITECTURE.md and docs/adr/0001-authoritative-core.md. The staged diff was empty. No executable game, workspace, lockfile, tests, CI workflow or AGENTS.md was present.
+Inspected on 2026-12-20 on `hybrid/t_6dbef91a34` at `c05244b5ba51e8e033a43b53b77b6402ce1747f9`. The task worktree and index were clean at entry.
 
-The main checkout at the same revision holds the original 18-section specification, ignored by its untracked .gitignore. This checkpoint owns the state, handoff, architecture and ADR. The [handoff](HANDOFF.md) records recovery of the inherited drafts. The product contract below can be read in a fresh checkout.
+| What was inspected | Finding |
+| --- | --- |
+| Tracked files | Five files in HEAD. README.md contains only the project title. DEVELOPMENT_STATE.md, HANDOFF.md, docs/ARCHITECTURE.md and docs/adr/0001-authoritative-core.md are tracked documents. The supplied excerpts describe an earlier checkout. |
+| Working code and package boundaries | No application code, package manifests, workspace, lockfile, tests or CI workflow. No reusable implementation of simulation, validation, transport, rendering or storage was found. |
+| Reusable decisions | The [architecture](docs/ARCHITECTURE.md) and [accepted ADR](docs/adr/0001-authoritative-core.md) specify the core API, seed and tick rules, worker protocol and ownership. All package paths there are proposed. |
+| Requirements source | DEVELOPMENT_PROMPT.md is absent from this worktree. The complete 18-section original is in the main checkout at `/data/traitverse/DEVELOPMENT_PROMPT.md`, ignored by its untracked .gitignore. Verified SHA-256 `154401544591cca4c850c522876687eef4d3a3e28999c8be61aee7563fb4f7e1`. The release summary below travels with the repository. |
 
 ## Product contract and release gates
 
@@ -19,19 +24,19 @@ The main checkout at the same revision holds the original 18-section specificati
 
 | Area | Observed on Linux x86_64 | Consequence for bootstrap |
 | --- | --- | --- |
-| JavaScript | Node 26.14.0, npm 12.2.3. pnpm, Corepack, tsc, Vite and Playwright CLI absent from PATH. | Use npm to bootstrap a pinned pnpm 10 locally. Resolve TypeScript and build/test tools in the workspace. |
+| JavaScript | Node 26.14.0, npm 12.2.3, pnpm 10.28.0. Corepack, tsc, Vite and Playwright CLI absent from PATH. | Pin the installed pnpm version in the root manifest. Install build and test tools as workspace dependencies. |
 | Browsers | Firefox 161.0.1 and Brave 139.1.81.135 on PATH. Playwright cache contains Chromium and headless shell revision 1259. Shell reports Chrome for Testing 160.0.8195.19. | Use an installed browser for the first visual check. For E2E, match the browser revision to the pinned Playwright runner and verify a launch. Only version probes ran here. |
 | Native build | Rust/Cargo 1.97.1, installed Rust target x86_64-unknown-linux-gnu, GCC 16.2.1, Clang 23.1.5, CMake 4.5.1, Ninja 1.13.2, Make 4.4.1, Python 3.14.10. | Web and worker can be built independently of desktop packaging. |
 | Linux desktop | GTK 3.24.52 and libsoup 3.8.1 visible to pkg-config. No webkit2gtk-4.1 or javascriptcoregtk-4.1 metadata, no cargo-tauri on PATH. | Recheck Linux Tauri 2 prerequisites at the desktop milestone. |
 
-**Toolchain decision.** Use installed Node 26.14.0 with the proposed pnpm 10.28.0 pin. Its manifest accepts Node >=18.12. Node 26 also meets the published Vite and Vitest Node minimums. At bootstrap, resolve a Vite release accepted by the selected Vitest and React plugin, pin exact versions, then verify a frozen install, typecheck, tests and build. The local offline pnpm metadata probe returned `ENOTCACHED`. Installation and runtime compatibility remain untested. [pnpm 10.28.0 manifest](https://github.com/pnpm/pnpm/blob/v10.28.0/pnpm/package.json) · [Vite requirements](https://vite.dev/guide/) · [Vitest requirements](https://vitest.dev/guide/)
+**First missing prerequisite.** The installed pnpm responds to a version probe. The project still needs manifests, dependency resolution and a lockfile before an install or build can be verified. No project scripts or runnable browser page exist yet.
 
 ## Shortest path to the visible run
 
 | Order | Work and observable exit condition |
 | --- | --- |
-| 1 · Workspace and contracts | **Next action:** bootstrap pnpm, create root scripts and workspaces, then define versioned config, commands, snapshots and events. Validate one reachable obstacle course with a fork, six preset characters, equal starting capabilities and an explicit seed. Gate on frozen install and green CI, including schema tests. |
+| 1 · Workspace and contracts | Use the installed pnpm. Create root scripts and workspaces, then define versioned config, commands, snapshots and events. Validate one reachable obstacle course with a fork, six preset characters, equal starting capabilities and an explicit seed. Gate on frozen install and green CI, including schema tests. |
 | 2 · Headless obstacle run | Advance fixed ticks using limited observations, trait-weighted action choices, navigation and collision-safe movement. On the reference seed, all six reach the goal within the scenario tick limit. Run twice and compare ordered event digests and finish ticks. Exercise timeout separately and show unfinished participants as DNF. |
 | 3 · Visible obstacle run | Quick Start loads that same config in a worker. Draw six named agents and obstacles in Phaser. Observe continuous movement, pause, single-step and resume to a results view derived from finish events. Verify the browser and headless runs agree on finish ticks, ties and DNF for identical inputs, also at a second speed. Capture the command, seed, result and browser evidence in the handoff. |
 
-Inspection and design are complete. The first open Phase 0 gate is a clean workspace install and CI. The integration owner starts with the pinned pnpm command in the [handoff](HANDOFF.md). All gameplay gates are pending.
+Phase 0 inspection is complete. Workspace install and CI are the first open gates. The six-agent run and all later gameplay gates are pending. The [handoff](HANDOFF.md) gives the exact resume commands.
