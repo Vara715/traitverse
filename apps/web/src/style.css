@@ -1,0 +1,14 @@
+@import "tailwindcss" source(none);
+@source "./";
+
+:root {
+  color: #202825;
+  background: #f7f7f2;
+  font-family: system-ui, sans-serif;
+}
+
+.arena {
+  background-color: #eaf1ea;
+  background-image: radial-gradient(#a9bcae 1px, transparent 1px);
+  background-size: 16px 16px;
+}

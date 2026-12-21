@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "resolveJsonModule": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "${configDir}/dist/types"
+  },
+  "include": [
+    "${configDir}/src",
+    "${configDir}/package.json"
+  ]
+}

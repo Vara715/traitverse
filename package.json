@@ -1,0 +1,26 @@
+{
+  "name": "traitverse",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @traitverse/web dev",
+    "lint": "oxlint --react-plugin -D correctness -D typescript/no-explicit-any --deny-warnings apps/web/src apps/web/vite.config.ts packages tests *.config.ts",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "build": "pnpm --filter @traitverse/web build",
+    "preview": "pnpm --filter @traitverse/web preview",
+    "test:e2e": "pnpm build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/node": "24.13.6",
+    "oxlint": "1.85.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "3.2.6"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true
+  },
+  "include": [
+    "*.config.ts",
+    "apps/web/vite.config.ts",
+    "tests/**/*.spec.ts",
+    "tests/**/*.test.ts"
+  ]
+}
