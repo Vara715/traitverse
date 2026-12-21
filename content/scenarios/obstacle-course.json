@@ -1,0 +1,570 @@
+{
+  "kind": "configuration",
+  "configVersion": 1,
+  "seed": 20261220,
+  "traits": [
+    {
+      "id": "ego",
+      "name": "Ego",
+      "description": "Drives bold route choices and competitive commitment under pressure.",
+      "color": "#d55e00",
+      "modifiers": [
+        { "dimension": "competitiveness", "value": 0.6 },
+        { "dimension": "riskTolerance", "value": 0.35 }
+      ]
+    },
+    {
+      "id": "discipline",
+      "name": "Discipline",
+      "description": "Favors structured planning, checkpoint compliance, and impulse control.",
+      "color": "#0072b2",
+      "modifiers": [
+        { "dimension": "planning", "value": 0.65 },
+        { "dimension": "selfControl", "value": 0.5 }
+      ]
+    },
+    {
+      "id": "talent",
+      "name": "Talent",
+      "description": "Accelerates adaptation and pattern solving on unfamiliar obstacles.",
+      "color": "#cc79a7",
+      "modifiers": [
+        { "dimension": "learningRate", "value": 0.55 },
+        { "dimension": "adaptability", "value": 0.45 }
+      ]
+    },
+    {
+      "id": "hard_work",
+      "name": "Hard Work",
+      "description": "Sustains persistence and efficient pacing over longer routes.",
+      "color": "#009e73",
+      "modifiers": [
+        { "dimension": "persistence", "value": 0.65 },
+        { "dimension": "resourceEfficiency", "value": 0.45 }
+      ]
+    },
+    {
+      "id": "obsession",
+      "name": "Obsession",
+      "description": "Locks onto a single line and explores unconventional shortcuts.",
+      "color": "#6241ae",
+      "modifiers": [
+        { "dimension": "creativity", "value": 0.35 },
+        { "dimension": "curiosity", "value": 0.5 },
+        { "dimension": "emotionalStability", "value": -0.25 }
+      ]
+    },
+    {
+      "id": "motivation",
+      "name": "Motivation",
+      "description": "Supports morale recovery and cooperative team coordination.",
+      "color": "#e69f00",
+      "modifiers": [
+        { "dimension": "emotionalStability", "value": 0.45 },
+        { "dimension": "cooperation", "value": 0.35 }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "ada",
+      "name": "Ada",
+      "color": "#0072b2",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.5 },
+        { "traitId": "discipline", "intensity": 0.85 },
+        { "traitId": "talent", "intensity": 0.6 },
+        { "traitId": "hard_work", "intensity": 0.7 },
+        { "traitId": "obsession", "intensity": 0.35 },
+        { "traitId": "motivation", "intensity": 0.65 }
+      ]
+    },
+    {
+      "id": "sol",
+      "name": "Sol",
+      "color": "#d55e00",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.75 },
+        { "traitId": "discipline", "intensity": 0.45 },
+        { "traitId": "talent", "intensity": 0.7 },
+        { "traitId": "hard_work", "intensity": 0.55 },
+        { "traitId": "obsession", "intensity": 0.6 },
+        { "traitId": "motivation", "intensity": 0.7 }
+      ]
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "color": "#009e73",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.4 },
+        { "traitId": "discipline", "intensity": 0.65 },
+        { "traitId": "talent", "intensity": 0.55 },
+        { "traitId": "hard_work", "intensity": 0.85 },
+        { "traitId": "obsession", "intensity": 0.3 },
+        { "traitId": "motivation", "intensity": 0.75 }
+      ]
+    },
+    {
+      "id": "koda",
+      "name": "Koda",
+      "color": "#cc79a7",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.55 },
+        { "traitId": "discipline", "intensity": 0.55 },
+        { "traitId": "talent", "intensity": 0.8 },
+        { "traitId": "hard_work", "intensity": 0.5 },
+        { "traitId": "obsession", "intensity": 0.65 },
+        { "traitId": "motivation", "intensity": 0.55 }
+      ]
+    },
+    {
+      "id": "lin",
+      "name": "Lin",
+      "color": "#6241ae",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.5 },
+        { "traitId": "discipline", "intensity": 0.6 },
+        { "traitId": "talent", "intensity": 0.6 },
+        { "traitId": "hard_work", "intensity": 0.6 },
+        { "traitId": "obsession", "intensity": 0.5 },
+        { "traitId": "motivation", "intensity": 0.6 }
+      ]
+    },
+    {
+      "id": "vex",
+      "name": "Vex",
+      "color": "#e69f00",
+      "traits": [
+        { "traitId": "ego", "intensity": 0.7 },
+        { "traitId": "discipline", "intensity": 0.4 },
+        { "traitId": "talent", "intensity": 0.65 },
+        { "traitId": "hard_work", "intensity": 0.6 },
+        { "traitId": "obsession", "intensity": 0.8 },
+        { "traitId": "motivation", "intensity": 0.5 }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "name": "Walk",
+      "handler": "move",
+      "durationTicks": 1,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": { "op": "always" },
+      "effects": []
+    },
+    {
+      "id": "wait",
+      "name": "Wait",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": { "op": "always" },
+      "effects": []
+    },
+    {
+      "id": "toggle_north_gate",
+      "name": "Press North Switch",
+      "handler": "interact",
+      "durationTicks": 6,
+      "energyCost": 0.04,
+      "interruptible": false,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "switch_north" },
+          { "op": "objectActive", "objectId": "switch_north", "value": false }
+        ]
+      },
+      "effects": [
+        { "op": "setObjectActive", "objectId": "switch_north", "value": true },
+        { "op": "setObjectActive", "objectId": "gate_north", "value": false },
+        { "op": "changeStat", "stat": "confidence", "delta": 0.1 }
+      ]
+    },
+    {
+      "id": "pass_north_gate",
+      "name": "Cross North Gate",
+      "handler": "move",
+      "durationTicks": 1,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "objectActive",
+        "objectId": "gate_north",
+        "value": false
+      },
+      "effects": []
+    },
+    {
+      "id": "collect_north_resource",
+      "name": "Collect North Boost",
+      "handler": "interact",
+      "durationTicks": 4,
+      "energyCost": 0.02,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "resource_north" },
+          { "op": "objectActive", "objectId": "resource_north", "value": true }
+        ]
+      },
+      "effects": [
+        { "op": "setObjectActive", "objectId": "resource_north", "value": false },
+        { "op": "changeStat", "stat": "energy", "delta": 0.25 },
+        { "op": "changeStat", "stat": "morale", "delta": 0.15 }
+      ]
+    },
+    {
+      "id": "solve_center_puzzle",
+      "name": "Solve Center Puzzle",
+      "handler": "interact",
+      "durationTicks": 12,
+      "energyCost": 0.06,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "puzzle_center" },
+          { "op": "objectActive", "objectId": "puzzle_center", "value": true },
+          { "op": "compareStat", "stat": "focus", "cmp": "gte", "value": 0.3 }
+        ]
+      },
+      "effects": [
+        { "op": "setObjectActive", "objectId": "puzzle_center", "value": false },
+        { "op": "changeStat", "stat": "confidence", "delta": 0.2 },
+        { "op": "changeStat", "stat": "morale", "delta": 0.1 },
+        { "op": "changeStat", "stat": "focus", "delta": -0.1 }
+      ]
+    },
+    {
+      "id": "rest_south_station",
+      "name": "Rest at South Station",
+      "handler": "rest",
+      "durationTicks": 10,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "rest_south" },
+          { "op": "objectActive", "objectId": "rest_south", "value": true }
+        ]
+      },
+      "effects": [
+        { "op": "changeStat", "stat": "energy", "delta": 0.35 },
+        { "op": "changeStat", "stat": "focus", "delta": 0.2 },
+        { "op": "changeStat", "stat": "morale", "delta": 0.15 }
+      ]
+    },
+    {
+      "id": "collect_south_resource",
+      "name": "Collect South Supply",
+      "handler": "interact",
+      "durationTicks": 4,
+      "energyCost": 0.02,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "resource_south" },
+          { "op": "objectActive", "objectId": "resource_south", "value": true }
+        ]
+      },
+      "effects": [
+        { "op": "setObjectActive", "objectId": "resource_south", "value": false },
+        { "op": "changeStat", "stat": "energy", "delta": 0.3 },
+        { "op": "changeStat", "stat": "morale", "delta": 0.1 }
+      ]
+    },
+    {
+      "id": "rest_pre_finish",
+      "name": "Recover Before Finish",
+      "handler": "rest",
+      "durationTicks": 6,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          { "op": "atObject", "objectId": "rest_staging" },
+          { "op": "objectActive", "objectId": "rest_staging", "value": true }
+        ]
+      },
+      "effects": [
+        { "op": "changeStat", "stat": "energy", "delta": 0.2 },
+        { "op": "changeStat", "stat": "focus", "delta": 0.15 }
+      ]
+    }
+  ],
+  "scenario": {
+    "id": "obstacle-course",
+    "name": "Tri-Lane Obstacle Course",
+    "width": 120,
+    "height": 72,
+    "tickLimit": 1800,
+    "starts": [
+      { "templateId": "ada", "position": { "x": 10, "y": 11 } },
+      { "templateId": "sol", "position": { "x": 10, "y": 21 } },
+      { "templateId": "mira", "position": { "x": 10, "y": 31 } },
+      { "templateId": "koda", "position": { "x": 10, "y": 41 } },
+      { "templateId": "lin", "position": { "x": 10, "y": 51 } },
+      { "templateId": "vex", "position": { "x": 10, "y": 61 } }
+    ],
+    "objects": [
+      {
+        "id": "wall_north",
+        "kind": "wall",
+        "position": { "x": 0, "y": 0 },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south",
+        "kind": "wall",
+        "position": { "x": 0, "y": 70 },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_west",
+        "kind": "wall",
+        "position": { "x": 0, "y": 2 },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_east",
+        "kind": "wall",
+        "position": { "x": 118, "y": 2 },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_north_west",
+        "kind": "wall",
+        "position": { "x": 26, "y": 20 },
+        "width": 28,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_north_east",
+        "kind": "wall",
+        "position": { "x": 66, "y": 20 },
+        "width": 24,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south_west",
+        "kind": "wall",
+        "position": { "x": 26, "y": 50 },
+        "width": 28,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south_east",
+        "kind": "wall",
+        "position": { "x": 66, "y": 50 },
+        "width": 24,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_center_a",
+        "kind": "wall",
+        "position": { "x": 36, "y": 22 },
+        "width": 3,
+        "height": 14,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_center_b",
+        "kind": "wall",
+        "position": { "x": 68, "y": 36 },
+        "width": 3,
+        "height": 14,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "switch_north",
+        "kind": "switch",
+        "position": { "x": 34, "y": 9 },
+        "width": 4,
+        "height": 4,
+        "active": false,
+        "actionIds": ["toggle_north_gate"]
+      },
+      {
+        "id": "gate_north",
+        "kind": "gate",
+        "position": { "x": 46, "y": 2 },
+        "width": 3,
+        "height": 18,
+        "active": true,
+        "actionIds": ["pass_north_gate"]
+      },
+      {
+        "id": "resource_north",
+        "kind": "resource",
+        "position": { "x": 70, "y": 9 },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": ["collect_north_resource"]
+      },
+      {
+        "id": "cp_north",
+        "kind": "checkpoint",
+        "position": { "x": 80, "y": 2 },
+        "width": 4,
+        "height": 18,
+        "active": true,
+        "actionIds": ["walk"]
+      },
+      {
+        "id": "puzzle_center",
+        "kind": "puzzle",
+        "position": { "x": 48, "y": 33 },
+        "width": 5,
+        "height": 6,
+        "active": true,
+        "actionIds": ["solve_center_puzzle"]
+      },
+      {
+        "id": "cp_center",
+        "kind": "checkpoint",
+        "position": { "x": 78, "y": 22 },
+        "width": 4,
+        "height": 28,
+        "active": true,
+        "actionIds": ["walk"]
+      },
+      {
+        "id": "rest_south",
+        "kind": "rest",
+        "position": { "x": 38, "y": 58 },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": ["rest_south_station"]
+      },
+      {
+        "id": "resource_south",
+        "kind": "resource",
+        "position": { "x": 60, "y": 59 },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": ["collect_south_resource"]
+      },
+      {
+        "id": "cp_south",
+        "kind": "checkpoint",
+        "position": { "x": 80, "y": 52 },
+        "width": 4,
+        "height": 18,
+        "active": true,
+        "actionIds": ["walk"]
+      },
+      {
+        "id": "cp_merge",
+        "kind": "checkpoint",
+        "position": { "x": 96, "y": 2 },
+        "width": 4,
+        "height": 68,
+        "active": true,
+        "actionIds": ["walk"]
+      },
+      {
+        "id": "rest_staging",
+        "kind": "rest",
+        "position": { "x": 102, "y": 33 },
+        "width": 4,
+        "height": 6,
+        "active": true,
+        "actionIds": ["rest_pre_finish"]
+      },
+      {
+        "id": "goal_finish",
+        "kind": "goal",
+        "position": { "x": 110, "y": 2 },
+        "width": 8,
+        "height": 68,
+        "active": true,
+        "actionIds": ["walk"]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "lane_checkpoint",
+        "name": "Clear an alternate route checkpoint",
+        "completeWhen": {
+          "op": "any",
+          "children": [
+            { "op": "atObject", "objectId": "cp_north" },
+            { "op": "atObject", "objectId": "cp_center" },
+            { "op": "atObject", "objectId": "cp_south" }
+          ]
+        }
+      },
+      {
+        "id": "convergence_checkpoint",
+        "name": "Reach the convergence checkpoint",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "cp_merge"
+        }
+      },
+      {
+        "id": "unlock_north_gate",
+        "name": "Unlock the north shortcut gate",
+        "completeWhen": {
+          "op": "all",
+          "children": [
+            { "op": "objectActive", "objectId": "switch_north", "value": true },
+            { "op": "objectActive", "objectId": "gate_north", "value": false }
+          ]
+        }
+      },
+      {
+        "id": "solve_puzzle",
+        "name": "Solve the center puzzle",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "puzzle_center",
+          "value": false
+        }
+      },
+      {
+        "id": "finish",
+        "name": "Cross the obstacle course goal",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        }
+      }
+    ]
+  }
+}
