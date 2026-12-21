@@ -1,0 +1,796 @@
+import Phaser from 'phaser'
+import type { AgentId, Snapshot } from '@traitverse/schema/index'
+import { clamp } from './camera'
+import type { CameraView } from './camera'
+import { SnapshotInterpolator } from './interpolation'
+import type {
+  InterpolatedAgent,
+  InterpolatedFrame,
+  ObjectKind,
+  ObjectVisualStyle,
+  RenderStats,
+  RendererCharacterMeta,
+  RendererMetadata,
+} from './types'
+
+const FALLBACK_COLORS = [
+  '#0072b2',
+  '#d55e00',
+  '#009e73',
+  '#cc79a7',
+  '#6241ae',
+  '#e69f00',
+  '#0284c7',
+  '#be123c',
+  '#15803d',
+  '#475569',
+] as const
+
+export const OBJECT_STYLES: ReadonlyMap<ObjectKind, ObjectVisualStyle> = new Map<ObjectKind, ObjectVisualStyle>([
+  ['wall', { fill: 0x334155, fillAlpha: 0.96, stroke: 0x0f172a, strokeAlpha: 1, strokeWidth: 2, label: '', textColor: '#f8fafc' }],
+  ['gate', { fill: 0xd97706, fillAlpha: 0.88, stroke: 0x78350f, strokeAlpha: 1, strokeWidth: 2.5, label: 'GATE', textColor: '#fffbeb' }],
+  ['switch', { fill: 0x7c3aed, fillAlpha: 0.9, stroke: 0x4c1d95, strokeAlpha: 1, strokeWidth: 2, label: 'SW', textColor: '#ffffff' }],
+  ['resource', { fill: 0x0d9488, fillAlpha: 0.9, stroke: 0x115e59, strokeAlpha: 1, strokeWidth: 2, label: '+', textColor: '#ffffff' }],
+  ['puzzle', { fill: 0x4f46e5, fillAlpha: 0.24, stroke: 0x4338ca, strokeAlpha: 0.95, strokeWidth: 2.5, label: 'PZL', textColor: '#312e81' }],
+  ['rest', { fill: 0x0284c7, fillAlpha: 0.2, stroke: 0x0369a1, strokeAlpha: 0.9, strokeWidth: 2, label: 'REST', textColor: '#0c4a6e' }],
+  ['checkpoint', { fill: 0x0f766e, fillAlpha: 0.14, stroke: 0x0f766e, strokeAlpha: 0.72, strokeWidth: 2, label: 'CP', textColor: '#115e59' }],
+  ['goal', { fill: 0x16a34a, fillAlpha: 0.26, stroke: 0x15803d, strokeAlpha: 1, strokeWidth: 3, label: 'GOAL', textColor: '#14532d' }],
+])
+
+export const DEFAULT_OBJECT_STYLE: ObjectVisualStyle = {
+  fill: 0x64748b,
+  fillAlpha: 0.5,
+  stroke: 0x334155,
+  strokeAlpha: 0.9,
+  strokeWidth: 2,
+  label: '',
+  textColor: '#0f172a',
+}
+
+export function hexColorToNumber(hex: string, fallback = 0x0f766e): number {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex)
+  if (!match || !match[1]) return fallback
+  const parsed = Number.parseInt(match[1], 16)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function stripPrefix(id: string, prefix: string): string {
+  return id.startsWith(prefix) ? id.slice(prefix.length) : id
+}
+
+function hashString(input: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function fallbackColorFor(agentId: AgentId): string {
+  const index = hashString(agentId) % FALLBACK_COLORS.length
+  return FALLBACK_COLORS[index] ?? '#0f766e'
+}
+
+function drawDashedRect(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  dash = 8,
+  gap = 6,
+): void {
+  const step = dash + gap
+  g.beginPath()
+  for (let px = x; px < x + w; px += step) {
+    g.moveTo(px, y)
+    g.lineTo(Math.min(x + w, px + dash), y)
+    g.moveTo(px, y + h)
+    g.lineTo(Math.min(x + w, px + dash), y + h)
+  }
+  for (let py = y; py < y + h; py += step) {
+    g.moveTo(x, py)
+    g.lineTo(x, Math.min(y + h, py + dash))
+    g.moveTo(x + w, py)
+    g.lineTo(x + w, Math.min(y + h, py + dash))
+  }
+  g.strokePath()
+}
+
+function drawHatch(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  spacing = 12,
+): void {
+  g.beginPath()
+  for (let offset = -h; offset < w + h; offset += spacing) {
+    const x1 = x + offset
+    const y1 = y
+    const x2 = x + offset - h
+    const y2 = y + h
+    // Clip segment against rectangle [x, x+w] x [y, y+h] with y going down and dx = -dy.
+    const tMinY = 0
+    const tMaxY = 1
+    const span = h > 0 ? h : 1
+    const t1 = (x + w - x1) / -span
+    const t2 = (x - x1) / -span
+    const low = Math.max(tMinY, Math.min(t1, t2))
+    const high = Math.min(tMaxY, Math.max(t1, t2))
+    if (low >= high) continue
+    g.moveTo(x1 + (x2 - x1) * low, y1 + (y2 - y1) * low)
+    g.lineTo(x1 + (x2 - x1) * high, y1 + (y2 - y1) * high)
+  }
+  g.strokePath()
+}
+
+function drawCheckeredGoal(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cell = 18,
+): void {
+  const cols = Math.max(1, Math.ceil(w / cell))
+  const rows = Math.max(1, Math.ceil(h / cell))
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if ((r + c) % 2 !== 0) continue
+      const cx = x + c * cell
+      const cy = y + r * cell
+      const cw = Math.min(cell, x + w - cx)
+      const ch = Math.min(cell, y + h - cy)
+      g.fillStyle(0x15803d, 0.24)
+      g.fillRect(cx, cy, cw, ch)
+    }
+  }
+}
+
+interface AgentVisual {
+  readonly id: AgentId
+  readonly bodyContainer: Phaser.GameObjects.Container
+  readonly bodyGraphics: Phaser.GameObjects.Graphics
+  readonly monogram: Phaser.GameObjects.Text
+  readonly labelContainer: Phaser.GameObjects.Container
+  readonly labelText: Phaser.GameObjects.Text
+  lastSignature: string
+}
+
+export interface ArenaSceneHooks {
+  readonly interpolator: SnapshotInterpolator
+  readonly getWorldScale: () => number
+  readonly getMetadata: () => RendererMetadata
+  readonly getCameraView: () => CameraView
+  readonly setCameraCenter: (centerX: number, centerY: number) => void
+  readonly getSelectedAgentId: () => AgentId | null
+  readonly isFollowSelected: () => boolean
+  readonly getShowLabels: () => boolean
+  readonly getShowTrails: () => boolean
+  readonly getShowGrid: () => boolean
+  readonly onReady: (backend: 'webgl' | 'canvas') => void
+  readonly onStats: (stats: RenderStats) => void
+}
+
+export class ArenaScene extends Phaser.Scene {
+  private readonly hooks: ArenaSceneHooks
+  private ready = false
+  private backend: 'webgl' | 'canvas' = 'canvas'
+
+  private bgGraphics: Phaser.GameObjects.Graphics | null = null
+  private objectsGraphics: Phaser.GameObjects.Graphics | null = null
+  private objectsLabelGroup: Phaser.GameObjects.Container | null = null
+  private trailsGraphics: Phaser.GameObjects.Graphics | null = null
+
+  private readonly agentVisuals = new Map<AgentId, AgentVisual>()
+  private readonly characterMetaMap = new Map<string, RendererCharacterMeta>()
+
+  private lastObjectsKey = ''
+  private lastGridKey = ''
+  private lastReportedStatsKey = ''
+  private currentFrame: InterpolatedFrame | null = null
+
+  constructor(hooks: ArenaSceneHooks) {
+    super({ key: 'ArenaScene' })
+    this.hooks = hooks
+  }
+
+  create(): void {
+    this.backend = this.sys.game.renderer.type === Phaser.WEBGL
+      ? 'webgl'
+      : 'canvas'
+    this.cameras.main.setBackgroundColor('#e6ede6')
+    this.cameras.main.roundPixels = false
+
+    this.bgGraphics = this.add.graphics().setDepth(0)
+    this.objectsGraphics = this.add.graphics().setDepth(10)
+    this.objectsLabelGroup = this.add.container(0, 0).setDepth(15)
+    this.trailsGraphics = this.add.graphics().setDepth(20)
+
+    this.refreshMetadataIndex()
+    this.applyCameraView(this.hooks.getCameraView())
+    this.redrawBackground()
+
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
+      this.cleanupVisuals()
+    })
+
+    this.ready = true
+    this.hooks.onReady(this.backend)
+    this.syncFrame(performance.now(), true)
+  }
+
+  override update(): void {
+    if (!this.ready) return
+    this.syncFrame(performance.now(), false)
+  }
+
+  isSceneReady(): boolean {
+    return this.ready
+  }
+
+  getBackend(): 'webgl' | 'canvas' | 'pending' {
+    return this.ready ? this.backend : 'pending'
+  }
+
+  getLastFrame(): InterpolatedFrame | null {
+    return this.currentFrame
+  }
+
+  notifyMetadataChanged(): void {
+    this.refreshMetadataIndex()
+    this.lastGridKey = ''
+    this.lastObjectsKey = ''
+    for (const visual of this.agentVisuals.values()) {
+      visual.lastSignature = ''
+    }
+    if (this.ready) {
+      this.redrawBackground()
+      this.syncFrame(performance.now(), true)
+    }
+  }
+
+  notifyVisualOptionsChanged(): void {
+    this.lastGridKey = ''
+    if (this.ready) {
+      this.redrawBackground()
+      this.syncFrame(performance.now(), true)
+    }
+  }
+
+  applyCameraView(view: CameraView): void {
+    if (!this.sys?.cameras?.main) return
+    const cam = this.cameras.main
+    cam.setZoom(view.zoom)
+    cam.centerOn(view.centerX, view.centerY)
+    this.updateLabelScales(view.zoom)
+  }
+
+  private refreshMetadataIndex(): void {
+    this.characterMetaMap.clear()
+    const meta = this.hooks.getMetadata()
+    for (const entry of meta.characters) {
+      this.characterMetaMap.set(entry.id, entry)
+    }
+  }
+
+  private resolveCharacter(agentId: AgentId): { name: string; color: string; monogram: string } {
+    const rawId = stripPrefix(agentId, 'agent:')
+    const meta = this.characterMetaMap.get(rawId)
+    const name = meta?.name ?? rawId
+    const color = meta?.color ?? fallbackColorFor(agentId)
+    const monogram = name.trim().slice(0, 2).toUpperCase() || '?'
+    return { name, color, monogram }
+  }
+
+  private redrawBackground(): void {
+    if (!this.bgGraphics) return
+    const meta = this.hooks.getMetadata()
+    const scale = this.hooks.getWorldScale()
+    const showGrid = this.hooks.getShowGrid()
+    const key = `${meta.worldWidth}x${meta.worldHeight}:${scale}:${showGrid}`
+    if (key === this.lastGridKey) return
+    this.lastGridKey = key
+
+    const w = meta.worldWidth * scale
+    const h = meta.worldHeight * scale
+    const g = this.bgGraphics
+    g.clear()
+
+    // Warm, calm arena floor surface.
+    g.fillStyle(0xf8faf6, 1)
+    g.fillRect(0, 0, w, h)
+
+    if (showGrid) {
+      const minorStep = 4 * scale
+      g.lineStyle(1, 0xdbe5da, 0.7)
+      g.beginPath()
+      for (let x = minorStep; x < w; x += minorStep) {
+        g.moveTo(x, 0)
+        g.lineTo(x, h)
+      }
+      for (let y = minorStep; y < h; y += minorStep) {
+        g.moveTo(0, y)
+        g.lineTo(w, y)
+      }
+      g.strokePath()
+
+      const majorStep = 20 * scale
+      g.lineStyle(1.2, 0xc1d0c0, 0.9)
+      g.beginPath()
+      for (let x = majorStep; x < w; x += majorStep) {
+        g.moveTo(x, 0)
+        g.lineTo(x, h)
+      }
+      for (let y = majorStep; y < h; y += majorStep) {
+        g.moveTo(0, y)
+        g.lineTo(w, y)
+      }
+      g.strokePath()
+    }
+
+    // Subtle start-lane staging stripe on west edge of course.
+    g.fillStyle(0x0f766e, 0.04)
+    g.fillRect(2 * scale, 2 * scale, 14 * scale, Math.max(0, (meta.worldHeight - 4) * scale))
+
+    // Outer world border.
+    g.lineStyle(2, 0x94a3b8, 0.9)
+    g.strokeRect(0, 0, w, h)
+  }
+
+  private redrawObjects(objects: Snapshot['objects']): void {
+    if (!this.objectsGraphics || !this.objectsLabelGroup) return
+    const key = objects
+      .map((o) => `${o.id}:${o.kind}:${o.position.x},${o.position.y},${o.width},${o.height}:${o.active ? 1 : 0}`)
+      .join('|')
+    if (key === this.lastObjectsKey) return
+    this.lastObjectsKey = key
+
+    const scale = this.hooks.getWorldScale()
+    const g = this.objectsGraphics
+    g.clear()
+    this.objectsLabelGroup.removeAll(true)
+
+    const order: ReadonlyMap<ObjectKind, number> = new Map([
+      ['goal', 0],
+      ['checkpoint', 1],
+      ['rest', 2],
+      ['puzzle', 3],
+      ['resource', 4],
+      ['switch', 5],
+      ['gate', 6],
+      ['wall', 7],
+    ])
+    const sorted = [...objects].sort((a, b) => (order.get(a.kind) ?? 5) - (order.get(b.kind) ?? 5))
+    const resolution = this.getTextResolution()
+
+    for (const obj of sorted) {
+      const style = OBJECT_STYLES.get(obj.kind) ?? DEFAULT_OBJECT_STYLE
+      const x = obj.position.x * scale
+      const y = obj.position.y * scale
+      const w = obj.width * scale
+      const h = obj.height * scale
+      const cx = x + w / 2
+      const cy = y + h / 2
+
+      if (obj.kind === 'wall') {
+        if (obj.active) {
+          g.fillStyle(style.fill, style.fillAlpha)
+          g.fillRect(x, y, w, h)
+          g.lineStyle(style.strokeWidth, style.stroke, style.strokeAlpha)
+          g.strokeRect(x, y, w, h)
+        } else {
+          g.lineStyle(1.5, 0x94a3b8, 0.7)
+          drawDashedRect(g, x, y, w, h)
+        }
+        continue
+      }
+
+      if (obj.kind === 'gate') {
+        if (obj.active) {
+          g.fillStyle(style.fill, style.fillAlpha)
+          g.fillRect(x, y, w, h)
+          g.lineStyle(1.5, 0xfef3c7, 0.7)
+          drawHatch(g, x, y, w, h, 14)
+          g.lineStyle(style.strokeWidth, style.stroke, style.strokeAlpha)
+          g.strokeRect(x, y, w, h)
+          this.addObjectLabel(cx, cy, 'GATE', '#fffbeb', '#92400e', resolution, w, h, true)
+        } else {
+          g.fillStyle(0x16a34a, 0.08)
+          g.fillRect(x, y, w, h)
+          g.lineStyle(1.8, 0x16a34a, 0.65)
+          drawDashedRect(g, x, y, w, h)
+          this.addObjectLabel(cx, cy, 'OPEN', '#14532d', '#dcfce7', resolution, w, h, true)
+        }
+        continue
+      }
+
+      if (obj.kind === 'goal') {
+        if (obj.active) {
+          g.fillStyle(style.fill, 0.14)
+          g.fillRect(x, y, w, h)
+          drawCheckeredGoal(g, x, y, w, h, 18)
+          g.lineStyle(style.strokeWidth, style.stroke, style.strokeAlpha)
+          g.strokeRect(x, y, w, h)
+          this.addObjectLabel(cx, cy, 'GOAL', '#ffffff', '#15803d', resolution, w, h, false)
+        } else {
+          g.lineStyle(2, 0x94a3b8, 0.7)
+          drawDashedRect(g, x, y, w, h)
+          this.addObjectLabel(cx, cy, 'GOAL OFF', '#475569', '#f1f5f9', resolution, w, h, false)
+        }
+        continue
+      }
+
+      if (obj.kind === 'checkpoint') {
+        g.fillStyle(style.fill, obj.active ? style.fillAlpha : 0.04)
+        g.fillRect(x, y, w, h)
+        g.lineStyle(style.strokeWidth, style.stroke, obj.active ? style.strokeAlpha : 0.35)
+        drawDashedRect(g, x, y, w, h, 10, 6)
+        this.addObjectLabel(cx, y + Math.min(20, h / 2), 'CP', style.textColor, '#f0fdfa', resolution, w, h, false)
+        continue
+      }
+
+      if (obj.kind === 'switch') {
+        const fill = obj.active ? 0x15803d : style.fill
+        const stroke = obj.active ? 0x14532d : style.stroke
+        const label = obj.active ? 'ON' : 'SW'
+        g.fillStyle(fill, 0.92)
+        g.fillRoundedRect(x, y, w, h, 8)
+        g.lineStyle(style.strokeWidth, stroke, 1)
+        g.strokeRoundedRect(x, y, w, h, 8)
+        this.addObjectLabel(cx, cy, label, '#ffffff', obj.active ? '#15803d' : '#5b21b6', resolution, w, h, false)
+        continue
+      }
+
+      if (obj.kind === 'resource') {
+        const r = Math.max(8, Math.min(w, h) * 0.45)
+        if (obj.active) {
+          g.fillStyle(style.fill, 0.9)
+          g.fillCircle(cx, cy, r)
+          g.lineStyle(style.strokeWidth, style.stroke, 1)
+          g.strokeCircle(cx, cy, r)
+          this.addObjectLabel(cx, cy, '+', '#ffffff', '#0f766e', resolution, w, h, false)
+        } else {
+          g.lineStyle(1.8, 0x94a3b8, 0.7)
+          g.strokeCircle(cx, cy, r * 0.85)
+        }
+        continue
+      }
+
+      if (obj.kind === 'puzzle') {
+        g.fillStyle(style.fill, obj.active ? style.fillAlpha : 0.06)
+        g.fillRoundedRect(x, y, w, h, 8)
+        g.lineStyle(style.strokeWidth, obj.active ? style.stroke : 0x64748b, obj.active ? 0.95 : 0.55)
+        g.strokeRoundedRect(x, y, w, h, 8)
+        this.addObjectLabel(
+          cx,
+          cy,
+          obj.active ? 'PZL' : 'DONE',
+          obj.active ? '#312e81' : '#475569',
+          obj.active ? '#e0e7ff' : '#f1f5f9',
+          resolution,
+          w,
+          h,
+          false,
+        )
+        continue
+      }
+
+      // rest or fallback
+      g.fillStyle(style.fill, obj.active ? style.fillAlpha : 0.06)
+      g.fillRoundedRect(x, y, w, h, 10)
+      g.lineStyle(style.strokeWidth, obj.active ? style.stroke : 0x94a3b8, obj.active ? 0.9 : 0.5)
+      g.strokeRoundedRect(x, y, w, h, 10)
+      if (style.label) {
+        this.addObjectLabel(cx, cy, style.label, style.textColor, '#e0f2fe', resolution, w, h, false)
+      }
+    }
+  }
+
+  private addObjectLabel(
+    cx: number,
+    cy: number,
+    text: string,
+    color: string,
+    bgColor: string,
+    resolution: number,
+    w: number,
+    h: number,
+    rotateVertical: boolean,
+  ): void {
+    if (!this.objectsLabelGroup) return
+    const label = this.add.text(cx, cy, text, {
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color,
+      backgroundColor: bgColor,
+      padding: { x: 4, y: 2 },
+      resolution,
+    })
+    label.setOrigin(0.5, 0.5)
+    if (rotateVertical && h > w * 2.2 && h >= 44) {
+      label.setAngle(-90)
+    }
+    this.objectsLabelGroup.add(label)
+  }
+
+  private redrawTrails(frame: InterpolatedFrame): void {
+    if (!this.trailsGraphics) return
+    const g = this.trailsGraphics
+    g.clear()
+    if (!this.hooks.getShowTrails()) return
+
+    const scale = this.hooks.getWorldScale()
+    const selectedId = this.hooks.getSelectedAgentId()
+    for (const agent of frame.agents) {
+      const points = this.hooks.interpolator.getTrail(agent.id)
+      if (points.length < 2) continue
+      const meta = this.resolveCharacter(agent.id)
+      const color = hexColorToNumber(meta.color)
+      const isSelected = agent.id === selectedId
+      g.lineStyle(isSelected ? 3.2 : 2, color, isSelected ? 0.55 : 0.28)
+      g.beginPath()
+      const first = points[0]
+      if (!first) continue
+      g.moveTo(first.x * scale, first.y * scale)
+      for (let i = 1; i < points.length; i++) {
+        const pt = points[i]
+        if (!pt) continue
+        g.lineTo(pt.x * scale, pt.y * scale)
+      }
+      g.lineTo(agent.x * scale, agent.y * scale)
+      g.strokePath()
+    }
+  }
+
+  private ensureAgentVisual(agent: InterpolatedAgent): AgentVisual {
+    const existing = this.agentVisuals.get(agent.id)
+    if (existing) return existing
+
+    const resolution = this.getTextResolution()
+    const bodyContainer = this.add.container(0, 0).setDepth(30)
+    const bodyGraphics = this.add.graphics()
+    const monogram = this.add.text(0, 0, '', {
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      resolution,
+    })
+    monogram.setOrigin(0.5, 0.5)
+    bodyContainer.add([bodyGraphics, monogram])
+
+    const labelContainer = this.add.container(0, 0).setDepth(40)
+    const labelText = this.add.text(0, 0, '', {
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#0f172a',
+      backgroundColor: 'rgba(255,255,255,0.92)',
+      padding: { x: 5, y: 2 },
+      resolution,
+    })
+    labelText.setOrigin(0.5, 1)
+    labelContainer.add(labelText)
+
+    const created: AgentVisual = {
+      id: agent.id,
+      bodyContainer,
+      bodyGraphics,
+      monogram,
+      labelContainer,
+      labelText,
+      lastSignature: '',
+    }
+    this.agentVisuals.set(agent.id, created)
+    return created
+  }
+
+  private updateAgentVisual(
+    visual: AgentVisual,
+    agent: InterpolatedAgent,
+    selected: boolean,
+    showLabels: boolean,
+    scale: number,
+    zoom: number,
+  ): void {
+    const px = agent.x * scale
+    const py = agent.y * scale
+    const r = Math.max(8, agent.radius * scale)
+    const meta = this.resolveCharacter(agent.id)
+
+    visual.bodyContainer.setPosition(px, py)
+    visual.bodyContainer.setDepth(selected ? 35 : 30)
+
+    const energyBucket = Math.round(clamp(agent.energy, 0, 1) * 100)
+    const statusTag =
+      agent.result.status === 'finished'
+        ? `finished:${agent.result.finishTick}`
+        : agent.result.status
+    const signature = `${meta.color}:${meta.name}:${r.toFixed(1)}:${energyBucket}:${statusTag}:${selected ? 1 : 0}`
+
+    if (visual.lastSignature !== signature) {
+      visual.lastSignature = signature
+      const g = visual.bodyGraphics
+      g.clear()
+
+      const fill = hexColorToNumber(meta.color)
+      const isDnf = agent.result.status === 'dnf'
+      const isFinished = agent.result.status === 'finished'
+
+      // Soft contact shadow.
+      g.fillStyle(0x0f172a, 0.16)
+      g.fillCircle(0, 2.5, r + 0.5)
+
+      // Selection halo.
+      if (selected) {
+        g.fillStyle(0xffffff, 0.95)
+        g.fillCircle(0, 0, r + 7)
+        g.lineStyle(3, 0x0f172a, 1)
+        g.strokeCircle(0, 0, r + 7)
+      }
+
+      // Finished outer ring.
+      if (isFinished) {
+        g.lineStyle(3, 0x15803d, 0.95)
+        g.strokeCircle(0, 0, r + 4)
+      } else if (isDnf) {
+        g.lineStyle(2, 0xb45309, 0.85)
+        g.strokeCircle(0, 0, r + 3)
+      }
+
+      // Main body circle.
+      g.fillStyle(fill, isDnf ? 0.55 : 0.95)
+      g.fillCircle(0, 0, r)
+      g.lineStyle(selected ? 2.5 : 2, isDnf ? 0x78350f : 0x0f172a, 0.95)
+      g.strokeCircle(0, 0, r)
+
+      // Energy ring inset directly reflecting snapshot energy [0..1].
+      const energy = clamp(agent.energy, 0, 1)
+      if (energy < 0.999) {
+        const arcR = Math.max(4, r - 3.5)
+        g.lineStyle(2.5, 0xffffff, 0.35)
+        g.strokeCircle(0, 0, arcR)
+        if (energy > 0) {
+          g.lineStyle(2.5, energy <= 0.25 ? 0xfef08a : 0xffffff, 0.92)
+          g.beginPath()
+          g.arc(0, 0, arcR, -Math.PI / 2, -Math.PI / 2 + energy * Math.PI * 2, false)
+          g.strokePath()
+        }
+      }
+
+      visual.monogram.setText(meta.monogram)
+      visual.monogram.setFontSize(`${Math.max(10, Math.round(r * 0.62))}px`)
+      visual.monogram.setAlpha(isDnf ? 0.8 : 1)
+
+      const badge = isFinished ? ' · ✓' : isDnf ? ' · DNF' : ''
+      visual.labelText.setText(`${meta.name}${badge}`)
+      visual.labelText.setStyle({
+        color: selected
+          ? '#ffffff'
+          : isFinished
+            ? '#14532d'
+            : isDnf
+              ? '#78350f'
+              : '#0f172a',
+        backgroundColor: selected
+          ? '#0f172a'
+          : isFinished
+            ? 'rgba(220,252,231,0.95)'
+            : isDnf
+              ? 'rgba(254,243,199,0.95)'
+              : 'rgba(255,255,255,0.94)',
+      })
+    }
+
+    const labelScale = clamp(1 / Math.sqrt(Math.max(0.25, zoom)), 0.72, 1.45)
+    visual.labelContainer.setPosition(px, py - r - 6)
+    visual.labelContainer.setScale(labelScale)
+    visual.labelContainer.setDepth(selected ? 45 : 40)
+    visual.labelContainer.setVisible(showLabels || selected)
+  }
+
+  private updateLabelScales(zoom: number): void {
+    const labelScale = clamp(1 / Math.sqrt(Math.max(0.25, zoom)), 0.72, 1.45)
+    for (const visual of this.agentVisuals.values()) {
+      visual.labelContainer.setScale(labelScale)
+    }
+  }
+
+  private syncFrame(nowMs: number, forceStats: boolean): void {
+    const frame = this.hooks.interpolator.sample(nowMs)
+    this.currentFrame = frame
+    if (!frame) {
+      const statsKey = 'empty'
+      if (forceStats || statsKey !== this.lastReportedStatsKey) {
+        this.lastReportedStatsKey = statsKey
+        this.hooks.onStats({
+          runId: null,
+          tick: 0,
+          previousTick: null,
+          alpha: 1,
+          positionSource: 'exact',
+          isExtrapolating: false,
+          backend: this.backend,
+          agentCount: 0,
+          objectCount: 0,
+        })
+      }
+      return
+    }
+
+    this.redrawObjects(frame.objects)
+
+    const selectedId = this.hooks.getSelectedAgentId()
+    const scale = this.hooks.getWorldScale()
+    const showLabels = this.hooks.getShowLabels()
+    const camView = this.hooks.getCameraView()
+    const seen = new Set<AgentId>()
+    let followTarget: InterpolatedAgent | null = null
+
+    for (const agent of frame.agents) {
+      seen.add(agent.id)
+      const visual = this.ensureAgentVisual(agent)
+      const isSelected = agent.id === selectedId
+      this.updateAgentVisual(visual, agent, isSelected, showLabels, scale, camView.zoom)
+      if (isSelected) followTarget = agent
+    }
+
+    for (const [id, visual] of this.agentVisuals) {
+      if (!seen.has(id)) {
+        visual.bodyContainer.destroy(true)
+        visual.labelContainer.destroy(true)
+        this.agentVisuals.delete(id)
+      }
+    }
+
+    this.redrawTrails(frame)
+
+    if (this.hooks.isFollowSelected() && followTarget) {
+      this.hooks.setCameraCenter(followTarget.x * scale, followTarget.y * scale)
+    }
+
+    const statsKey = `${frame.runId}:${frame.tick}:${frame.positionSource}:${this.backend}:${frame.agents.length}:${frame.objects.length}`
+    if (forceStats || statsKey !== this.lastReportedStatsKey) {
+      this.lastReportedStatsKey = statsKey
+      this.hooks.onStats({
+        runId: frame.runId,
+        tick: frame.tick,
+        previousTick: frame.previousTick,
+        alpha: frame.alpha,
+        positionSource: frame.positionSource,
+        isExtrapolating: false,
+        backend: this.backend,
+        agentCount: frame.agents.length,
+        objectCount: frame.objects.length,
+      })
+    }
+  }
+
+  private getTextResolution(): number {
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+    return clamp(Number.isFinite(dpr) ? dpr : 1, 1, 2)
+  }
+
+  private cleanupVisuals(): void {
+    this.ready = false
+    for (const visual of this.agentVisuals.values()) {
+      visual.bodyContainer.destroy(true)
+      visual.labelContainer.destroy(true)
+    }
+    this.agentVisuals.clear()
+    this.objectsLabelGroup?.destroy(true)
+    this.objectsLabelGroup = null
+    this.bgGraphics?.destroy()
+    this.bgGraphics = null
+    this.objectsGraphics?.destroy()
+    this.objectsGraphics = null
+    this.trailsGraphics?.destroy()
+    this.trailsGraphics = null
+    this.currentFrame = null
+  }
+}
