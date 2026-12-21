@@ -1,0 +1,15 @@
+{
+  "id": "motivation",
+  "name": "Motivation",
+  "description": "Fictional behavioral bias favoring energetic curiosity, adaptability, cooperation, and light steadiness while trading off careful planning, self-control, and efficiency.",
+  "color": "#b45309",
+  "modifiers": [
+    { "dimension": "curiosity", "value": 0.7 },
+    { "dimension": "adaptability", "value": 0.5 },
+    { "dimension": "cooperation", "value": 0.4 },
+    { "dimension": "emotionalStability", "value": 0.2 },
+    { "dimension": "planning", "value": -0.7 },
+    { "dimension": "selfControl", "value": -0.6 },
+    { "dimension": "resourceEfficiency", "value": -0.5 }
+  ]
+}
