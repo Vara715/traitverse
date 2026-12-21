@@ -1,0 +1,14 @@
+{
+  "id": "obsession",
+  "name": "Obsession",
+  "description": "Fictional behavioral bias favoring intense persistence, rivalry, and deep curiosity while trading off steadiness, adaptability, and cooperation.",
+  "color": "#be123c",
+  "modifiers": [
+    { "dimension": "persistence", "value": 0.9 },
+    { "dimension": "competitiveness", "value": 0.5 },
+    { "dimension": "curiosity", "value": 0.4 },
+    { "dimension": "emotionalStability", "value": -0.7 },
+    { "dimension": "adaptability", "value": -0.6 },
+    { "dimension": "cooperation", "value": -0.5 }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "ego",
+  "name": "Ego",
+  "description": "Fictional behavioral bias favoring bold solo ambition and risk-taking while trading off cooperation, restraint, openness to feedback, and steadiness.",
+  "color": "#c2410c",
+  "modifiers": [
+    { "dimension": "competitiveness", "value": 0.8 },
+    { "dimension": "riskTolerance", "value": 0.5 },
+    { "dimension": "creativity", "value": 0.2 },
+    { "dimension": "cooperation", "value": -0.6 },
+    { "dimension": "selfControl", "value": -0.3 },
+    { "dimension": "learningRate", "value": -0.3 },
+    { "dimension": "emotionalStability", "value": -0.3 }
+  ]
+}
