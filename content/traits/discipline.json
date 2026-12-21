@@ -1,0 +1,16 @@
+{
+  "id": "discipline",
+  "name": "Discipline",
+  "description": "Fictional behavioral bias favoring structured planning, self-control, efficiency, and steadiness while trading off improvisation, risk appetite, curiosity, and rivalry.",
+  "color": "#0f766e",
+  "modifiers": [
+    { "dimension": "planning", "value": 0.8 },
+    { "dimension": "selfControl", "value": 0.6 },
+    { "dimension": "resourceEfficiency", "value": 0.3 },
+    { "dimension": "emotionalStability", "value": 0.3 },
+    { "dimension": "creativity", "value": -0.6 },
+    { "dimension": "riskTolerance", "value": -0.6 },
+    { "dimension": "curiosity", "value": -0.5 },
+    { "dimension": "competitiveness", "value": -0.3 }
+  ]
+}

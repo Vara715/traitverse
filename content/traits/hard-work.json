@@ -1,0 +1,16 @@
+{
+  "id": "hard-work",
+  "name": "Hard Work",
+  "description": "Fictional behavioral bias favoring steady persistence, frugal execution, cooperation, and modest planning while trading off rapid pivoting, risk appetite, creativity, and rivalry.",
+  "color": "#15803d",
+  "modifiers": [
+    { "dimension": "persistence", "value": 0.8 },
+    { "dimension": "resourceEfficiency", "value": 0.5 },
+    { "dimension": "cooperation", "value": 0.4 },
+    { "dimension": "planning", "value": 0.2 },
+    { "dimension": "adaptability", "value": -0.6 },
+    { "dimension": "riskTolerance", "value": -0.5 },
+    { "dimension": "creativity", "value": -0.4 },
+    { "dimension": "competitiveness", "value": -0.4 }
+  ]
+}

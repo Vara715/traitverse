@@ -1,0 +1,14 @@
+{
+  "id": "talent",
+  "name": "Talent",
+  "description": "Fictional behavioral bias favoring fast pattern pickup, creativity, and adaptability while trading off sustained persistence, resource efficiency, and self-control.",
+  "color": "#4f46e5",
+  "modifiers": [
+    { "dimension": "learningRate", "value": 0.8 },
+    { "dimension": "creativity", "value": 0.6 },
+    { "dimension": "adaptability", "value": 0.4 },
+    { "dimension": "persistence", "value": -0.7 },
+    { "dimension": "resourceEfficiency", "value": -0.6 },
+    { "dimension": "selfControl", "value": -0.5 }
+  ]
+}
