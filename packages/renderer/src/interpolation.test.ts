@@ -6,7 +6,7 @@ import {
   zoomAtScreenPoint,
 } from './camera'
 import { SnapshotInterpolator } from './interpolation'
-import { hexColorToNumber } from './scene'
+import { hexColorToNumber } from './color'
 
 // Keep Vitest's Node ambient types out of the ES2022/DOM renderer project.
 const testRunner = 'vitest'
