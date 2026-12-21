@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import type { AgentId, Snapshot } from '@traitverse/schema/index'
 import { clamp } from './camera'
+import { hexColorToNumber } from './color'
 import type { CameraView } from './camera'
 import { SnapshotInterpolator } from './interpolation'
 import type {
@@ -47,12 +48,7 @@ export const DEFAULT_OBJECT_STYLE: ObjectVisualStyle = {
   textColor: '#0f172a',
 }
 
-export function hexColorToNumber(hex: string, fallback = 0x0f766e): number {
-  const match = /^#([0-9a-fA-F]{6})$/.exec(hex)
-  if (!match || !match[1]) return fallback
-  const parsed = Number.parseInt(match[1], 16)
-  return Number.isFinite(parsed) ? parsed : fallback
-}
+export { hexColorToNumber }
 
 function stripPrefix(id: string, prefix: string): string {
   return id.startsWith(prefix) ? id.slice(prefix.length) : id

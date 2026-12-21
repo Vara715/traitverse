@@ -1,6 +1,12 @@
 # Development state
 
-## Phase 0 · inspection and design
+## First-course verification · 2026-12-21
+
+**Hold further integration.** The production core completed the six-agent Quick Start configuration on Node 26.14.0. For seed `20261220`, the last of six finish crossings ended the race at tick 390 of 1800. The full 279-event history matched on repeat and reset. JSON restore, worker scheduling and renderer interpolation cadence also preserved the histories of their respective command sequences.
+
+Six native tests, eleven targeted unit cases and seven course integration cases passed. The production web bundle built. Browser setup, rendering and displayed results remain unverified because the sandbox blocked localhost preview and Chromium startup. The workspace suite also reproduced the Phaser import failure during renderer test collection. Commands, exact digests, finish ticks and the two outstanding gate conditions are in the [handoff](HANDOFF.md#first-course-gate--2026-12-21).
+
+## Historical Phase 0 inspection and design
 
 Inspected on 2026-12-20 on `hybrid/t_38ce9dfd6e` at `1f6a3b997dc45bc8b6f3be1f16dc03b7ae16e39b`. This retry inherited unstaged edits to DEVELOPMENT_STATE.md, HANDOFF.md and docs/ARCHITECTURE.md. The index was clean and the task checkout had no untracked files.
 
