@@ -1,0 +1,394 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "obstacle-course",
+  "name": "Tri-Lane Obstacle Course",
+  "description": "Curated 120x72 obstacle course with six default starting slots, three distinct alternate routes (fast switch-and-gate north lane, puzzle weave center lane, and recovery-friendly south endurance lane), a mid-course cross-junction, lane checkpoints, a shared convergence checkpoint, and a full-width goal zone.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": { "x": 10, "y": 11 },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": { "x": 10, "y": 21 },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": { "x": 10, "y": 31 },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": { "x": 10, "y": 41 },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": { "x": 10, "y": 51 },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": { "x": 10, "y": 61 },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": { "x": 6, "y": 16 },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": { "x": 6, "y": 26 },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": { "x": 6, "y": 46 },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": { "x": 6, "y": 56 },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": { "x": 0, "y": 0 },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": { "x": 0, "y": 70 },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": { "x": 0, "y": 2 },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": { "x": 118, "y": 2 },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_north_west",
+      "kind": "wall",
+      "position": { "x": 26, "y": 20 },
+      "width": 28,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_north_east",
+      "kind": "wall",
+      "position": { "x": 66, "y": 20 },
+      "width": 24,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south_west",
+      "kind": "wall",
+      "position": { "x": 26, "y": 50 },
+      "width": 28,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south_east",
+      "kind": "wall",
+      "position": { "x": 66, "y": 50 },
+      "width": 24,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_center_a",
+      "kind": "wall",
+      "position": { "x": 36, "y": 22 },
+      "width": 3,
+      "height": 14,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_center_b",
+      "kind": "wall",
+      "position": { "x": 68, "y": 36 },
+      "width": 3,
+      "height": 14,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "switch_north",
+      "kind": "switch",
+      "position": { "x": 34, "y": 9 },
+      "width": 4,
+      "height": 4,
+      "active": false,
+      "actionIds": ["toggle_north_gate"]
+    },
+    {
+      "id": "gate_north",
+      "kind": "gate",
+      "position": { "x": 46, "y": 2 },
+      "width": 3,
+      "height": 18,
+      "active": true,
+      "actionIds": ["pass_north_gate"]
+    },
+    {
+      "id": "resource_north",
+      "kind": "resource",
+      "position": { "x": 70, "y": 9 },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": ["collect_north_resource"]
+    },
+    {
+      "id": "cp_north",
+      "kind": "checkpoint",
+      "position": { "x": 80, "y": 2 },
+      "width": 4,
+      "height": 18,
+      "active": true,
+      "actionIds": ["walk"]
+    },
+    {
+      "id": "puzzle_center",
+      "kind": "puzzle",
+      "position": { "x": 48, "y": 33 },
+      "width": 5,
+      "height": 6,
+      "active": true,
+      "actionIds": ["solve_center_puzzle"]
+    },
+    {
+      "id": "cp_center",
+      "kind": "checkpoint",
+      "position": { "x": 78, "y": 22 },
+      "width": 4,
+      "height": 28,
+      "active": true,
+      "actionIds": ["walk"]
+    },
+    {
+      "id": "rest_south",
+      "kind": "rest",
+      "position": { "x": 38, "y": 58 },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": ["rest_south_station"]
+    },
+    {
+      "id": "resource_south",
+      "kind": "resource",
+      "position": { "x": 60, "y": 59 },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": ["collect_south_resource"]
+    },
+    {
+      "id": "cp_south",
+      "kind": "checkpoint",
+      "position": { "x": 80, "y": 52 },
+      "width": 4,
+      "height": 18,
+      "active": true,
+      "actionIds": ["walk"]
+    },
+    {
+      "id": "cp_merge",
+      "kind": "checkpoint",
+      "position": { "x": 96, "y": 2 },
+      "width": 4,
+      "height": 68,
+      "active": true,
+      "actionIds": ["walk"]
+    },
+    {
+      "id": "rest_staging",
+      "kind": "rest",
+      "position": { "x": 102, "y": 33 },
+      "width": 4,
+      "height": 6,
+      "active": true,
+      "actionIds": ["rest_pre_finish"]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": { "x": 110, "y": 2 },
+      "width": 8,
+      "height": 68,
+      "active": true,
+      "actionIds": ["walk"]
+    }
+  ],
+  "checkpointOrder": ["cp_north", "cp_center", "cp_south", "cp_merge"],
+  "laneCheckpointIds": ["cp_north", "cp_center", "cp_south"],
+  "convergenceCheckpointId": "cp_merge",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "north_shortcut",
+      "name": "North Switch Shortcut",
+      "description": "Fastest direct line once switch_north opens gate_north; contains a bonus energy resource before cp_north.",
+      "difficulty": "hard",
+      "estimatedLength": 105,
+      "requiresSwitchId": "switch_north",
+      "checkpointIds": ["cp_north", "cp_merge"],
+      "objectIds": ["switch_north", "gate_north", "resource_north", "cp_north", "cp_merge", "goal_finish"],
+      "waypoints": [
+        { "x": 10, "y": 11 },
+        { "x": 22, "y": 11 },
+        { "x": 36, "y": 11 },
+        { "x": 52, "y": 11 },
+        { "x": 72, "y": 11 },
+        { "x": 82, "y": 11 },
+        { "x": 98, "y": 11 },
+        { "x": 106, "y": 18 },
+        { "x": 114, "y": 18 }
+      ]
+    },
+    {
+      "id": "center_puzzle",
+      "name": "Center Puzzle Slalom",
+      "description": "Weaves around two interior baffles with a bypassable focus puzzle in the middle before cp_center and cp_merge.",
+      "difficulty": "medium",
+      "estimatedLength": 114,
+      "requiresSwitchId": null,
+      "checkpointIds": ["cp_center", "cp_merge"],
+      "objectIds": ["puzzle_center", "cp_center", "cp_merge", "rest_staging", "goal_finish"],
+      "waypoints": [
+        { "x": 10, "y": 31 },
+        { "x": 22, "y": 31 },
+        { "x": 31, "y": 43 },
+        { "x": 43, "y": 43 },
+        { "x": 50.5, "y": 36 },
+        { "x": 60, "y": 29 },
+        { "x": 74, "y": 29 },
+        { "x": 80, "y": 29 },
+        { "x": 98, "y": 29 },
+        { "x": 114, "y": 29 }
+      ]
+    },
+    {
+      "id": "south_endurance",
+      "name": "South Endurance Lane",
+      "description": "Open recovery lane with a rest station and supply pickup; no locked gates or baffles.",
+      "difficulty": "easy",
+      "estimatedLength": 108,
+      "requiresSwitchId": null,
+      "checkpointIds": ["cp_south", "cp_merge"],
+      "objectIds": ["rest_south", "resource_south", "cp_south", "cp_merge", "goal_finish"],
+      "waypoints": [
+        { "x": 10, "y": 61 },
+        { "x": 22, "y": 61 },
+        { "x": 41, "y": 61 },
+        { "x": 62, "y": 61 },
+        { "x": 82, "y": 61 },
+        { "x": 98, "y": 61 },
+        { "x": 106, "y": 54 },
+        { "x": 114, "y": 54 }
+      ]
+    },
+    {
+      "id": "south_to_center_pivot",
+      "name": "South-to-Center Pivot",
+      "description": "Recovers at rest_south and uses the mid-course gap between x=54 and x=66 to pivot into the center checkpoint.",
+      "difficulty": "medium",
+      "estimatedLength": 124,
+      "requiresSwitchId": null,
+      "checkpointIds": ["cp_center", "cp_merge"],
+      "objectIds": ["rest_south", "cp_center", "cp_merge", "goal_finish"],
+      "waypoints": [
+        { "x": 10, "y": 51 },
+        { "x": 22, "y": 61 },
+        { "x": 41, "y": 61 },
+        { "x": 58, "y": 58 },
+        { "x": 60, "y": 40 },
+        { "x": 64, "y": 29 },
+        { "x": 80, "y": 29 },
+        { "x": 98, "y": 29 },
+        { "x": 114, "y": 29 }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 1800,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}
