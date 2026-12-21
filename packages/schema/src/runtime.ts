@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import { ObjectKindSchema, WorldObjectSchema } from '@traitverse/schema/content'
+import { AgentIdSchema, ContentIdSchema, ExtentSchema, LIMITS, ObjectIdSchema, PointSchema, RunIdSchema,
+  SignedSchema, TickSchema, UnitSchema, issue, uniqueIds } from '@traitverse/schema/shared'
+
+export const SimulationCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('addObject'), object: WorldObjectSchema }).strict(),
+  z.object({ type: z.literal('removeObject'), objectId: ObjectIdSchema }).strict(),
+  z.object({ type: z.literal('stop') }).strict(),
+])
+export type SimulationCommand = z.infer<typeof SimulationCommandSchema>
+
+export const CommandEnvelopeSchema = z.object({
+  runId: RunIdSchema, tick: TickSchema.min(1), sequence: TickSchema.min(1), command: SimulationCommandSchema,
+}).strict()
+export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>
+
+export const ObservationSchema = z.object({
+  subject: z.union([AgentIdSchema, ObjectIdSchema]), position: PointSchema, tick: TickSchema, confidence: UnitSchema,
+  source: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('sight') }).strict(),
+    z.object({ type: z.literal('report'), from: AgentIdSchema }).strict(),
+  ]),
+}).strict()
+export type Observation = z.infer<typeof ObservationSchema>
+
+const feasible = z.object({
+  feasible: z.literal(true), actionId: ContentIdSchema, utility: z.number().finite().min(-16).max(16),
+  factors: z.object({
+    progress: SignedSchema, personality: SignedSchema, learned: SignedSchema, social: SignedSchema,
+    information: SignedSchema, cost: SignedSchema, uncertainty: SignedSchema, repeatedFailure: SignedSchema, noise: SignedSchema,
+  }).strict(),
+}).strict()
+export const DecisionRecordSchema = z.object({
+  tick: TickSchema, agentId: AgentIdSchema, observations: z.array(ObservationSchema).max(LIMITS.observations),
+  selected: ContentIdSchema.nullable(),
+  alternatives: z.array(z.discriminatedUnion('feasible', [
+    feasible, z.object({ feasible: z.literal(false), actionId: ContentIdSchema, reason: z.enum(['precondition', 'cost', 'cooldown', 'noTarget']) }).strict(),
+  ])).max(LIMITS.actions),
+}).strict().superRefine((decision, ctx) => {
+  uniqueIds(decision.alternatives.map(a => a.actionId), ctx, ['alternatives'], 'actionId')
+  if (decision.selected !== null && !decision.alternatives.some(a => a.feasible && a.actionId === decision.selected)) {
+    issue(ctx, ['selected'], 'Expected a feasible recorded alternative')
+  }
+  decision.observations.forEach((o, i) => {
+    if (o.tick > decision.tick) issue(ctx, ['observations', i, 'tick'], 'Observation is later than the decision')
+  })
+})
+export type DecisionRecord = z.infer<typeof DecisionRecordSchema>
+
+const stamp = { runId: RunIdSchema, tick: TickSchema, sequence: TickSchema.min(1) }
+export const EventSchema = z.discriminatedUnion('type', [
+  z.object({ ...stamp, type: z.literal('goalCrossed'), agentId: AgentIdSchema, objectiveId: ContentIdSchema }).strict(),
+  z.object({ ...stamp, type: z.literal('decision'), decision: DecisionRecordSchema }).strict(),
+  z.object({ ...stamp, type: z.literal('commandApplied'), commandSequence: TickSchema.min(1) }).strict(),
+  z.object({ ...stamp, type: z.literal('ended'), reason: z.enum(['completed', 'tickLimit', 'stopped']) }).strict(),
+]).superRefine((event, ctx) => {
+  if (event.type === 'decision' && event.tick !== event.decision.tick) issue(ctx, ['decision', 'tick'], 'Decision must match event tick')
+})
+export type Event = z.infer<typeof EventSchema>
+
+const AgentView = z.object({
+  id: AgentIdSchema, position: PointSchema, radius: ExtentSchema, energy: UnitSchema,
+  result: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('active') }).strict(),
+    z.object({ status: z.literal('finished'), finishTick: TickSchema }).strict(),
+    z.object({ status: z.literal('dnf') }).strict(),
+  ]),
+  lastDecision: DecisionRecordSchema.nullable(),
+}).strict()
+const ObjectView = z.object({
+  id: ObjectIdSchema, kind: ObjectKindSchema, position: PointSchema,
+  width: ExtentSchema, height: ExtentSchema, active: z.boolean(),
+}).strict()
+
+export const SnapshotSchema = z.object({
+  runId: RunIdSchema, tick: TickSchema, status: z.enum(['running', 'ended']),
+  agents: z.array(AgentView).min(2).max(LIMITS.agents), objects: z.array(ObjectView).max(LIMITS.objects),
+}).strict().superRefine((snapshot, ctx) => {
+  uniqueIds(snapshot.agents.map(a => a.id), ctx, ['agents'], 'id')
+  uniqueIds(snapshot.objects.map(o => o.id), ctx, ['objects'], 'id')
+  snapshot.agents.forEach((agent, i) => {
+    if (agent.result.status === 'finished' && agent.result.finishTick > snapshot.tick) {
+      issue(ctx, ['agents', i, 'result', 'finishTick'], 'Finish is later than the snapshot')
+    }
+    if ((agent.result.status === 'dnf' && snapshot.status !== 'ended') ||
+      (agent.result.status === 'active' && snapshot.status === 'ended')) issue(ctx, ['agents', i, 'result'], 'Result conflicts with run status')
+    if (agent.lastDecision && (agent.lastDecision.agentId !== agent.id || agent.lastDecision.tick > snapshot.tick)) {
+      issue(ctx, ['agents', i, 'lastDecision'], 'Decision must belong to this agent at or before the snapshot tick')
+    }
+  })
+})
+export type Snapshot = z.infer<typeof SnapshotSchema>
