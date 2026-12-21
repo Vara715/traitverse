@@ -1,0 +1,159 @@
+import type { CameraState, RenderStats } from '@traitverse/renderer/index'
+
+export interface CameraToolbarProps {
+  readonly camera: CameraState | null
+  readonly stats: RenderStats | null
+  readonly hasSelectedAgent: boolean
+  readonly followSelected: boolean
+  readonly showLabels: boolean
+  readonly showTrails: boolean
+  readonly showGrid: boolean
+  readonly onFit: () => void
+  readonly onZoomIn: () => void
+  readonly onZoomOut: () => void
+  readonly onToggleFollow: () => void
+  readonly onCenterSelected: () => void
+  readonly onToggleLabels: () => void
+  readonly onToggleTrails: () => void
+  readonly onToggleGrid: () => void
+}
+
+export function CameraToolbar({
+  camera,
+  stats,
+  hasSelectedAgent,
+  followSelected,
+  showLabels,
+  showTrails,
+  showGrid,
+  onFit,
+  onZoomIn,
+  onZoomOut,
+  onToggleFollow,
+  onCenterSelected,
+  onToggleLabels,
+  onToggleTrails,
+  onToggleGrid,
+}: CameraToolbarProps) {
+  const zoomPct = camera ? Math.round(camera.zoom * 100) : 100
+  const positionBadge = stats?.positionSource === 'interpolated'
+    ? 'Interpolated (read-only)'
+    : 'Exact tick'
+
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3 py-2 text-xs"
+      role="toolbar"
+      aria-label="Camera and display controls"
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onFit}
+          className="rounded-md border border-stone-300 bg-white px-2.5 py-1 font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
+          title="Fit full course (0)"
+        >
+          Fit Course
+        </button>
+
+        <div className="inline-flex items-center overflow-hidden rounded-md border border-stone-300 bg-white">
+          <button
+            type="button"
+            onClick={onZoomOut}
+            aria-label="Zoom out"
+            title="Zoom out (−)"
+            className="px-2 py-1 font-bold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-teal-700"
+          >
+            −
+          </button>
+          <span className="min-w-12 border-x border-stone-200 px-2 py-1 text-center font-mono text-[11px] font-medium text-stone-700 tabular-nums">
+            {zoomPct}%
+          </span>
+          <button
+            type="button"
+            onClick={onZoomIn}
+            aria-label="Zoom in"
+            title="Zoom in (+)"
+            className="px-2 py-1 font-bold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-teal-700"
+          >
+            +
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={!hasSelectedAgent}
+          onClick={onCenterSelected}
+          title={hasSelectedAgent ? 'Center camera on selected agent' : 'Select an agent first'}
+          className="rounded-md border border-stone-300 bg-white px-2.5 py-1 font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
+        >
+          Center
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={followSelected}
+          disabled={!hasSelectedAgent}
+          onClick={onToggleFollow}
+          title={hasSelectedAgent ? 'Keep camera centered on selected agent' : 'Select an agent first'}
+          className={`rounded-md border px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            followSelected
+              ? 'border-teal-800 bg-teal-800 text-white'
+              : 'border-stone-300 bg-white text-stone-800 hover:bg-stone-100'
+          }`}
+        >
+          Follow
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          aria-pressed={showLabels}
+          onClick={onToggleLabels}
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            showLabels
+              ? 'border-stone-700 bg-stone-800 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Names
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={showTrails}
+          onClick={onToggleTrails}
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            showTrails
+              ? 'border-stone-700 bg-stone-800 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Trails
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={showGrid}
+          onClick={onToggleGrid}
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            showGrid
+              ? 'border-stone-700 bg-stone-800 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Grid
+        </button>
+
+        <span
+          className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600"
+          title="Renderer only interpolates between committed snapshots without extrapolating or modifying core state."
+        >
+          {positionBadge}
+          {stats && stats.backend !== 'pending' ? ` · ${stats.backend.toUpperCase()}` : ''}
+        </span>
+      </div>
+    </div>
+  )
+}

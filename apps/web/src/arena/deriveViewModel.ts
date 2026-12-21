@@ -1,0 +1,601 @@
+import type {
+  AgentId,
+  CharacterTemplate,
+  Configuration,
+  DecisionRecord,
+  Event,
+  Observation,
+  Snapshot,
+  TraitDefinition,
+} from '@traitverse/schema/index'
+import { selectFirstGoalCrossings, selectRunResult } from '../simulation-client/index'
+import type {
+  CommandRejection,
+  SimulationClientState,
+  WorkerFailure,
+} from '../simulation-client/index'
+import { formatSimTime } from '../app/courseCatalog'
+
+export type RunEndReason = 'completed' | 'tickLimit' | 'stopped'
+
+export interface RankingRow {
+  readonly agentId: AgentId
+  readonly qualifiedKey: string
+  readonly name: string
+  readonly color: string
+  readonly rank: number | null
+  readonly tied: boolean
+  readonly status: 'active' | 'finished' | 'dnf'
+  readonly finishTick: number | null
+  readonly finishTime: string | null
+  readonly objectiveId: string | null
+  readonly objectiveName: string | null
+  readonly objectiveNote: string | null
+  readonly energy: number | null
+  readonly incompleteReason: string | null
+}
+
+export interface RunSummary {
+  readonly ended: boolean
+  readonly endReason: RunEndReason | null
+  readonly terminalTick: number | null
+  readonly terminalTime: string | null
+  readonly isIncomplete: boolean
+  readonly incompleteHeadline: string | null
+  readonly totalAgents: number
+  readonly finishedCount: number
+  readonly dnfCount: number
+  readonly activeCount: number
+  readonly tiedCount: number
+  readonly nonFinalObjectiveCrossings: number
+  readonly rows: readonly RankingRow[]
+}
+
+export interface PlaybackAvailability {
+  readonly hasRun: boolean
+  readonly canPause: boolean
+  readonly canResume: boolean
+  readonly canStep: boolean
+  readonly canStop: boolean
+  readonly canReset: boolean
+  readonly hasActiveProgress: boolean
+  readonly stepDisabledReason: string | null
+  readonly stopDisabledReason: string | null
+}
+
+export interface AgentTraitSummary {
+  readonly traitId: string
+  readonly name: string
+  readonly color: string
+  readonly intensity: number
+  readonly description: string
+}
+
+export interface SelectedAgentView {
+  readonly agentId: AgentId
+  readonly qualifiedKey: string
+  readonly name: string
+  readonly color: string
+  readonly radius: number
+  readonly position: { readonly x: number; readonly y: number }
+  readonly energy: number
+  readonly result: Snapshot['agents'][number]['result']
+  readonly firstGoalCrossing: {
+    readonly tick: number
+    readonly time: string
+    readonly objectiveId: string
+    readonly objectiveName: string
+  } | null
+  readonly configuredTraits: readonly AgentTraitSummary[]
+  readonly lastDecision: DecisionRecord | null
+  readonly unavailableRuntimeFields: readonly { readonly field: string; readonly reason: string }[]
+}
+
+export interface EventFeedFilters {
+  readonly showLifecycle: boolean
+  readonly showDecisions: boolean
+  readonly showErrors: boolean
+}
+
+export interface EventFeedItem {
+  readonly id: string
+  readonly kind: 'goalCrossed' | 'ended' | 'commandApplied' | 'decision' | 'rejection' | 'error'
+  readonly tick: number
+  readonly time: string
+  readonly sequence: number | null
+  readonly agentId: AgentId | null
+  readonly title: string
+  readonly detail: string
+  readonly tone: 'emerald' | 'amber' | 'sky' | 'slate' | 'rose'
+}
+
+export const UNAVAILABLE_RUNTIME_FIELDS: readonly { readonly field: string; readonly reason: string }[] = [
+  {
+    field: 'Morale, focus, confidence',
+    reason: 'Kept private inside core; Snapshot V1 only exposes energy.',
+  },
+  {
+    field: 'Full belief memory',
+    reason: 'Only observations recorded inside the latest decision are exposed.',
+  },
+  {
+    field: 'Live trait drift & learned weights',
+    reason: 'Not exposed in Snapshot V1; configured template intensities are shown above.',
+  },
+  {
+    field: 'Social messages & alliances',
+    reason: 'Not exposed in Snapshot V1 unless referenced by a report observation.',
+  },
+] as const
+
+export function stripAgentPrefix(agentId: string): string {
+  return agentId.startsWith('agent:') ? agentId.slice('agent:'.length) : agentId
+}
+
+export function stripObjectPrefix(objectId: string): string {
+  return objectId.startsWith('object:') ? objectId.slice('object:'.length) : objectId
+}
+
+export function buildConfigIndexes(config: Configuration): {
+  readonly characters: ReadonlyMap<string, CharacterTemplate>
+  readonly traits: ReadonlyMap<string, TraitDefinition>
+  readonly actionNames: ReadonlyMap<string, string>
+  readonly objectiveNames: ReadonlyMap<string, string>
+  readonly finalObjectiveId: string | null
+} {
+  const characters = new Map<string, CharacterTemplate>()
+  for (const c of config.characters) characters.set(c.id, c)
+
+  const traits = new Map<string, TraitDefinition>()
+  for (const t of config.traits) traits.set(t.id, t)
+
+  const actionNames = new Map<string, string>()
+  for (const a of config.actions) actionNames.set(a.id, a.name)
+
+  const objectiveNames = new Map<string, string>()
+  for (const o of config.scenario.objectives) objectiveNames.set(o.id, o.name)
+
+  const explicitFinish = config.scenario.objectives.find((o) => o.id === 'finish')
+  const finalObjectiveId = explicitFinish?.id ?? config.scenario.objectives.at(-1)?.id ?? null
+
+  return { characters, traits, actionNames, objectiveNames, finalObjectiveId }
+}
+
+function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function incompleteReasonFor(
+  status: 'active' | 'finished' | 'dnf',
+  ended: boolean,
+  endReason: RunEndReason | null,
+): string | null {
+  if (status === 'finished') return null
+  if (!ended) return 'Still running'
+  if (endReason === 'stopped') return 'Stopped early'
+  if (endReason === 'tickLimit') return 'Tick limit reached'
+  return 'Run ended unfinished'
+}
+
+export function deriveRunSummary(
+  state: SimulationClientState,
+  config: Configuration,
+): RunSummary {
+  const indexes = buildConfigIndexes(config)
+  const endedEvent = selectRunResult(state)
+  const firstCrossings = selectFirstGoalCrossings(state)
+  const crossingByAgent = new Map<AgentId, { readonly tick: number; readonly objectiveId: string }>()
+  for (const event of firstCrossings) {
+    crossingByAgent.set(event.agentId, { tick: event.tick, objectiveId: event.objectiveId })
+  }
+
+  const snapshot = state.snapshot
+  const ended = endedEvent !== null || snapshot?.status === 'ended'
+  const endReason: RunEndReason | null = endedEvent?.reason ?? null
+  const terminalTick = ended ? (endedEvent?.tick ?? snapshot?.tick ?? state.tick) : null
+
+  const runPrefix = state.runId ?? 'run:none'
+  const agentIds = new Set<AgentId>()
+  const snapshotAgents = new Map<AgentId, Snapshot['agents'][number]>()
+
+  if (snapshot) {
+    for (const agent of snapshot.agents) {
+      agentIds.add(agent.id)
+      snapshotAgents.set(agent.id, agent)
+    }
+  } else {
+    for (const character of config.characters) {
+      agentIds.add(`agent:${character.id}`)
+    }
+  }
+  for (const agentId of crossingByAgent.keys()) {
+    agentIds.add(agentId)
+  }
+
+  const draft: {
+    agentId: AgentId
+    qualifiedKey: string
+    name: string
+    color: string
+    status: 'active' | 'finished' | 'dnf'
+    finishTick: number | null
+    objectiveId: string | null
+    objectiveName: string | null
+    objectiveNote: string | null
+    energy: number | null
+    incompleteReason: string | null
+  }[] = []
+
+  let nonFinalObjectiveCrossings = 0
+
+  for (const agentId of agentIds) {
+    const rawId = stripAgentPrefix(agentId)
+    const character = indexes.characters.get(rawId)
+    const snapAgent = snapshotAgents.get(agentId)
+    const crossing = crossingByAgent.get(agentId)
+
+    let status: 'active' | 'finished' | 'dnf' = snapAgent?.result.status ?? (ended ? 'dnf' : 'active')
+    let finishTick: number | null = null
+    let objectiveId: string | null = null
+    let objectiveName: string | null = null
+    let objectiveNote: string | null = null
+
+    if (crossing) {
+      status = 'finished'
+      finishTick = crossing.tick
+      objectiveId = crossing.objectiveId
+      objectiveName = indexes.objectiveNames.get(crossing.objectiveId) ?? crossing.objectiveId
+      if (indexes.finalObjectiveId !== null && crossing.objectiveId !== indexes.finalObjectiveId) {
+        objectiveNote = `Completed objective "${objectiveName}" (core records first matched objective).`
+        nonFinalObjectiveCrossings += 1
+      }
+    } else if (snapAgent?.result.status === 'finished') {
+      status = 'finished'
+      finishTick = snapAgent.result.finishTick
+      objectiveNote = 'Finish tick recorded in snapshot; crossing event unavailable in feed.'
+    } else if (ended && status === 'active') {
+      status = 'dnf'
+    }
+
+    draft.push({
+      agentId,
+      qualifiedKey: `${runPrefix}:${agentId}`,
+      name: character?.name ?? rawId,
+      color: character?.color ?? '#475569',
+      status,
+      finishTick,
+      objectiveId,
+      objectiveName,
+      objectiveNote,
+      energy: snapAgent ? snapAgent.energy : null,
+      incompleteReason: incompleteReasonFor(status, ended, endReason),
+    })
+  }
+
+  const finished = draft
+    .filter((entry) => entry.status === 'finished' && entry.finishTick !== null)
+    .sort((a, b) => (a.finishTick ?? 0) - (b.finishTick ?? 0) || compareIds(a.agentId, b.agentId))
+
+  const unfinished = draft
+    .filter((entry) => entry.status !== 'finished' || entry.finishTick === null)
+    .sort((a, b) => compareIds(a.agentId, b.agentId))
+
+  // Competition ranking (1, 1, 3) derived strictly from finishTick.
+  const ranks: number[] = []
+  const countByRank = new Map<number, number>()
+  let currentRank = 0
+  for (let i = 0; i < finished.length; i++) {
+    const entry = finished[i]!
+    const prev = i > 0 ? finished[i - 1] : undefined
+    if (i === 0 || !prev || prev.finishTick !== entry.finishTick) {
+      currentRank = i + 1
+    }
+    ranks.push(currentRank)
+    countByRank.set(currentRank, (countByRank.get(currentRank) ?? 0) + 1)
+  }
+
+  const rows: RankingRow[] = [
+    ...finished.map((entry, idx) => {
+      const rank = ranks[idx] ?? idx + 1
+      const tied = (countByRank.get(rank) ?? 0) > 1
+      return {
+        ...entry,
+        rank,
+        tied,
+        finishTime: entry.finishTick !== null ? formatSimTime(entry.finishTick) : null,
+      }
+    }),
+    ...unfinished.map((entry) => ({
+      ...entry,
+      rank: null,
+      tied: false,
+      finishTime: null,
+    })),
+  ]
+
+  let finishedCount = 0
+  let dnfCount = 0
+  let activeCount = 0
+  let tiedCount = 0
+  for (const row of rows) {
+    if (row.status === 'finished') finishedCount += 1
+    else if (row.status === 'dnf') dnfCount += 1
+    else activeCount += 1
+    if (row.tied) tiedCount += 1
+  }
+
+  const isIncomplete = ended && (endReason !== 'completed' || dnfCount > 0)
+  let incompleteHeadline: string | null = null
+  if (ended) {
+    if (endReason === 'stopped') {
+      incompleteHeadline = 'Run stopped early before all agents finished.'
+    } else if (endReason === 'tickLimit') {
+      incompleteHeadline = 'Tick limit reached before all agents finished.'
+    } else if (dnfCount > 0) {
+      incompleteHeadline = 'Run ended with unfinished agents.'
+    } else if (endReason === null) {
+      incompleteHeadline = 'Run ended; termination event unavailable in current history.'
+    }
+  }
+
+  return {
+    ended,
+    endReason,
+    terminalTick,
+    terminalTime: terminalTick !== null ? formatSimTime(terminalTick) : null,
+    isIncomplete,
+    incompleteHeadline,
+    totalAgents: rows.length,
+    finishedCount,
+    dnfCount,
+    activeCount,
+    tiedCount,
+    nonFinalObjectiveCrossings,
+    rows,
+  }
+}
+
+export function derivePlaybackAvailability(state: SimulationClientState): PlaybackAvailability {
+  const hasRun = state.runId !== null && !state.disposed
+  const isEnded = state.status === 'ended' || state.snapshot?.status === 'ended'
+  const isError = state.status === 'error'
+  const isStarting = state.status === 'starting'
+  const usable = hasRun && !isEnded && !isError && !isStarting
+
+  const canPause = usable && !state.paused
+  const canResume = usable && state.paused
+  const canStep = usable && state.paused
+  const canStop = usable
+  const canReset = hasRun && !isStarting
+
+  const hasActiveProgress =
+    hasRun &&
+    !isEnded &&
+    !isError &&
+    (state.tick > 0 || !state.paused || state.events.length > 0)
+
+  let stepDisabledReason: string | null = null
+  if (!hasRun) stepDisabledReason = 'No active run'
+  else if (isEnded) stepDisabledReason = 'Run has ended'
+  else if (isError) stepDisabledReason = 'Worker error active'
+  else if (!state.paused) stepDisabledReason = 'Pause before stepping'
+
+  let stopDisabledReason: string | null = null
+  if (!hasRun) stopDisabledReason = 'No active run'
+  else if (isEnded) stopDisabledReason = 'Run has already ended'
+  else if (isError) stopDisabledReason = 'Worker error active'
+
+  return {
+    hasRun,
+    canPause,
+    canResume,
+    canStep,
+    canStop,
+    canReset,
+    hasActiveProgress,
+    stepDisabledReason,
+    stopDisabledReason,
+  }
+}
+
+export function deriveSelectedAgent(
+  state: SimulationClientState,
+  config: Configuration,
+  agentId: AgentId | null,
+): SelectedAgentView | null {
+  if (!agentId || !state.snapshot) return null
+  const snapAgent = state.snapshot.agents.find((agent) => agent.id === agentId)
+  if (!snapAgent) return null
+
+  const indexes = buildConfigIndexes(config)
+  const rawId = stripAgentPrefix(agentId)
+  const character = indexes.characters.get(rawId)
+  const firstCrossing = selectFirstGoalCrossings(state).find((event) => event.agentId === agentId)
+
+  const configuredTraits: AgentTraitSummary[] = character
+    ? character.traits.map((entry) => {
+        const trait = indexes.traits.get(entry.traitId)
+        return {
+          traitId: entry.traitId,
+          name: trait?.name ?? entry.traitId,
+          color: trait?.color ?? '#475569',
+          intensity: entry.intensity,
+          description: trait?.description ?? '',
+        }
+      })
+    : []
+
+  return {
+    agentId,
+    qualifiedKey: `${state.runId ?? 'run:none'}:${agentId}`,
+    name: character?.name ?? rawId,
+    color: character?.color ?? '#475569',
+    radius: snapAgent.radius,
+    position: { x: snapAgent.position.x, y: snapAgent.position.y },
+    energy: snapAgent.energy,
+    result: snapAgent.result,
+    firstGoalCrossing: firstCrossing
+      ? {
+          tick: firstCrossing.tick,
+          time: formatSimTime(firstCrossing.tick),
+          objectiveId: firstCrossing.objectiveId,
+          objectiveName: indexes.objectiveNames.get(firstCrossing.objectiveId) ?? firstCrossing.objectiveId,
+        }
+      : null,
+    configuredTraits,
+    lastDecision: snapAgent.lastDecision,
+    unavailableRuntimeFields: UNAVAILABLE_RUNTIME_FIELDS,
+  }
+}
+
+export function formatSubjectLabel(subject: Observation['subject'], config: Configuration): string {
+  if (subject.startsWith('agent:')) {
+    const rawId = stripAgentPrefix(subject)
+    const character = config.characters.find((c) => c.id === rawId)
+    return character?.name ?? rawId
+  }
+  return stripObjectPrefix(subject)
+}
+
+function eventToFeedItem(
+  event: Event,
+  indexes: ReturnType<typeof buildConfigIndexes>,
+): EventFeedItem {
+  switch (event.type) {
+    case 'goalCrossed': {
+      const agentName = indexes.characters.get(stripAgentPrefix(event.agentId))?.name ?? stripAgentPrefix(event.agentId)
+      const objectiveName = indexes.objectiveNames.get(event.objectiveId) ?? event.objectiveId
+      return {
+        id: `ev:${event.runId}:${event.sequence}`,
+        kind: 'goalCrossed',
+        tick: event.tick,
+        time: formatSimTime(event.tick),
+        sequence: event.sequence,
+        agentId: event.agentId,
+        title: `${agentName} crossed objective`,
+        detail: `${objectiveName} (${event.objectiveId})`,
+        tone: 'emerald',
+      }
+    }
+    case 'ended': {
+      const label =
+        event.reason === 'completed'
+          ? 'All agents finished'
+          : event.reason === 'stopped'
+            ? 'Stopped early by command'
+            : 'Reached scenario tick limit'
+      return {
+        id: `ev:${event.runId}:${event.sequence}`,
+        kind: 'ended',
+        tick: event.tick,
+        time: formatSimTime(event.tick),
+        sequence: event.sequence,
+        agentId: null,
+        title: event.reason === 'completed' ? 'Run completed' : 'Run ended incomplete',
+        detail: label,
+        tone: event.reason === 'completed' ? 'emerald' : 'amber',
+      }
+    }
+    case 'commandApplied':
+      return {
+        id: `ev:${event.runId}:${event.sequence}`,
+        kind: 'commandApplied',
+        tick: event.tick,
+        time: formatSimTime(event.tick),
+        sequence: event.sequence,
+        agentId: null,
+        title: 'Command applied',
+        detail: `Command sequence #${event.commandSequence} committed.`,
+        tone: 'sky',
+      }
+    case 'decision': {
+      const agentName = indexes.characters.get(stripAgentPrefix(event.decision.agentId))?.name
+        ?? stripAgentPrefix(event.decision.agentId)
+      const actionLabel = event.decision.selected === null
+        ? 'No feasible action'
+        : (indexes.actionNames.get(event.decision.selected) ?? event.decision.selected)
+      return {
+        id: `ev:${event.runId}:${event.sequence}`,
+        kind: 'decision',
+        tick: event.tick,
+        time: formatSimTime(event.tick),
+        sequence: event.sequence,
+        agentId: event.decision.agentId,
+        title: `${agentName} decided: ${actionLabel}`,
+        detail: `${event.decision.observations.length} observations · ${event.decision.alternatives.length} alternatives`,
+        tone: 'slate',
+      }
+    }
+  }
+}
+
+function rejectionToFeedItem(rejection: CommandRejection, index: number): EventFeedItem {
+  return {
+    id: `rej:${rejection.runId}:${rejection.requestId}:${index}`,
+    kind: 'rejection',
+    tick: rejection.tick,
+    time: formatSimTime(rejection.tick),
+    sequence: rejection.commandSequence,
+    agentId: null,
+    title: `Command rejected (${rejection.code})`,
+    detail: rejection.message,
+    tone: 'rose',
+  }
+}
+
+function failureToFeedItem(failure: WorkerFailure, index: number): EventFeedItem {
+  return {
+    id: `err:${failure.runId ?? 'none'}:${failure.receivedAtMs}:${index}`,
+    kind: 'error',
+    tick: failure.tick ?? 0,
+    time: failure.tick !== null ? formatSimTime(failure.tick) : '—',
+    sequence: null,
+    agentId: null,
+    title: failure.source === 'lag' ? 'Scheduler lag reported' : `Worker ${failure.source} error (${failure.code})`,
+    detail: failure.message,
+    tone: failure.source === 'lag' ? 'amber' : 'rose',
+  }
+}
+
+export function deriveEventFeed(
+  state: SimulationClientState,
+  config: Configuration,
+  filters: EventFeedFilters,
+  maxItems = 200,
+): readonly EventFeedItem[] {
+  const indexes = buildConfigIndexes(config)
+  const items: EventFeedItem[] = []
+
+  if (filters.showLifecycle || filters.showDecisions) {
+    for (let i = state.events.length - 1; i >= 0; i--) {
+      const event = state.events[i]
+      if (!event) continue
+      if (event.type === 'decision' && !filters.showDecisions) continue
+      if (event.type !== 'decision' && !filters.showLifecycle) continue
+      items.push(eventToFeedItem(event, indexes))
+      if (items.length >= maxItems) break
+    }
+  }
+
+  if (filters.showErrors) {
+    for (let i = state.rejections.length - 1; i >= 0; i--) {
+      const rejection = state.rejections[i]
+      if (!rejection) continue
+      items.push(rejectionToFeedItem(rejection, i))
+    }
+    for (let i = state.errors.length - 1; i >= 0; i--) {
+      const failure = state.errors[i]
+      if (!failure) continue
+      items.push(failureToFeedItem(failure, i))
+    }
+  }
+
+  items.sort((a, b) => {
+    if (b.tick !== a.tick) return b.tick - a.tick
+    const seqA = a.sequence ?? Number.MAX_SAFE_INTEGER
+    const seqB = b.sequence ?? Number.MAX_SAFE_INTEGER
+    return seqB - seqA
+  })
+
+  return items.slice(0, maxItems)
+}
