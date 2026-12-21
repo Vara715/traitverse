@@ -1,5 +1,66 @@
 # Handoff
 
+## First-course gate · 2026-12-21
+
+**Hold further integration.** The six-agent Tri-Lane Obstacle Course completed on Linux with Node 26.14.0, pnpm 10.28.0 and the installed workspace dependencies. The Quick Start catalog configuration matched the independently parsed scenario JSON. The core emitted one `completed` event at tick 390 and 279 events in total for seed `20261220`. Each finish tick below matched the corresponding agent’s terminal snapshot.
+
+| Place | Agent | First finish tick |
+| ---: | --- | ---: |
+| 1 | Vex | 190 |
+| 2 | Ada | 235 |
+| 3 | Mira | 244 |
+| 4 | Sol | 250 |
+| 5 | Koda | 309 |
+| 6 | Lin | 390 |
+
+### Complete event histories on Node
+
+| Commands and comparison | Terminal tick | SHA-256 |
+| --- | ---: | --- |
+| Default course, repeat and fresh run after reset | 390 | `d61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b` |
+| Add marker at tick 1, remove it at tick 101. Direct continuation matched JSON restore at tick 100 with removal pending | 400 | `36f674f4a66f03f65c0fa7f46b439bff4b0cd82b7407fe31d181a0fc07bdb941` |
+| Add and remove marker at tick 1. Direct core matched worker scheduling at 0.5× and 10×, including sparse renderer sampling at 10× | 390 | `b69852fafb57f30aec66ffdf1e955483b9d3635bab9b70ac5ff1837366573c90` |
+
+The timing test drives the production worker runtime with an explicit clock and passes its snapshots to the production interpolator. At 10×, sampling every frame produced 99 interpolated frames. Sampling every fourth frame produced 25. Both yielded the exact terminal positions. A separate test saved immediately after the first finish and compared the completed history with a reset started while a stop command was pending. The one-tick objective fixture recorded Ada and Sol tied for first and the other four as DNF.
+
+### Commands and observed results
+
+Run from the workspace root unless indicated.
+
+| Command | Result |
+| --- | --- |
+| `node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs` | 6 passed. Covers puzzle feasibility, PRNG state and independent named streams, navigation ordering and collision contact. |
+| `pnpm test --no-cache --configLoader runner tests/core/course-rules.test.ts tests/integration/first-course/course.test.ts` | Exit 0. All 18 targeted Vitest cases passed. |
+| `pnpm test --no-cache --configLoader runner --maxWorkers 2` | Exit 1. Baseline had 113 passing tests and one suite failed to collect. After the changes, 116 tests in 18 files passed, including all 11 targeted unit and 7 course integration cases. The same renderer suite failed to collect. |
+| `node node_modules/typescript/bin/tsc -p tsconfig.tools.json --noEmit --incremental false` | Passed the tools project type check. |
+| `node_modules/.bin/oxlint --react-plugin -D correctness -D typescript/no-explicit-any --deny-warnings tests/core tests/integration/first-course tests/e2e/quick-start/course.spec.ts tests/e2e/quick-start/playwright.config.ts` | Passed. |
+| `node node_modules/vite/bin/vite.js build --configLoader runner --outDir ../../tests/e2e/quick-start/build` from `apps/web` | Vite 7.3.8 built the production app and worker. Vite reported a large main chunk. |
+| Playwright command below, with `--list` | Playwright 1.56.1 collected three Chromium cases. |
+| Playwright command below | Exit 1 before page navigation. Vite preview received `listen EPERM` and Playwright received `connect EPERM` on 127.0.0.1:4173. A direct launch of the installed Chromium shell also aborted with `Operation not permitted` during sandbox-host initialization. The approval request to run preview and Chromium outside the sandbox returned `approval request failed`. |
+
+### Changed files in this verification pass
+
+| Path | Change |
+| --- | --- |
+| `tests/core/primitives.spec.mjs` | Verified independent named PRNG streams after JSON restore and reversed draw order. |
+| `tests/core/course-rules.test.ts` | Added bidirectional swept collisions against a stationary agent of a different radius, including repeated movement at contact. Existing cases cover individual trait budgets, evidence-dependent feasibility, occlusion and route clearance. |
+| `tests/integration/first-course/course.test.ts` | Added restore after the first finisher and reset with a queued stop, reconciled edited-run finishes, and exercised different interpolation cadences alongside worker speed changes. |
+| `tests/e2e/quick-start/course.spec.ts` | Requires an initialized renderer backend and compares the complete initial worker snapshot with the fresh core. Terminal polling uses a timer independent of display cadence. |
+| `tests/e2e/quick-start/playwright.config.ts` | Uses the web workspace’s Vite executable and runner config loader for build and preview. Build output stays under the Quick Start tests. |
+| `DEVELOPMENT_STATE.md`, `HANDOFF.md`, `docs/ARCHITECTURE.md` | Updated gate status, results, reproduction steps and timing comparison boundary. |
+
+### Outstanding gate conditions
+
+1. The renderer owner needs to extract `hexColorToNumber` into a Phaser-independent module and import it directly in `packages/renderer/src/interpolation.test.ts`, preserving the public export. The test currently imports `scene.ts`, which eagerly loads Phaser and reads `window` during Node collection. Renderer files are outside this task’s write scope. Rerun the complete Vitest suite after the owner fix.
+2. Run the three browser cases on a host that permits Chromium and loopback sockets. The cases exercise Quick Start at 1× and 10× with normal drawing, then 10× with one animation callback per four display frames. Record the browser version, event count, digest and six displayed standings for each run. Node 26.14.0 is the only runtime with measured event parity in this pass.
+
+```sh
+mkdir -p tests/e2e/quick-start/scratch
+TMPDIR="$PWD/tests/e2e/quick-start/scratch" node node_modules/@playwright/test/cli.js test --config tests/e2e/quick-start/playwright.config.ts --workers 1 --max-failures 1
+```
+
+## Historical handoff
+
 ## Checkout on 2026-12-20
 
 Resume in `/data/traitverse/.hybriddev/worktrees/t_38ce9dfd6e` on `hybrid/t_38ce9dfd6e` at `1f6a3b997dc45bc8b6f3be1f16dc03b7ae16e39b`. At retry entry and handoff, `git status` lists three unstaged paths: DEVELOPMENT_STATE.md, HANDOFF.md and docs/ARCHITECTURE.md. The index is clean and the untracked-file list is empty. HEAD tracks those documents, the accepted ADR and the title-only README.
