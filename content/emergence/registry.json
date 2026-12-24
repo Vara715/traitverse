@@ -1,0 +1,288 @@
+{
+  "kind": "emergenceRegistry",
+  "registryVersion": 1,
+  "limits": {
+    "maxEmergentTraitsPerRun": 3,
+    "maxActivationsPerTraitPerRun": 3,
+    "maxTotalActivationsPerRun": 6,
+    "maxTotalIntensityDeltaPerRun": 0.6,
+    "maxEvidenceRefsPerRule": 32
+  },
+  "traits": [
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder",
+      "description": "Emergent fictional trait shaped by repeated successful exploration and route discoveries, trading off persistence, restraint, and frugality.",
+      "color": "#0284c7",
+      "modifiers": [
+        { "dimension": "curiosity", "value": 0.5 },
+        { "dimension": "adaptability", "value": 0.4 },
+        { "dimension": "planning", "value": 0.2 },
+        { "dimension": "persistence", "value": -0.4 },
+        { "dimension": "selfControl", "value": -0.4 },
+        { "dimension": "resourceEfficiency", "value": -0.3 }
+      ]
+    },
+    {
+      "id": "resilient",
+      "name": "Resilient",
+      "description": "Emergent fictional trait shaped by repeated recovery after setbacks, trading off risk appetite, improvisation, and curiosity.",
+      "color": "#0d9488",
+      "modifiers": [
+        { "dimension": "emotionalStability", "value": 0.6 },
+        { "dimension": "persistence", "value": 0.5 },
+        { "dimension": "riskTolerance", "value": -0.4 },
+        { "dimension": "creativity", "value": -0.4 },
+        { "dimension": "curiosity", "value": -0.3 }
+      ]
+    },
+    {
+      "id": "strategist",
+      "name": "Strategist",
+      "description": "Emergent fictional trait shaped by repeated puzzle, switch, and planning successes, trading off risk-taking, improvisation, and curiosity.",
+      "color": "#4338ca",
+      "modifiers": [
+        { "dimension": "planning", "value": 0.6 },
+        { "dimension": "resourceEfficiency", "value": 0.4 },
+        { "dimension": "learningRate", "value": 0.2 },
+        { "dimension": "riskTolerance", "value": -0.5 },
+        { "dimension": "creativity", "value": -0.4 },
+        { "dimension": "curiosity", "value": -0.3 }
+      ]
+    },
+    {
+      "id": "collaborator",
+      "name": "Collaborator",
+      "description": "Emergent fictional trait shaped by repeated cooperative exchanges and alliances, trading off rivalry, risk appetite, and solo persistence.",
+      "color": "#16a34a",
+      "modifiers": [
+        { "dimension": "cooperation", "value": 0.7 },
+        { "dimension": "adaptability", "value": 0.3 },
+        { "dimension": "emotionalStability", "value": 0.2 },
+        { "dimension": "competitiveness", "value": -0.6 },
+        { "dimension": "riskTolerance", "value": -0.3 },
+        { "dimension": "persistence", "value": -0.3 }
+      ]
+    },
+    {
+      "id": "lone-wolf",
+      "name": "Lone Wolf",
+      "description": "Emergent fictional trait shaped by repeated solo and competitive episodes, trading off cooperation, steadiness, and adaptability.",
+      "color": "#dc2626",
+      "modifiers": [
+        { "dimension": "competitiveness", "value": 0.6 },
+        { "dimension": "riskTolerance", "value": 0.4 },
+        { "dimension": "selfControl", "value": 0.2 },
+        { "dimension": "cooperation", "value": -0.7 },
+        { "dimension": "emotionalStability", "value": -0.3 },
+        { "dimension": "adaptability", "value": -0.2 }
+      ]
+    },
+    {
+      "id": "cautious",
+      "name": "Cautious",
+      "description": "Emergent fictional trait shaped by repeated setbacks and careful recovery rests, trading off risk appetite, creativity, and rivalry.",
+      "color": "#ca8a04",
+      "modifiers": [
+        { "dimension": "selfControl", "value": 0.5 },
+        { "dimension": "resourceEfficiency", "value": 0.4 },
+        { "dimension": "planning", "value": 0.3 },
+        { "dimension": "riskTolerance", "value": -0.7 },
+        { "dimension": "creativity", "value": -0.3 },
+        { "dimension": "competitiveness", "value": -0.2 }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "emerge-pathfinder",
+      "traitId": "pathfinder",
+      "name": "Pathfinder Emergence",
+      "description": "Activates after repeated successful exploration or route discovery episodes across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["discovery", "actionOutcome"],
+        "outcomes": ["success"],
+        "anyTags": ["exploration", "shortcut", "route"],
+        "minReward": 0.1,
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 60,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.5,
+      "deactivationThreshold": 1.2,
+      "decayPerTick": 0.004,
+      "evidenceWindowTicks": 480,
+      "cooldownTicks": 120,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-resilient",
+      "traitId": "resilient",
+      "name": "Resilient Emergence",
+      "description": "Activates after repeated recovery successes following setbacks across multiple ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["actionOutcome", "milestone", "rest"],
+        "outcomes": ["success"],
+        "anyTags": ["recovery", "setback-recovered", "comeback"],
+        "minReward": 0,
+        "minSalience": 0.25,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.4,
+      "deactivationThreshold": 1.1,
+      "decayPerTick": 0.003,
+      "evidenceWindowTicks": 540,
+      "cooldownTicks": 150,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-strategist",
+      "traitId": "strategist",
+      "name": "Strategist Emergence",
+      "description": "Activates after repeated successful puzzle, switch, and planning interactions across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["interaction", "milestone"],
+        "outcomes": ["success"],
+        "anyTags": ["planning", "puzzle", "switch"],
+        "minReward": 0.1,
+        "minSalience": 0.25,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.5,
+      "deactivationThreshold": 1.2,
+      "decayPerTick": 0.003,
+      "evidenceWindowTicks": 540,
+      "cooldownTicks": 150,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-collaborator",
+      "traitId": "collaborator",
+      "name": "Collaborator Emergence",
+      "description": "Activates after repeated cooperative social exchanges with identified counterparts across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["social"],
+        "outcomes": ["success", "partial"],
+        "anyTags": ["cooperative", "alliance", "shared-info"],
+        "minReward": 0.05,
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": true,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 4,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 80,
+      "minDistinctCounterparts": 1,
+      "activationThreshold": 2.2,
+      "deactivationThreshold": 1.0,
+      "decayPerTick": 0.004,
+      "evidenceWindowTicks": 480,
+      "cooldownTicks": 120,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-lone-wolf",
+      "traitId": "lone-wolf",
+      "name": "Lone Wolf Emergence",
+      "description": "Activates after repeated solo competitive or conflict episodes across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["actionOutcome", "social"],
+        "outcomes": ["success", "failure", "partial"],
+        "anyTags": ["solo", "competitive", "rivalry", "conflict"],
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.4,
+      "deactivationThreshold": 1.1,
+      "decayPerTick": 0.004,
+      "evidenceWindowTicks": 480,
+      "cooldownTicks": 150,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-cautious",
+      "traitId": "cautious",
+      "name": "Cautious Emergence",
+      "description": "Activates after repeated setbacks or deliberate energy-conserving rests across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": ["setback", "rest"],
+        "outcomes": ["failure", "success", "neutral", "partial"],
+        "anyTags": ["setback", "caution", "rest"],
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1.0,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 60,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.3,
+      "deactivationThreshold": 1.1,
+      "decayPerTick": 0.004,
+      "evidenceWindowTicks": 480,
+      "cooldownTicks": 120,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    }
+  ]
+}
