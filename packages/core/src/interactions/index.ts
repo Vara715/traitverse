@@ -36,3 +36,12 @@ export {
   validateDeclarativePredicate,
 } from './predicate'
 export { evaluateActionInteraction, evaluateZoneInteractions, validateInteractionRule } from './evaluator'
+export {
+  occupiesTeamSwitch,
+  passageIsOpen,
+  passageWindow,
+  puzzleGuardFailure,
+  teamSwitchPrefix,
+  timedPassageId,
+} from './puzzle'
+export type { PassageWindow } from './puzzle'
