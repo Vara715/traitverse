@@ -1,0 +1,1157 @@
+{
+  "kind": "generated-course",
+  "generationVersion": 1,
+  "seed": 20261220,
+  "template": "lanes",
+  "participantCount": 6,
+  "fingerprint": "614eb15e-3c3dcd89-6fb48654",
+  "attempts": 1,
+  "usedFallback": false,
+  "fallbackReason": null,
+  "map": {
+    "kind": "map",
+    "mapVersion": 1,
+    "id": "seeded-lanes-20261220",
+    "name": "Seeded Lanes 20261220",
+    "description": "Open multi-lane course with a central checkpoint, unlockable gate feature and collectible resources.",
+    "width": 96,
+    "height": 56,
+    "minParticipants": 2,
+    "maxParticipants": 10,
+    "defaultParticipantCount": 6,
+    "defaultSpawnSlots": [
+      {
+        "slot": 1,
+        "label": "Lane 1",
+        "defaultTemplateId": "ada",
+        "position": {
+          "x": 6,
+          "y": 4.4
+        },
+        "defaultTeamId": "team_alpha"
+      },
+      {
+        "slot": 2,
+        "label": "Lane 2",
+        "defaultTemplateId": "sol",
+        "position": {
+          "x": 6,
+          "y": 14.889
+        },
+        "defaultTeamId": "team_beta"
+      },
+      {
+        "slot": 3,
+        "label": "Lane 3",
+        "defaultTemplateId": "mira",
+        "position": {
+          "x": 6,
+          "y": 25.378
+        },
+        "defaultTeamId": "team_alpha"
+      },
+      {
+        "slot": 4,
+        "label": "Lane 4",
+        "defaultTemplateId": "koda",
+        "position": {
+          "x": 6,
+          "y": 30.622
+        },
+        "defaultTeamId": "team_beta"
+      },
+      {
+        "slot": 5,
+        "label": "Lane 5",
+        "defaultTemplateId": "lin",
+        "position": {
+          "x": 6,
+          "y": 41.111
+        },
+        "defaultTeamId": "team_alpha"
+      },
+      {
+        "slot": 6,
+        "label": "Lane 6",
+        "defaultTemplateId": "vex",
+        "position": {
+          "x": 6,
+          "y": 51.6
+        },
+        "defaultTeamId": "team_beta"
+      }
+    ],
+    "extraSpawnSlots": [
+      {
+        "slot": 7,
+        "label": "Reserve 7",
+        "defaultTemplateId": "nova",
+        "position": {
+          "x": 6,
+          "y": 9.644
+        },
+        "defaultTeamId": "team_alpha"
+      },
+      {
+        "slot": 8,
+        "label": "Reserve 8",
+        "defaultTemplateId": "ori",
+        "position": {
+          "x": 6,
+          "y": 20.133
+        },
+        "defaultTeamId": "team_beta"
+      },
+      {
+        "slot": 9,
+        "label": "Reserve 9",
+        "defaultTemplateId": "pax",
+        "position": {
+          "x": 6,
+          "y": 35.867
+        },
+        "defaultTeamId": "team_alpha"
+      },
+      {
+        "slot": 10,
+        "label": "Reserve 10",
+        "defaultTemplateId": "quinn",
+        "position": {
+          "x": 6,
+          "y": 46.356
+        },
+        "defaultTeamId": "team_beta"
+      }
+    ],
+    "objects": [
+      {
+        "id": "wall_north",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 96,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 54
+        },
+        "width": 96,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_west",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 2
+        },
+        "width": 2,
+        "height": 52,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_east",
+        "kind": "wall",
+        "position": {
+          "x": 94,
+          "y": 2
+        },
+        "width": 2,
+        "height": 52,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_baffle_1",
+        "kind": "wall",
+        "position": {
+          "x": 51,
+          "y": 6
+        },
+        "width": 2,
+        "height": 10,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "goal_finish",
+        "kind": "goal",
+        "position": {
+          "x": 88,
+          "y": 4
+        },
+        "width": 4,
+        "height": 48,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "checkpoint_1",
+        "kind": "checkpoint",
+        "position": {
+          "x": 72,
+          "y": 25
+        },
+        "width": 3,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "switch_1",
+        "kind": "switch",
+        "position": {
+          "x": 46,
+          "y": 24
+        },
+        "width": 3,
+        "height": 3,
+        "active": false,
+        "actionIds": [
+          "toggle_gate_1"
+        ]
+      },
+      {
+        "id": "gate_1",
+        "kind": "gate",
+        "position": {
+          "x": 21,
+          "y": 14
+        },
+        "width": 2,
+        "height": 6,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "resource_1",
+        "kind": "resource",
+        "position": {
+          "x": 36,
+          "y": 24
+        },
+        "width": 3,
+        "height": 3,
+        "active": true,
+        "actionIds": [
+          "collect_resource_1"
+        ]
+      },
+      {
+        "id": "rest_1",
+        "kind": "rest",
+        "position": {
+          "x": 31,
+          "y": 4
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "rest_at_1"
+        ]
+      },
+      {
+        "id": "puzzle_1",
+        "kind": "puzzle",
+        "position": {
+          "x": 31,
+          "y": 14
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "solve_puzzle_1"
+        ]
+      }
+    ],
+    "checkpointOrder": [
+      "checkpoint_1"
+    ],
+    "laneCheckpointIds": [
+      "checkpoint_1"
+    ],
+    "convergenceCheckpointId": "checkpoint_1",
+    "goalObjectId": "goal_finish",
+    "routes": [
+      {
+        "id": "main_route",
+        "name": "Seeded Lanes Main Route",
+        "description": "Open multi-lane course with a central checkpoint, unlockable gate feature and collectible resources.",
+        "difficulty": "easy",
+        "estimatedLength": 84,
+        "requiresSwitchId": "switch_1",
+        "checkpointIds": [
+          "checkpoint_1"
+        ],
+        "objectIds": [
+          "switch_1",
+          "gate_1",
+          "resource_1",
+          "rest_1",
+          "puzzle_1",
+          "checkpoint_1",
+          "goal_finish"
+        ],
+        "waypoints": [
+          {
+            "x": 6,
+            "y": 28
+          },
+          {
+            "x": 90,
+            "y": 28
+          }
+        ]
+      }
+    ],
+    "objectSemantics": {
+      "wall": "solidWhenActive",
+      "gate": "blockingWhenActive",
+      "switch": "pressedWhenActive",
+      "resource": "availableWhenActive",
+      "puzzle": "unsolvedWhenActive",
+      "rest": "availableWhenActive",
+      "checkpoint": "armedWhenActive",
+      "goal": "openWhenActive"
+    },
+    "endConditions": {
+      "defaultTickLimit": 1800,
+      "allowManualStop": true,
+      "allowUnlimited": true,
+      "tiePolicy": "competition",
+      "incompleteStatus": "dnf",
+      "completionCondition": "allActiveFinished"
+    }
+  },
+  "configuration": {
+    "kind": "configuration",
+    "configVersion": 1,
+    "seed": 20261220,
+    "scenario": {
+      "id": "seeded-lanes-20261220",
+      "name": "Seeded Lanes 20261220",
+      "width": 96,
+      "height": 56,
+      "tickLimit": 1800,
+      "objects": [
+        {
+          "id": "wall_north",
+          "kind": "wall",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "width": 96,
+          "height": 2,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "wall_south",
+          "kind": "wall",
+          "position": {
+            "x": 0,
+            "y": 54
+          },
+          "width": 96,
+          "height": 2,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "wall_west",
+          "kind": "wall",
+          "position": {
+            "x": 0,
+            "y": 2
+          },
+          "width": 2,
+          "height": 52,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "wall_east",
+          "kind": "wall",
+          "position": {
+            "x": 94,
+            "y": 2
+          },
+          "width": 2,
+          "height": 52,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "wall_baffle_1",
+          "kind": "wall",
+          "position": {
+            "x": 51,
+            "y": 6
+          },
+          "width": 2,
+          "height": 10,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "goal_finish",
+          "kind": "goal",
+          "position": {
+            "x": 88,
+            "y": 4
+          },
+          "width": 4,
+          "height": 48,
+          "active": true,
+          "actionIds": [
+            "walk"
+          ]
+        },
+        {
+          "id": "checkpoint_1",
+          "kind": "checkpoint",
+          "position": {
+            "x": 72,
+            "y": 25
+          },
+          "width": 3,
+          "height": 6,
+          "active": true,
+          "actionIds": [
+            "walk"
+          ]
+        },
+        {
+          "id": "switch_1",
+          "kind": "switch",
+          "position": {
+            "x": 46,
+            "y": 24
+          },
+          "width": 3,
+          "height": 3,
+          "active": false,
+          "actionIds": [
+            "toggle_gate_1"
+          ]
+        },
+        {
+          "id": "gate_1",
+          "kind": "gate",
+          "position": {
+            "x": 21,
+            "y": 14
+          },
+          "width": 2,
+          "height": 6,
+          "active": true,
+          "actionIds": []
+        },
+        {
+          "id": "resource_1",
+          "kind": "resource",
+          "position": {
+            "x": 36,
+            "y": 24
+          },
+          "width": 3,
+          "height": 3,
+          "active": true,
+          "actionIds": [
+            "collect_resource_1"
+          ]
+        },
+        {
+          "id": "rest_1",
+          "kind": "rest",
+          "position": {
+            "x": 31,
+            "y": 4
+          },
+          "width": 4,
+          "height": 4,
+          "active": true,
+          "actionIds": [
+            "rest_at_1"
+          ]
+        },
+        {
+          "id": "puzzle_1",
+          "kind": "puzzle",
+          "position": {
+            "x": 31,
+            "y": 14
+          },
+          "width": 4,
+          "height": 4,
+          "active": true,
+          "actionIds": [
+            "solve_puzzle_1"
+          ]
+        }
+      ],
+      "starts": [
+        {
+          "templateId": "ada",
+          "position": {
+            "x": 6,
+            "y": 4.4
+          }
+        },
+        {
+          "templateId": "sol",
+          "position": {
+            "x": 6,
+            "y": 14.889
+          }
+        },
+        {
+          "templateId": "mira",
+          "position": {
+            "x": 6,
+            "y": 25.378
+          }
+        },
+        {
+          "templateId": "koda",
+          "position": {
+            "x": 6,
+            "y": 30.622
+          }
+        },
+        {
+          "templateId": "lin",
+          "position": {
+            "x": 6,
+            "y": 41.111
+          }
+        },
+        {
+          "templateId": "vex",
+          "position": {
+            "x": 6,
+            "y": 51.6
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "id": "reach_checkpoint",
+          "name": "Reach the central checkpoint",
+          "completeWhen": {
+            "op": "atObject",
+            "objectId": "checkpoint_1"
+          }
+        },
+        {
+          "id": "finish",
+          "name": "Reach the finish goal",
+          "completeWhen": {
+            "op": "atObject",
+            "objectId": "goal_finish"
+          }
+        }
+      ]
+    },
+    "characters": [
+      {
+        "id": "ada",
+        "name": "Ada",
+        "color": "#0072b2",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.5
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.85
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.7
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.35
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.65
+          }
+        ]
+      },
+      {
+        "id": "sol",
+        "name": "Sol",
+        "color": "#d55e00",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.75
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.45
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.7
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.55
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.7
+          }
+        ]
+      },
+      {
+        "id": "mira",
+        "name": "Mira",
+        "color": "#009e73",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.4
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.65
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.55
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.85
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.3
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.75
+          }
+        ]
+      },
+      {
+        "id": "koda",
+        "name": "Koda",
+        "color": "#cc79a7",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.55
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.55
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.8
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.5
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.65
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.55
+          }
+        ]
+      },
+      {
+        "id": "lin",
+        "name": "Lin",
+        "color": "#6241ae",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.5
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.5
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.6
+          }
+        ]
+      },
+      {
+        "id": "vex",
+        "name": "Vex",
+        "color": "#e69f00",
+        "traits": [
+          {
+            "traitId": "ego",
+            "intensity": 0.7
+          },
+          {
+            "traitId": "discipline",
+            "intensity": 0.4
+          },
+          {
+            "traitId": "talent",
+            "intensity": 0.65
+          },
+          {
+            "traitId": "hard_work",
+            "intensity": 0.6
+          },
+          {
+            "traitId": "obsession",
+            "intensity": 0.8
+          },
+          {
+            "traitId": "motivation",
+            "intensity": 0.5
+          }
+        ]
+      }
+    ],
+    "traits": [
+      {
+        "id": "ego",
+        "name": "Ego",
+        "description": "Drives bold route choices and competitive commitment under pressure.",
+        "color": "#d55e00",
+        "modifiers": [
+          {
+            "dimension": "competitiveness",
+            "value": 0.6
+          },
+          {
+            "dimension": "riskTolerance",
+            "value": 0.35
+          }
+        ]
+      },
+      {
+        "id": "discipline",
+        "name": "Discipline",
+        "description": "Favors structured planning, checkpoint compliance, and impulse control.",
+        "color": "#0072b2",
+        "modifiers": [
+          {
+            "dimension": "planning",
+            "value": 0.65
+          },
+          {
+            "dimension": "selfControl",
+            "value": 0.5
+          }
+        ]
+      },
+      {
+        "id": "talent",
+        "name": "Talent",
+        "description": "Accelerates adaptation and pattern solving on unfamiliar obstacles.",
+        "color": "#cc79a7",
+        "modifiers": [
+          {
+            "dimension": "learningRate",
+            "value": 0.55
+          },
+          {
+            "dimension": "adaptability",
+            "value": 0.45
+          }
+        ]
+      },
+      {
+        "id": "hard_work",
+        "name": "Hard Work",
+        "description": "Sustains persistence and efficient pacing over longer routes.",
+        "color": "#009e73",
+        "modifiers": [
+          {
+            "dimension": "persistence",
+            "value": 0.65
+          },
+          {
+            "dimension": "resourceEfficiency",
+            "value": 0.45
+          }
+        ]
+      },
+      {
+        "id": "obsession",
+        "name": "Obsession",
+        "description": "Locks onto a single line and explores unconventional shortcuts.",
+        "color": "#6241ae",
+        "modifiers": [
+          {
+            "dimension": "creativity",
+            "value": 0.35
+          },
+          {
+            "dimension": "curiosity",
+            "value": 0.5
+          },
+          {
+            "dimension": "emotionalStability",
+            "value": -0.25
+          }
+        ]
+      },
+      {
+        "id": "motivation",
+        "name": "Motivation",
+        "description": "Supports morale recovery and cooperative team coordination.",
+        "color": "#e69f00",
+        "modifiers": [
+          {
+            "dimension": "emotionalStability",
+            "value": 0.45
+          },
+          {
+            "dimension": "cooperation",
+            "value": 0.35
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "walk",
+        "name": "Walk",
+        "handler": "move",
+        "precondition": {
+          "op": "always"
+        },
+        "effects": [],
+        "durationTicks": 1,
+        "energyCost": 0.01,
+        "interruptible": true
+      },
+      {
+        "id": "wait",
+        "name": "Wait",
+        "handler": "wait",
+        "precondition": {
+          "op": "always"
+        },
+        "effects": [],
+        "durationTicks": 1,
+        "energyCost": 0,
+        "interruptible": true
+      },
+      {
+        "id": "toggle_gate_1",
+        "name": "Toggle Gate",
+        "handler": "interact",
+        "precondition": {
+          "op": "all",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "switch_1"
+            },
+            {
+              "op": "objectActive",
+              "objectId": "switch_1",
+              "value": false
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "setObjectActive",
+            "objectId": "switch_1",
+            "value": true
+          },
+          {
+            "op": "setObjectActive",
+            "objectId": "gate_1",
+            "value": false
+          },
+          {
+            "op": "changeStat",
+            "stat": "confidence",
+            "delta": 0.1
+          }
+        ],
+        "durationTicks": 6,
+        "energyCost": 0.04,
+        "interruptible": false
+      },
+      {
+        "id": "collect_resource_1",
+        "name": "Collect Resource 1",
+        "handler": "interact",
+        "precondition": {
+          "op": "all",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "resource_1"
+            },
+            {
+              "op": "objectActive",
+              "objectId": "resource_1",
+              "value": true
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "setObjectActive",
+            "objectId": "resource_1",
+            "value": false
+          },
+          {
+            "op": "changeStat",
+            "stat": "energy",
+            "delta": 0.2
+          },
+          {
+            "op": "changeStat",
+            "stat": "morale",
+            "delta": 0.1
+          }
+        ],
+        "durationTicks": 4,
+        "energyCost": 0.02,
+        "interruptible": true
+      },
+      {
+        "id": "rest_at_1",
+        "name": "Rest at Station",
+        "handler": "rest",
+        "precondition": {
+          "op": "all",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "rest_1"
+            },
+            {
+              "op": "objectActive",
+              "objectId": "rest_1",
+              "value": true
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "changeStat",
+            "stat": "energy",
+            "delta": 0.25
+          },
+          {
+            "op": "changeStat",
+            "stat": "focus",
+            "delta": 0.15
+          },
+          {
+            "op": "changeStat",
+            "stat": "morale",
+            "delta": 0.1
+          }
+        ],
+        "durationTicks": 8,
+        "energyCost": 0,
+        "interruptible": true
+      },
+      {
+        "id": "solve_puzzle_1",
+        "name": "Solve Puzzle",
+        "handler": "interact",
+        "precondition": {
+          "op": "all",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "puzzle_1"
+            },
+            {
+              "op": "objectActive",
+              "objectId": "puzzle_1",
+              "value": true
+            },
+            {
+              "op": "compareStat",
+              "stat": "focus",
+              "cmp": "gte",
+              "value": 0.25
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "setObjectActive",
+            "objectId": "puzzle_1",
+            "value": false
+          },
+          {
+            "op": "changeStat",
+            "stat": "confidence",
+            "delta": 0.2
+          },
+          {
+            "op": "changeStat",
+            "stat": "focus",
+            "delta": -0.05
+          }
+        ],
+        "durationTicks": 10,
+        "energyCost": 0.05,
+        "interruptible": true
+      }
+    ]
+  },
+  "ruleset": {
+    "kind": "ruleset",
+    "rulesetVersion": 1,
+    "id": "seeded-lanes-20261220-completion_order",
+    "name": "Seeded Lanes 20261220 (Completion Order)",
+    "primaryMode": "completionOrder",
+    "objectives": [
+      {
+        "id": "course_progress",
+        "name": "Advance through checkpoints to the goal",
+        "mode": "progress",
+        "required": false,
+        "terminal": false,
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        },
+        "points": 20,
+        "repeatable": false,
+        "maxCompletionsPerParticipant": 1,
+        "cooldownTicks": 0,
+        "progressStages": [
+          {
+            "id": "checkpoint_stage",
+            "label": "Reach the checkpoint",
+            "weight": 40,
+            "when": {
+              "op": "atObject",
+              "objectId": "checkpoint_1"
+            }
+          },
+          {
+            "id": "goal_stage",
+            "label": "Reach the goal",
+            "weight": 60,
+            "when": {
+              "op": "atObject",
+              "objectId": "goal_finish"
+            }
+          }
+        ],
+        "teamRule": null,
+        "eliminationWhen": null,
+        "lastActiveRule": null
+      },
+      {
+        "id": "finish",
+        "name": "Reach the goal",
+        "mode": "completionOrder",
+        "required": true,
+        "terminal": true,
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        },
+        "points": 100,
+        "repeatable": false,
+        "maxCompletionsPerParticipant": 1,
+        "cooldownTicks": 0,
+        "progressStages": [],
+        "teamRule": null,
+        "eliminationWhen": null,
+        "lastActiveRule": null
+      }
+    ],
+    "teams": [
+      {
+        "id": "team_alpha",
+        "name": "Alpha Team",
+        "memberTemplateIds": [
+          "ada",
+          "mira",
+          "lin"
+        ]
+      },
+      {
+        "id": "team_beta",
+        "name": "Beta Team",
+        "memberTemplateIds": [
+          "sol",
+          "koda",
+          "vex"
+        ]
+      }
+    ],
+    "recoveryPolicy": {
+      "enabled": false,
+      "maxRecoveriesPerParticipant": 0,
+      "windowTicks": null,
+      "cooldownTicks": 0,
+      "preserveProgress": true,
+      "preserveScore": true,
+      "blocksCompletion": false,
+      "recoverWhen": null
+    },
+    "endConditions": {
+      "tickLimit": 1800,
+      "allowManualStop": true,
+      "completionCondition": "allActiveFinished",
+      "tiePolicy": "competition",
+      "scoreTieBreaker": "tie",
+      "progressTieBreaker": "earlierTick"
+    }
+  }
+}
