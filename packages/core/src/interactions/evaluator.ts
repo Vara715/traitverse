@@ -4,6 +4,7 @@ import type { Effect } from '@traitverse/schema/rules'
 import { ContentIdSchema, LIMITS, NameSchema, TickSchema } from '@traitverse/schema/shared'
 import type { AgentId } from '@traitverse/schema/shared'
 import { clampUnit } from './geometry'
+import { puzzleGuardFailure } from './puzzle'
 import { evaluatePredicate, indexObjectsByContentId, resolveBudget } from './predicate'
 import type {
   ActionEvaluationOptions,
@@ -253,6 +254,8 @@ export function evaluateActionInteraction(
   }
 
   const mode = options?.mode ?? 'authoritative'
+  const failure = puzzleGuardFailure(action.id, actor, world, targetObject, mode === 'authoritative')
+  if (failure) return rejectAction(world.tick, actor.agentId, action.id, 'preconditionFailed', failure, zeroUsage)
   const predicateResult = evaluatePredicate(
     action.precondition,
     {

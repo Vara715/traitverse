@@ -6,6 +6,7 @@ interface TestExpectation {
   toBeCloseTo(expected: number): void
   toEqual(expected: unknown): void
   toHaveLength(expected: number): void
+  toThrow(expected?: unknown): void
 }
 
 interface VitestApi {
@@ -24,11 +25,27 @@ import {
   evaluateZoneInteractions,
   indexObjectsByContentId,
   isBlockingObject,
+  occupiesTeamSwitch,
   overlapsObject,
+  passageIsOpen,
+  passageWindow,
+  puzzleGuardFailure,
+  teamSwitchPrefix,
+  timedPassageId,
   validateDeclarativePredicate,
   validateInteractionRule,
 } from './index'
 import type { ActorState, InteractionRule, InteractionWorldState, WorldObjectState } from './index'
+import {
+  collectItem,
+  collectResource,
+  inspectClue,
+  pressSwitch,
+  restAtStation,
+  teamSwitch,
+  timedPassage,
+  unlockGate,
+} from '../actions/puzzle'
 
 function makeActor(overrides?: Partial<ActorState>): ActorState {
   return {
@@ -258,5 +275,231 @@ describe('declarative action and zone interactions', () => {
     const recovered = evaluateZoneInteractions([recoverRule], makeWorld([restObj], [eliminated], 20))
     expect(recovered.recoveries).toEqual([{ agentId: 'agent:sol', ruleId: 'rest_recovery', reason: 'restZone' }])
     expect(recovered.actorStats.get('agent:sol')?.energy).toBeCloseTo(0.4)
+  })
+})
+
+describe('puzzle interactions, timed passages, and team switches', () => {
+  it('parses and enforces timed-passage windows and rejects invalid bounds', () => {
+    expect(() => timedPassageId('arch', { periodTicks: 12, openTicks: 0 })).toThrow(RangeError)
+    expect(() => timedPassageId('arch', { periodTicks: 12, openTicks: 13 })).toThrow(RangeError)
+    expect(() => timedPassageId('arch', { periodTicks: 0, openTicks: 0 })).toThrow(RangeError)
+    expect(() => timedPassageId('arch', { periodTicks: 12.5, openTicks: 6 })).toThrow(RangeError)
+    expect(() => timedPassageId('arch', { periodTicks: Number.NaN, openTicks: 6 })).toThrow(RangeError)
+
+    const id = timedPassageId('arch', { periodTicks: 12, openTicks: 6 })
+    expect(id).toBe('timed-passage--12--6--arch')
+    expect(passageWindow(id)).toEqual({ periodTicks: 12, openTicks: 6 })
+    expect(passageWindow('plain_action')).toBe(null)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 0)).toBe(true)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 5)).toBe(true)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 6)).toBe(false)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 11)).toBe(false)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 12)).toBe(true)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, -1)).toBe(false)
+    expect(passageIsOpen({ periodTicks: 12, openTicks: 6 }, 1.5)).toBe(false)
+
+    // Malformed reserved IDs fail closed with an empty window.
+    const malformed = passageWindow('timed-passage--bad')
+    expect(malformed !== null && passageIsOpen(malformed, 0)).toBe(false)
+    expect(passageIsOpen(passageWindow('timed-passage--12--0--arch')!, 0)).toBe(false)
+    expect(passageIsOpen(passageWindow('timed-passage--12--20--arch')!, 0)).toBe(false)
+
+    const archObj: WorldObjectState = {
+      id: 'object:arch',
+      contentId: 'arch',
+      kind: 'puzzle',
+      position: { x: 10, y: 10 },
+      width: 4,
+      height: 4,
+      active: true,
+      actionIds: [id],
+    }
+    const tokenObj: WorldObjectState = {
+      id: 'object:token_a',
+      contentId: 'token_a',
+      kind: 'checkpoint',
+      position: { x: 2, y: 2 },
+      width: 1,
+      height: 1,
+      active: false,
+      actionIds: [],
+    }
+    const action = timedPassage({ id: 'arch', targetId: 'arch', periodTicks: 12, openTicks: 6, tokenId: 'token_a' }).definition
+    const onArch = makeActor({ position: { x: 12, y: 12 } })
+    const offArch = makeActor({ position: { x: 20, y: 20 } })
+
+    const closed = evaluateActionInteraction(action, onArch, makeWorld([archObj, tokenObj], [onArch], 7), { targetObjectId: 'arch' })
+    expect(closed.status).toBe('rejected')
+    const noContact = evaluateActionInteraction(action, offArch, makeWorld([archObj, tokenObj], [offArch], 1), { targetObjectId: 'arch' })
+    expect(noContact.status).toBe('rejected')
+    const opened = evaluateActionInteraction(action, onArch, makeWorld([archObj, tokenObj], [onArch], 13), { targetObjectId: 'arch' })
+    expect(opened.status).toBe('applied')
+    if (opened.status === 'applied') {
+      expect(opened.objectUpdates).toEqual([
+        { objectId: 'object:token_a', contentId: 'token_a', previousActive: false, active: true },
+      ])
+    }
+  })
+
+  it('requires authoritative simultaneous same-team occupancy for team switches', () => {
+    const entry = teamSwitch('vault', 'vault_gate')
+    const action = entry.definition
+    expect(action.id).toBe(`${teamSwitchPrefix}vault`)
+
+    const plateA: WorldObjectState = {
+      id: 'object:plate_a',
+      contentId: 'plate_a',
+      kind: 'switch',
+      position: { x: 10, y: 10 },
+      width: 4,
+      height: 4,
+      active: false,
+      actionIds: [action.id],
+    }
+    const plateB: WorldObjectState = {
+      ...plateA,
+      id: 'object:plate_b',
+      contentId: 'plate_b',
+      position: { x: 20, y: 10 },
+    }
+    const extraPlate: WorldObjectState = {
+      ...plateA,
+      id: 'object:plate_c',
+      contentId: 'plate_c',
+      position: { x: 30, y: 10 },
+    }
+    const vaultGate: WorldObjectState = {
+      id: 'object:vault_gate',
+      contentId: 'vault_gate',
+      kind: 'gate',
+      position: { x: 40, y: 2 },
+      width: 2,
+      height: 16,
+      active: true,
+      actionIds: [],
+    }
+
+    const adaOnA = makeActor({ agentId: 'agent:ada', position: { x: 12, y: 12 }, teamId: 'cobalt' })
+    const solOnB = makeActor({ agentId: 'agent:sol', position: { x: 22, y: 12 }, teamId: 'cobalt' })
+    const solOnA = makeActor({ agentId: 'agent:sol', position: { x: 12, y: 12 }, teamId: 'cobalt' })
+    const rivalOnB = makeActor({ agentId: 'agent:vex', position: { x: 22, y: 12 }, teamId: 'amber' })
+    const finishedSolOnB = makeActor({ agentId: 'agent:sol', position: { x: 22, y: 12 }, teamId: 'cobalt', status: 'finished' })
+    const hugeSolo = makeActor({ agentId: 'agent:ada', position: { x: 17, y: 12 }, radius: 10, teamId: 'cobalt' })
+
+    // Reusable predicate covers both orderings and rejects solo, single-plate, three-plate, and same-plate cases.
+    expect(occupiesTeamSwitch(action.id, adaOnA, [solOnB], [plateA, plateB])).toBe(true)
+    expect(occupiesTeamSwitch(action.id, solOnB, [adaOnA], [plateA, plateB])).toBe(true)
+    expect(occupiesTeamSwitch(action.id, hugeSolo, [], [plateA, plateB])).toBe(false)
+    expect(occupiesTeamSwitch(action.id, adaOnA, [solOnB], [plateA])).toBe(false)
+    expect(occupiesTeamSwitch(action.id, adaOnA, [solOnB], [plateA, plateB, extraPlate])).toBe(false)
+    expect(occupiesTeamSwitch(action.id, adaOnA, [solOnA], [plateA, plateB])).toBe(false)
+
+    // Guard and evaluator enforce authoritative contact, active status, and matching teamId.
+    const world = makeWorld([plateA, plateB, vaultGate], [adaOnA, solOnB])
+    expect(puzzleGuardFailure(action.id, adaOnA, world, plateA, false)).toBe('Team switch requires a current switch contact')
+    expect(puzzleGuardFailure(action.id, adaOnA, world, null, true)).toBe('Team switch requires a current switch contact')
+    expect(puzzleGuardFailure(action.id, makeActor({ agentId: 'agent:ada', position: { x: 0, y: 0 } }),
+      makeWorld([plateA, plateB, vaultGate], [makeActor({ agentId: 'agent:ada', position: { x: 0, y: 0 } }), solOnB]), plateA, true))
+      .toBe('Activator is off the switch')
+    // Spoofed detached actor position cannot override the authoritative actor in world.actors.
+    const offA = makeActor({ agentId: 'agent:ada', position: { x: 0, y: 0 }, teamId: 'cobalt' })
+    expect(evaluateActionInteraction(action, adaOnA, makeWorld([plateA, plateB, vaultGate], [offA, solOnB]), { targetObjectId: 'plate_a' }).status)
+      .toBe('rejected')
+    expect(evaluateActionInteraction(action, adaOnA, makeWorld([plateA, plateB, vaultGate], [adaOnA, rivalOnB]), { targetObjectId: 'plate_a' }).status)
+      .toBe('rejected')
+    expect(evaluateActionInteraction(action, adaOnA, makeWorld([plateA, plateB, vaultGate], [adaOnA, finishedSolOnB]), { targetObjectId: 'plate_a' }).status)
+      .toBe('rejected')
+    expect(evaluateActionInteraction(action, adaOnA, world, { targetObjectId: 'plate_a', mode: 'observed' }).status)
+      .toBe('rejected')
+
+    const missingGate = evaluateActionInteraction(action, adaOnA, makeWorld([plateA, plateB], [adaOnA, solOnB]), { targetObjectId: 'plate_a' })
+    expect(missingGate.status).toBe('rejected')
+    if (missingGate.status === 'rejected') expect(missingGate.reason).toBe('preconditionFailed')
+
+    const unconditionalMissing = evaluateActionInteraction(
+      { ...action, precondition: { op: 'always' } },
+      adaOnA,
+      makeWorld([plateA, plateB], [adaOnA, solOnB]),
+      { targetObjectId: 'plate_a' },
+    )
+    expect(unconditionalMissing.status).toBe('rejected')
+    if (unconditionalMissing.status === 'rejected') expect(unconditionalMissing.reason).toBe('missingTarget')
+
+    const applied = evaluateActionInteraction(action, adaOnA, world, { targetObjectId: 'plate_a' })
+    expect(applied.status).toBe('applied')
+    if (applied.status === 'applied') {
+      expect(applied.objectUpdates).toEqual([
+        { objectId: 'object:vault_gate', contentId: 'vault_gate', previousActive: true, active: false },
+      ])
+    }
+
+    // Both participants having null teamId (the default V1 Run representation) also succeeds.
+    const nullTeamA = makeActor({ agentId: 'agent:ada', position: { x: 12, y: 12 }, teamId: null })
+    const nullTeamB = makeActor({ agentId: 'agent:sol', position: { x: 22, y: 12 }, teamId: null })
+    expect(evaluateActionInteraction(action, nullTeamA, makeWorld([plateA, plateB, vaultGate], [nullTeamA, nullTeamB]), { targetObjectId: 'plate_a' }).status)
+      .toBe('applied')
+  })
+
+  it('composes clue, item, switch, gate, resource, and rest puzzle action builders', () => {
+    expect(() => collectResource({ id: 'bad_zero', targetId: 'supply', energy: 0 })).toThrow(RangeError)
+    expect(() => collectResource({ id: 'bad_high', targetId: 'supply', energy: 1.1 })).toThrow(RangeError)
+    expect(() => restAtStation({ id: 'bad_neg', targetId: 'bench', energy: -0.2 })).toThrow(RangeError)
+    expect(() => restAtStation({ id: 'bad_nan', targetId: 'bench', energy: Number.NaN })).toThrow(RangeError)
+
+    const objects: WorldObjectState[] = [
+      { id: 'object:board', contentId: 'board', kind: 'puzzle', position: { x: 10, y: 10 }, width: 4, height: 4, active: true, actionIds: ['read_clue'] },
+      { id: 'object:clue_one', contentId: 'clue_one', kind: 'checkpoint', position: { x: 0, y: 0 }, width: 1, height: 1, active: false, actionIds: [] },
+      { id: 'object:pedestal', contentId: 'pedestal', kind: 'resource', position: { x: 10, y: 10 }, width: 4, height: 4, active: true, actionIds: ['take_key'] },
+      { id: 'object:key_one', contentId: 'key_one', kind: 'checkpoint', position: { x: 2, y: 0 }, width: 1, height: 1, active: false, actionIds: [] },
+      { id: 'object:lever', contentId: 'lever', kind: 'switch', position: { x: 10, y: 10 }, width: 4, height: 4, active: false, actionIds: ['flip_lever', 'open_gate'] },
+      { id: 'object:door', contentId: 'door', kind: 'gate', position: { x: 20, y: 0 }, width: 2, height: 10, active: true, actionIds: [] },
+      { id: 'object:supply', contentId: 'supply', kind: 'resource', position: { x: 10, y: 10 }, width: 4, height: 4, active: true, actionIds: ['grab_supply'] },
+      { id: 'object:bench', contentId: 'bench', kind: 'rest', position: { x: 10, y: 10 }, width: 4, height: 4, active: true, actionIds: ['use_bench'] },
+    ]
+    const applyUpdates = (list: WorldObjectState[], updates: readonly { contentId: string; active: boolean }[]) =>
+      list.map(obj => {
+        const match = updates.find(u => u.contentId === obj.contentId)
+        return match ? { ...obj, active: match.active } : obj
+      })
+
+    let state = objects
+    let actor = makeActor({ position: { x: 12, y: 12 }, stats: { energy: 0.4, morale: 0.5, focus: 0.5, confidence: 0.5 } })
+    const run = (def: ActionDefinition, targetId: string) => {
+      const outcome = evaluateActionInteraction(def, actor, makeWorld(state, [actor]), { targetObjectId: targetId })
+      expect(outcome.status).toBe('applied')
+      if (outcome.status === 'applied') {
+        state = applyUpdates(state, outcome.objectUpdates)
+        actor = { ...actor, stats: outcome.nextStats }
+      }
+    }
+
+    const readClue = inspectClue({ id: 'read_clue', targetId: 'board', clueId: 'clue_one' }).definition
+    const takeKey = collectItem({
+      id: 'take_key',
+      targetId: 'pedestal',
+      itemId: 'key_one',
+      requires: [{ op: 'objectActive', objectId: 'clue_one', value: true }],
+    }).definition
+    const flipLever = pressSwitch({ id: 'flip_lever', targetId: 'lever' }).definition
+    const openGate = unlockGate({ id: 'open_gate', targetId: 'lever', gateId: 'door', keyId: 'key_one' }).definition
+    const grabSupply = collectResource({ id: 'grab_supply', targetId: 'supply', energy: 0.25 }).definition
+    const useBench = restAtStation({ id: 'use_bench', targetId: 'bench', energy: 0.4 }).definition
+
+    // Key cannot be taken before the clue is inspected.
+    expect(evaluateActionInteraction(takeKey, actor, makeWorld(state, [actor]), { targetObjectId: 'pedestal' }).status).toBe('rejected')
+    run(readClue, 'board')
+    run(takeKey, 'pedestal')
+    run(flipLever, 'lever')
+    run(openGate, 'lever')
+    run(grabSupply, 'supply')
+    expect(actor.stats.energy).toBeCloseTo(0.65)
+    run(useBench, 'bench')
+    expect(actor.stats.energy).toBeCloseTo(1)
+    // Rest station rejects once energy is already full.
+    expect(evaluateActionInteraction(useBench, actor, makeWorld(state, [actor]), { targetObjectId: 'bench' }).status).toBe('rejected')
+    expect(state.find(o => o.contentId === 'door')?.active).toBe(false)
+    expect(state.find(o => o.contentId === 'key_one')?.active).toBe(false)
+    expect(state.find(o => o.contentId === 'lever')?.active).toBe(true)
+    expect(state.find(o => o.contentId === 'supply')?.active).toBe(false)
   })
 })
