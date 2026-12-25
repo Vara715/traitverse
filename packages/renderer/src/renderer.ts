@@ -13,11 +13,14 @@ import { ArenaScene } from './scene'
 import type {
   ArenaRenderer,
   ArenaRendererOptions,
+  ArenaViewMode,
   CameraState,
+  PlacementPreview,
   RenderStats,
   RendererMetadata,
   RendererPlaybackState,
   SetSnapshotOptions,
+  WorldPoint,
 } from './types'
 import {
   DEFAULT_WORLD_PADDING_PX,
@@ -49,8 +52,14 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
   let showLabels = options.showLabels ?? true
   let showTrails = options.showTrails ?? true
   let showGrid = options.showGrid ?? true
+  let reducedMotion = options.reducedMotion ?? false
+  let viewMode: ArenaViewMode = options.viewMode ?? 'spectator'
+  let highContrastLabels = options.highContrastLabels ?? false
+  let pickMode = false
+  let placementPreview: PlacementPreview | null = null
   let destroyed = false
   let userAdjustedCamera = false
+  interpolator.setReducedMotion(reducedMotion, performance.now())
 
   let viewportWidth = Math.max(320, Math.round(container.clientWidth || 720))
   let viewportHeight = Math.max(220, Math.round(container.clientHeight || 432))
@@ -157,16 +166,25 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
     emitCamera()
   }
 
+  function screenToWorld(localX: number, localY: number): WorldPoint {
+    return {
+      x: (cameraView.centerX + (localX - viewportWidth / 2) / cameraView.zoom) / worldScale,
+      y: (cameraView.centerY + (localY - viewportHeight / 2) / cameraView.zoom) / worldScale,
+    }
+  }
+
   function pickAgentAtScreenPoint(localX: number, localY: number): AgentId | null {
     const frame = scene?.getLastFrame() ?? interpolator.sample(performance.now())
     if (!frame) return null
-    const worldX = (cameraView.centerX + (localX - viewportWidth / 2) / cameraView.zoom) / worldScale
-    const worldY = (cameraView.centerY + (localY - viewportHeight / 2) / cameraView.zoom) / worldScale
+    const world = screenToWorld(localX, localY)
+    const worldX = world.x
+    const worldY = world.y
     const hitSlack = Math.max(0.75, 10 / (worldScale * Math.max(0.3, cameraView.zoom)))
 
     let bestId: AgentId | null = null
     let bestDist = Infinity
     for (const agent of frame.agents) {
+      if (viewMode === 'knowledge' && agent.id !== selectedAgentId) continue
       const dist = Math.hypot(worldX - agent.x, worldY - agent.y)
       if (dist <= agent.radius + hitSlack && dist < bestDist) {
         bestDist = dist
@@ -204,7 +222,14 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
   }
 
   function onPointerMove(event: PointerEvent): void {
-    if (destroyed || activePointerId !== event.pointerId) return
+    if (destroyed) return
+    if (activePointerId !== event.pointerId) {
+      if (pickMode && options.onHoverWorldPoint) {
+        const local = localCoords(event)
+        options.onHoverWorldPoint(screenToWorld(local.x, local.y))
+      }
+      return
+    }
     const totalDist = Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY)
     if (!dragging && totalDist >= DRAG_THRESHOLD_PX) {
       dragging = true
@@ -233,10 +258,19 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
     }
     if (!dragging && event.button === 0) {
       const local = localCoords(event)
-      const picked = pickAgentAtScreenPoint(local.x, local.y)
-      options.onSelectAgent?.(picked)
+      if (pickMode && options.onPickWorldPoint) {
+        options.onPickWorldPoint(screenToWorld(local.x, local.y))
+      } else {
+        const picked = pickAgentAtScreenPoint(local.x, local.y)
+        options.onSelectAgent?.(picked)
+      }
     }
     dragging = false
+  }
+
+  function onPointerLeave(): void {
+    if (destroyed || !pickMode) return
+    options.onHoverWorldPoint?.(null)
   }
 
   function onPointerCancel(event: PointerEvent): void {
@@ -271,6 +305,7 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
   container.addEventListener('pointermove', onPointerMove)
   container.addEventListener('pointerup', onPointerUp)
   container.addEventListener('pointercancel', onPointerCancel)
+  container.addEventListener('pointerleave', onPointerLeave)
   container.addEventListener('wheel', onWheel, { passive: false })
 
   const resizeObserver = typeof ResizeObserver === 'function'
@@ -290,6 +325,9 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       getShowLabels: () => showLabels,
       getShowTrails: () => showTrails,
       getShowGrid: () => showGrid,
+      getViewMode: () => viewMode,
+      getHighContrastLabels: () => highContrastLabels,
+      getPlacementPreview: () => placementPreview,
       onReady: (backend) => {
         if (destroyed) return
         lastStats = { ...lastStats, backend }
@@ -409,6 +447,37 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       scene?.notifyVisualOptionsChanged()
     },
 
+    setReducedMotion(enabled: boolean): void {
+      if (destroyed) return
+      reducedMotion = enabled
+      interpolator.setReducedMotion(enabled, performance.now())
+      scene?.notifyVisualOptionsChanged()
+    },
+
+    setViewMode(mode: ArenaViewMode): void {
+      if (destroyed) return
+      viewMode = mode
+      scene?.notifyVisualOptionsChanged()
+    },
+
+    setHighContrastLabels(enabled: boolean): void {
+      if (destroyed) return
+      highContrastLabels = enabled
+      scene?.notifyVisualOptionsChanged()
+    },
+
+    setPickMode(enabled: boolean): void {
+      if (destroyed) return
+      pickMode = enabled
+      if (!enabled) options.onHoverWorldPoint?.(null)
+    },
+
+    setPlacementPreview(preview: PlacementPreview | null): void {
+      if (destroyed) return
+      placementPreview = preview
+      scene?.notifyVisualOptionsChanged()
+    },
+
     fitToWorld,
 
     zoomBy(factor: number): void {
@@ -494,6 +563,7 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       container.removeEventListener('pointermove', onPointerMove)
       container.removeEventListener('pointerup', onPointerUp)
       container.removeEventListener('pointercancel', onPointerCancel)
+      container.removeEventListener('pointerleave', onPointerLeave)
       container.removeEventListener('wheel', onWheel)
       interpolator.clear()
       scene = null

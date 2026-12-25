@@ -1,13 +1,23 @@
 import type {
+  ActionDefinition,
   AgentId,
   CharacterTemplate,
   Configuration,
   DecisionRecord,
   Event,
-  Observation,
+  Predicate,
   Snapshot,
   TraitDefinition,
 } from '@traitverse/schema/index'
+import {
+  PERSONALITY_DIMENSIONS,
+  computeEffectiveDimensionsFromTraits,
+} from '@traitverse/core/personality/index'
+import {
+  CAPABILITY_KEYS,
+  DEFAULT_CAPABILITY_VALUE,
+} from '@traitverse/content/characters/index'
+import { getLaunchContextForRoster } from '../setup/launchContext'
 import { selectFirstGoalCrossings, selectRunResult } from '../simulation-client/index'
 import type {
   CommandRejection,
@@ -71,6 +81,78 @@ export interface AgentTraitSummary {
   readonly description: string
 }
 
+export interface AgentGoalView {
+  readonly id: string
+  readonly name: string
+  readonly condition: string
+  readonly completed: boolean
+  readonly tick: number | null
+  readonly time: string | null
+  readonly isFinal: boolean
+}
+
+export interface AgentActionView {
+  readonly id: string
+  readonly name: string
+  readonly handler: ActionDefinition['handler']
+  readonly durationTicks: number
+  readonly energyCost: number
+  readonly interruptible: boolean
+  readonly status: 'selected' | 'feasible' | 'infeasible' | 'unconsidered'
+  readonly utility: number | null
+  readonly reason: string | null
+}
+
+export interface EffectiveDimensionView {
+  readonly key: string
+  readonly label: string
+  readonly value: number
+  readonly baseline: number
+  readonly traitDelta: number
+}
+
+export interface AgentMemoryView {
+  readonly subject: string
+  readonly label: string
+  readonly subjectKind: 'agent' | 'object'
+  readonly position: { readonly x: number; readonly y: number }
+  readonly tick: number
+  readonly ageTicks: number
+  readonly confidence: number
+  readonly sourceType: 'sight' | 'report'
+  readonly sourceLabel: string
+  readonly reportFrom: AgentId | null
+  readonly sightings: number
+  readonly reports: number
+  readonly observationCount: number
+}
+
+export interface AgentRelationshipView {
+  readonly agentId: AgentId
+  readonly name: string
+  readonly color: string
+  readonly reportsReceived: number
+  readonly reportsSent: number
+  readonly sightings: number
+  readonly latestTick: number | null
+  readonly subjects: readonly string[]
+  readonly averageReportConfidence: number | null
+}
+
+export interface AgentCapabilityRowView {
+  readonly key: string
+  readonly label: string
+  readonly value: number
+  readonly baseline: number
+  readonly delta: number
+}
+
+export interface AgentCapabilityProfile {
+  readonly mode: 'equal' | 'configured'
+  readonly source: 'setup' | 'default'
+  readonly rows: readonly AgentCapabilityRowView[]
+}
+
 export interface SelectedAgentView {
   readonly agentId: AgentId
   readonly qualifiedKey: string
@@ -87,8 +169,391 @@ export interface SelectedAgentView {
     readonly objectiveName: string
   } | null
   readonly configuredTraits: readonly AgentTraitSummary[]
+  readonly effectiveDimensions: readonly EffectiveDimensionView[]
+  readonly goals: readonly AgentGoalView[]
+  readonly actions: readonly AgentActionView[]
+  readonly memory: readonly AgentMemoryView[]
+  readonly memoryDecisionCount: number
+  readonly relationships: readonly AgentRelationshipView[]
+  readonly capabilities: AgentCapabilityProfile
   readonly lastDecision: DecisionRecord | null
   readonly unavailableRuntimeFields: readonly { readonly field: string; readonly reason: string }[]
+}
+
+const DIMENSION_LABELS: Readonly<Record<string, string>> = {
+  persistence: 'Persistence',
+  adaptability: 'Adaptability',
+  riskTolerance: 'Risk tolerance',
+  creativity: 'Creativity',
+  planning: 'Planning',
+  cooperation: 'Cooperation',
+  competitiveness: 'Competitiveness',
+  selfControl: 'Self-control',
+  curiosity: 'Curiosity',
+  learningRate: 'Learning rate',
+  emotionalStability: 'Emotional stability',
+  resourceEfficiency: 'Resource efficiency',
+}
+
+const CAPABILITY_LABELS: Readonly<Record<string, string>> = {
+  moveSpeed: 'Move speed',
+  maxEnergy: 'Max energy',
+  perceptionRange: 'Perception range',
+  puzzleProficiency: 'Puzzle proficiency',
+  interactionSkill: 'Interaction skill',
+  planningCapacity: 'Planning capacity',
+  learningCapacity: 'Learning capacity',
+  memoryCapacity: 'Memory capacity',
+}
+
+function objectDescription(config: Configuration, objectId: string): string {
+  const object = config.scenario.objects.find((entry) => entry.id === objectId)
+  return object ? `${objectId} (${object.kind})` : objectId
+}
+
+function describePredicate(predicate: Predicate, config: Configuration): string {
+  switch (predicate.op) {
+    case 'always':
+      return 'Always'
+    case 'atObject':
+      return `Reach ${objectDescription(config, predicate.objectId)}`
+    case 'objectActive':
+      return `${objectDescription(config, predicate.objectId)} is ${predicate.value ? 'active' : 'inactive'}`
+    case 'compareStat': {
+      const signs: Record<string, string> = { lt: '<', lte: '≤', eq: '=', gte: '≥', gt: '>' }
+      return `${predicate.stat} ${signs[predicate.cmp] ?? predicate.cmp} ${predicate.value.toFixed(2)}`
+    }
+    case 'not':
+      return `Not (${describePredicate(predicate.child, config)})`
+    case 'all':
+      return predicate.children.map((child) => describePredicate(child, config)).join(' and ')
+    case 'any':
+      return predicate.children.map((child) => describePredicate(child, config)).join(' or ')
+  }
+}
+
+function collectAgentDecisions(
+  state: SimulationClientState,
+  agentId: AgentId,
+  lastSnapshotDecision: DecisionRecord | null,
+): readonly DecisionRecord[] {
+  const byTick = new Map<number, DecisionRecord>()
+  for (const event of state.events) {
+    if (event.type !== 'decision' || event.decision.agentId !== agentId) continue
+    byTick.set(event.decision.tick, event.decision)
+  }
+  if (lastSnapshotDecision) byTick.set(lastSnapshotDecision.tick, lastSnapshotDecision)
+  return [...byTick.values()].sort((a, b) => a.tick - b.tick)
+}
+
+function collectAllDecisions(state: SimulationClientState): readonly DecisionRecord[] {
+  const byKey = new Map<string, DecisionRecord>()
+  for (const event of state.events) {
+    if (event.type !== 'decision') continue
+    byKey.set(`${event.decision.agentId}:${event.decision.tick}`, event.decision)
+  }
+  for (const agent of state.snapshot?.agents ?? []) {
+    if (agent.lastDecision) {
+      byKey.set(`${agent.lastDecision.agentId}:${agent.lastDecision.tick}`, agent.lastDecision)
+    }
+  }
+  return [...byKey.values()]
+}
+
+function deriveAgentGoals(
+  state: SimulationClientState,
+  config: Configuration,
+  agentId: AgentId,
+  indexes: ReturnType<typeof buildConfigIndexes>,
+): readonly AgentGoalView[] {
+  const crossings = new Map<string, number>()
+  for (const event of state.events) {
+    if (event.type !== 'goalCrossed' || event.agentId !== agentId) continue
+    const existing = crossings.get(event.objectiveId)
+    if (existing === undefined || event.tick < existing) crossings.set(event.objectiveId, event.tick)
+  }
+  const snapAgent = state.snapshot?.agents.find((agent) => agent.id === agentId)
+  if (
+    snapAgent?.result.status === 'finished' &&
+    indexes.finalObjectiveId !== null &&
+    !crossings.has(indexes.finalObjectiveId)
+  ) {
+    crossings.set(indexes.finalObjectiveId, snapAgent.result.finishTick)
+  }
+  return config.scenario.objectives.map((objective) => {
+    const tick = crossings.get(objective.id) ?? null
+    return {
+      id: objective.id,
+      name: objective.name,
+      condition: describePredicate(objective.completeWhen, config),
+      completed: tick !== null,
+      tick,
+      time: tick !== null ? formatSimTime(tick) : null,
+      isFinal: objective.id === indexes.finalObjectiveId,
+    }
+  })
+}
+
+function deriveAgentActions(
+  config: Configuration,
+  decision: DecisionRecord | null,
+): readonly AgentActionView[] {
+  const alternatives = new Map(decision?.alternatives.map((alt) => [alt.actionId, alt]) ?? [])
+  return config.actions.map((action) => {
+    const alt = alternatives.get(action.id)
+    if (!alt) {
+      return {
+        id: action.id,
+        name: action.name,
+        handler: action.handler,
+        durationTicks: action.durationTicks,
+        energyCost: action.energyCost,
+        interruptible: action.interruptible,
+        status: 'unconsidered',
+        utility: null,
+        reason: null,
+      }
+    }
+    if (!alt.feasible) {
+      return {
+        id: action.id,
+        name: action.name,
+        handler: action.handler,
+        durationTicks: action.durationTicks,
+        energyCost: action.energyCost,
+        interruptible: action.interruptible,
+        status: 'infeasible',
+        utility: null,
+        reason: alt.reason,
+      }
+    }
+    return {
+      id: action.id,
+      name: action.name,
+      handler: action.handler,
+      durationTicks: action.durationTicks,
+      energyCost: action.energyCost,
+      interruptible: action.interruptible,
+      status: decision?.selected === action.id ? 'selected' : 'feasible',
+      utility: alt.utility,
+      reason: null,
+    }
+  })
+}
+
+function deriveEffectiveDimensions(
+  character: CharacterTemplate,
+  config: Configuration,
+): readonly EffectiveDimensionView[] {
+  try {
+    const effective = computeEffectiveDimensionsFromTraits({
+      assignments: character.traits,
+      catalog: config.traits,
+    })
+    return PERSONALITY_DIMENSIONS.map((dimension) => ({
+      key: dimension,
+      label: DIMENSION_LABELS[dimension] ?? dimension,
+      value: effective.values[dimension],
+      baseline: effective.breakdown[dimension].baseline,
+      traitDelta: effective.breakdown[dimension].normalizedModifier,
+    }))
+  } catch {
+    return []
+  }
+}
+
+function deriveAgentCapabilities(
+  rawId: string,
+  config: Configuration,
+): AgentCapabilityProfile {
+  const context = getLaunchContextForRoster(config.characters.map((character) => character.id))
+  const values = context?.capabilitiesByCharacterId[rawId]
+  const sharedBaseline = context?.capabilityConfig.shared
+  return {
+    mode: context?.capabilityMode ?? 'equal',
+    source: context ? 'setup' : 'default',
+    rows: CAPABILITY_KEYS.map((key) => {
+      const value = values?.[key] ?? DEFAULT_CAPABILITY_VALUE
+      const baseline = sharedBaseline?.[key] ?? DEFAULT_CAPABILITY_VALUE
+      return {
+        key,
+        label: CAPABILITY_LABELS[key] ?? key,
+        value,
+        baseline,
+        delta: Number((value - baseline).toFixed(4)),
+      }
+    }),
+  }
+}
+
+function deriveAgentMemory(
+  state: SimulationClientState,
+  config: Configuration,
+  agentId: AgentId,
+  decisions: readonly DecisionRecord[],
+): readonly AgentMemoryView[] {
+  const entries = new Map<string, {
+    subject: string
+    position: { readonly x: number; readonly y: number }
+    tick: number
+    confidence: number
+    sourceType: 'sight' | 'report'
+    reportFrom: AgentId | null
+    sightings: number
+    reports: number
+    observationCount: number
+  }>()
+  for (const decision of decisions) {
+    for (const observation of decision.observations) {
+      const sourceType = observation.source.type
+      const reportFrom = observation.source.type === 'report' ? observation.source.from : null
+      const existing = entries.get(observation.subject)
+      if (!existing) {
+        entries.set(observation.subject, {
+          subject: observation.subject,
+          position: { x: observation.position.x, y: observation.position.y },
+          tick: observation.tick,
+          confidence: observation.confidence,
+          sourceType,
+          reportFrom,
+          sightings: sourceType === 'sight' ? 1 : 0,
+          reports: sourceType === 'report' ? 1 : 0,
+          observationCount: 1,
+        })
+        continue
+      }
+      existing.sightings += sourceType === 'sight' ? 1 : 0
+      existing.reports += sourceType === 'report' ? 1 : 0
+      existing.observationCount += 1
+      if (
+        observation.tick > existing.tick ||
+        (observation.tick === existing.tick && observation.confidence > existing.confidence)
+      ) {
+        existing.position = { x: observation.position.x, y: observation.position.y }
+        existing.tick = observation.tick
+        existing.confidence = observation.confidence
+        existing.sourceType = sourceType
+        existing.reportFrom = reportFrom
+      }
+    }
+  }
+  return [...entries.values()]
+    .sort((a, b) => b.tick - a.tick || compareIds(a.subject, b.subject))
+    .map((entry) => {
+      const subjectKind = entry.subject.startsWith('agent:') ? 'agent' : 'object'
+      const baseLabel = formatSubjectLabel(entry.subject, config)
+      const object = subjectKind === 'object'
+        ? config.scenario.objects.find((item) => item.id === stripObjectPrefix(entry.subject))
+        : undefined
+      const sourceLabel = entry.sourceType === 'report' && entry.reportFrom
+        ? `Report from ${formatSubjectLabel(entry.reportFrom, config)}`
+        : 'Direct sight'
+      return {
+        subject: entry.subject,
+        label: object ? `${baseLabel} (${object.kind})` : baseLabel,
+        subjectKind,
+        position: entry.position,
+        tick: entry.tick,
+        ageTicks: Math.max(0, state.tick - entry.tick),
+        confidence: entry.confidence,
+        sourceType: entry.sourceType,
+        sourceLabel,
+        reportFrom: entry.reportFrom,
+        sightings: entry.sightings,
+        reports: entry.reports,
+        observationCount: entry.observationCount,
+      }
+    })
+}
+
+function deriveAgentRelationships(
+  state: SimulationClientState,
+  config: Configuration,
+  agentId: AgentId,
+  rawId: string,
+  decisions: readonly DecisionRecord[],
+  allDecisions: readonly DecisionRecord[],
+): readonly AgentRelationshipView[] {
+  const received = new Map<string, { count: number; latestTick: number; confidenceSum: number; subjects: Set<string> }>()
+  const sent = new Map<string, { count: number; latestTick: number; subjects: Set<string> }>()
+  const sightings = new Map<string, { count: number; latestTick: number }>()
+
+  for (const decision of decisions) {
+    for (const observation of decision.observations) {
+      if (observation.source.type === 'report') {
+        const from = observation.source.from
+        let entry = received.get(from)
+        if (!entry) {
+          entry = { count: 0, latestTick: 0, confidenceSum: 0, subjects: new Set<string>() }
+          received.set(from, entry)
+        }
+        entry.count += 1
+        entry.confidenceSum += observation.confidence
+        entry.latestTick = Math.max(entry.latestTick, observation.tick)
+        entry.subjects.add(formatSubjectLabel(observation.subject, config))
+      }
+      if (
+        observation.subject.startsWith('agent:') &&
+        observation.subject !== agentId &&
+        observation.source.type === 'sight'
+      ) {
+        const target = stripAgentPrefix(observation.subject)
+        const existing = sightings.get(target)
+        if (!existing) sightings.set(target, { count: 1, latestTick: observation.tick })
+        else {
+          existing.count += 1
+          existing.latestTick = Math.max(existing.latestTick, observation.tick)
+        }
+      }
+    }
+  }
+  for (const decision of allDecisions) {
+    if (decision.agentId === agentId) continue
+    const target = stripAgentPrefix(decision.agentId)
+    for (const observation of decision.observations) {
+      if (observation.source.type === 'report' && observation.source.from === agentId) {
+        let entry = sent.get(target)
+        if (!entry) {
+          entry = { count: 0, latestTick: 0, subjects: new Set<string>() }
+          sent.set(target, entry)
+        }
+        entry.count += 1
+        entry.latestTick = Math.max(entry.latestTick, observation.tick)
+        entry.subjects.add(formatSubjectLabel(observation.subject, config))
+      }
+    }
+  }
+
+  return config.characters
+    .filter((character) => character.id !== rawId)
+    .map((character) => {
+      const otherId = `agent:${character.id}` as AgentId
+      const receivedEntry = received.get(otherId)
+      const sentEntry = sent.get(character.id)
+      const sightEntry = sightings.get(character.id)
+      const latestTick = Math.max(
+        receivedEntry?.latestTick ?? 0,
+        sentEntry?.latestTick ?? 0,
+        sightEntry?.latestTick ?? 0,
+      )
+      const subjects = new Set<string>([
+        ...(receivedEntry?.subjects ?? []),
+        ...(sentEntry?.subjects ?? []),
+      ])
+      return {
+        agentId: otherId,
+        name: character.name,
+        color: character.color,
+        reportsReceived: receivedEntry?.count ?? 0,
+        reportsSent: sentEntry?.count ?? 0,
+        sightings: sightEntry?.count ?? 0,
+        latestTick: latestTick > 0 ? latestTick : null,
+        subjects: [...subjects].sort(),
+        averageReportConfidence: receivedEntry && receivedEntry.count > 0
+          ? receivedEntry.confidenceSum / receivedEntry.count
+          : null,
+      }
+    })
 }
 
 export interface EventFeedFilters {
@@ -115,16 +580,16 @@ export const UNAVAILABLE_RUNTIME_FIELDS: readonly { readonly field: string; read
     reason: 'Kept private inside core; Snapshot V1 only exposes energy.',
   },
   {
-    field: 'Full belief memory',
-    reason: 'Only observations recorded inside the latest decision are exposed.',
+    field: 'Private belief grid & full memory',
+    reason: 'Only observations recorded inside exposed decision records are shown in Agent memory.',
   },
   {
     field: 'Live trait drift & learned weights',
-    reason: 'Not exposed in Snapshot V1; configured template intensities are shown above.',
+    reason: 'Runtime trait changes are not exposed in Snapshot V1; computed effective dimensions use configured traits only.',
   },
   {
-    field: 'Social messages & alliances',
-    reason: 'Not exposed in Snapshot V1 unless referenced by a report observation.',
+    field: 'Trust scores & private alliances',
+    reason: 'Trust values are internal; relationship rows summarize only report observations that were actually recorded.',
   },
 ] as const
 
@@ -425,6 +890,15 @@ export function deriveSelectedAgent(
       })
     : []
 
+  const decisions = collectAgentDecisions(state, agentId, snapAgent.lastDecision)
+  const allDecisions = collectAllDecisions(state)
+  const goals = deriveAgentGoals(state, config, agentId, indexes)
+  const actions = deriveAgentActions(config, snapAgent.lastDecision)
+  const effectiveDimensions = character ? deriveEffectiveDimensions(character, config) : []
+  const memory = deriveAgentMemory(state, config, agentId, decisions)
+  const relationships = deriveAgentRelationships(state, config, agentId, rawId, decisions, allDecisions)
+  const capabilities = deriveAgentCapabilities(rawId, config)
+
   return {
     agentId,
     qualifiedKey: `${state.runId ?? 'run:none'}:${agentId}`,
@@ -443,12 +917,19 @@ export function deriveSelectedAgent(
         }
       : null,
     configuredTraits,
+    effectiveDimensions,
+    goals,
+    actions,
+    memory,
+    memoryDecisionCount: decisions.length,
+    relationships,
+    capabilities,
     lastDecision: snapAgent.lastDecision,
     unavailableRuntimeFields: UNAVAILABLE_RUNTIME_FIELDS,
   }
 }
 
-export function formatSubjectLabel(subject: Observation['subject'], config: Configuration): string {
+export function formatSubjectLabel(subject: string, config: Configuration): string {
   if (subject.startsWith('agent:')) {
     const rawId = stripAgentPrefix(subject)
     const character = config.characters.find((c) => c.id === rawId)

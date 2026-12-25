@@ -64,6 +64,7 @@ export class SnapshotInterpolator {
   private transitionStartMs = 0
   private transitionDurationMs = 1000 / TICKS_PER_SECOND
   private paused = true
+  private reducedMotion = false
   private speed: PlaybackSpeed = 1
   private lastSampledRunId: RunId | null = null
 
@@ -92,6 +93,15 @@ export class SnapshotInterpolator {
       this.previousTick = null
       this.transitionStartMs = nowMs
     } else if (!paused && wasPaused) {
+      this.transitionStartMs = nowMs
+    }
+  }
+
+  setReducedMotion(enabled: boolean, nowMs = 0): void {
+    this.reducedMotion = enabled
+    if (enabled && this.current) {
+      this.previousPositions = null
+      this.previousTick = null
       this.transitionStartMs = nowMs
     }
   }
@@ -125,6 +135,7 @@ export class SnapshotInterpolator {
     const shouldSnap =
       immediate ||
       this.paused ||
+      this.reducedMotion ||
       detached.status === 'ended' ||
       tickDelta <= 0
 
@@ -170,6 +181,7 @@ export class SnapshotInterpolator {
 
     const canInterpolate =
       !this.paused &&
+      !this.reducedMotion &&
       current.status === 'running' &&
       this.previousPositions !== null &&
       this.previousTick !== null

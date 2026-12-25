@@ -10,6 +10,22 @@ export const MAX_CAMERA_ZOOM = 4
 export type RenderBackendMode = 'auto' | 'canvas' | 'webgl'
 export type PositionSource = 'exact' | 'interpolated'
 export type PlaybackSpeed = 0.5 | 1 | 2 | 5 | 10
+export type ArenaViewMode = 'spectator' | 'knowledge'
+
+export interface WorldPoint {
+  readonly x: number
+  readonly y: number
+}
+
+export interface PlacementPreview {
+  readonly kind: ObjectKind
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+  readonly valid: boolean
+  readonly label?: string | undefined
+}
 
 export interface RendererCharacterMeta {
   readonly id: string
@@ -95,6 +111,8 @@ export interface ObjectVisualStyle {
 
 export interface ArenaRendererCallbacks {
   readonly onSelectAgent?: ((agentId: AgentId | null) => void) | undefined
+  readonly onPickWorldPoint?: ((point: WorldPoint) => void) | undefined
+  readonly onHoverWorldPoint?: ((point: WorldPoint | null) => void) | undefined
   readonly onCameraChange?: ((camera: CameraState) => void) | undefined
   readonly onStatsChange?: ((stats: RenderStats) => void) | undefined
   readonly onReady?: (() => void) | undefined
@@ -111,6 +129,9 @@ export interface ArenaRendererOptions extends ArenaRendererCallbacks {
   readonly showTrails?: boolean | undefined
   readonly showGrid?: boolean | undefined
   readonly followSelected?: boolean | undefined
+  readonly reducedMotion?: boolean | undefined
+  readonly viewMode?: ArenaViewMode | undefined
+  readonly highContrastLabels?: boolean | undefined
 }
 
 export interface ArenaRenderer {
@@ -122,6 +143,11 @@ export interface ArenaRenderer {
   setShowLabels(enabled: boolean): void
   setShowTrails(enabled: boolean): void
   setShowGrid(enabled: boolean): void
+  setReducedMotion(enabled: boolean): void
+  setViewMode(mode: ArenaViewMode): void
+  setHighContrastLabels(enabled: boolean): void
+  setPickMode(enabled: boolean): void
+  setPlacementPreview(preview: PlacementPreview | null): void
   fitToWorld(): void
   zoomBy(factor: number): void
   setZoom(zoom: number): void
