@@ -3,9 +3,12 @@ import type { KeyboardEvent } from 'react'
 import { createArenaRenderer } from '@traitverse/renderer/index'
 import type {
   ArenaRenderer,
+  ArenaViewMode,
   CameraState,
+  PlacementPreview,
   RenderStats,
   RendererMetadata,
+  WorldPoint,
 } from '@traitverse/renderer/index'
 import type { AgentId } from '@traitverse/schema/index'
 import type { SimulationClient } from '../simulation-client/index'
@@ -21,7 +24,15 @@ export interface ArenaCanvasProps {
   readonly showLabels: boolean
   readonly showTrails: boolean
   readonly showGrid: boolean
+  readonly viewMode: ArenaViewMode
+  readonly highContrastLabels: boolean
+  readonly reducedMotion: boolean
+  readonly pickMode: boolean
+  readonly placementPreview: PlacementPreview | null
   readonly onSelectAgent: (agentId: AgentId | null) => void
+  readonly onPickWorldPoint?: ((point: WorldPoint) => void) | undefined
+  readonly onHoverWorldPoint?: ((point: WorldPoint | null) => void) | undefined
+  readonly onCancelPick?: (() => void) | undefined
   readonly onCameraChange: (camera: CameraState) => void
   readonly onStatsChange: (stats: RenderStats) => void
   readonly onRendererReady: (renderer: ArenaRenderer | null) => void
@@ -40,7 +51,15 @@ export function ArenaCanvas({
   showLabels,
   showTrails,
   showGrid,
+  viewMode,
+  highContrastLabels,
+  reducedMotion,
+  pickMode,
+  placementPreview,
   onSelectAgent,
+  onPickWorldPoint,
+  onHoverWorldPoint,
+  onCancelPick,
   onCameraChange,
   onStatsChange,
   onRendererReady,
@@ -57,9 +76,14 @@ export function ArenaCanvas({
     showTrails,
     showGrid,
     followSelected,
+    viewMode,
+    highContrastLabels,
+    reducedMotion,
   })
   const callbacksRef = useRef({
     onSelectAgent,
+    onPickWorldPoint,
+    onHoverWorldPoint,
     onCameraChange,
     onStatsChange,
     onRendererReady,
@@ -67,6 +91,8 @@ export function ArenaCanvas({
   useEffect(() => {
     callbacksRef.current = {
       onSelectAgent,
+      onPickWorldPoint,
+      onHoverWorldPoint,
       onCameraChange,
       onStatsChange,
       onRendererReady,
@@ -85,7 +111,12 @@ export function ArenaCanvas({
       showTrails: initial.showTrails,
       showGrid: initial.showGrid,
       followSelected: initial.followSelected,
+      viewMode: initial.viewMode,
+      highContrastLabels: initial.highContrastLabels,
+      reducedMotion: initial.reducedMotion,
       onSelectAgent: (agentId) => callbacksRef.current.onSelectAgent(agentId),
+      onPickWorldPoint: (point) => callbacksRef.current.onPickWorldPoint?.(point),
+      onHoverWorldPoint: (point) => callbacksRef.current.onHoverWorldPoint?.(point),
       onCameraChange: (camera) => callbacksRef.current.onCameraChange(camera),
       onStatsChange: (stats) => callbacksRef.current.onStatsChange(stats),
       onError: (message) => setRenderError(message),
@@ -128,6 +159,26 @@ export function ArenaCanvas({
   useEffect(() => {
     rendererRef.current?.setShowGrid(showGrid)
   }, [showGrid])
+
+  useEffect(() => {
+    rendererRef.current?.setViewMode(viewMode)
+  }, [viewMode])
+
+  useEffect(() => {
+    rendererRef.current?.setHighContrastLabels(highContrastLabels)
+  }, [highContrastLabels])
+
+  useEffect(() => {
+    rendererRef.current?.setReducedMotion(reducedMotion)
+  }, [reducedMotion])
+
+  useEffect(() => {
+    rendererRef.current?.setPickMode(pickMode)
+  }, [pickMode])
+
+  useEffect(() => {
+    rendererRef.current?.setPlacementPreview(placementPreview)
+  }, [placementPreview])
 
   // Subscribe directly to SimulationClient so Phaser receives every detached
   // snapshot immediately without risking stale React state lag.
@@ -194,6 +245,12 @@ export function ArenaCanvas({
           onTogglePlaybackShortcut()
         }
         break
+      case 'Escape':
+        if (pickMode && onCancelPick) {
+          event.preventDefault()
+          onCancelPick()
+        }
+        break
     }
   }
 
@@ -203,9 +260,15 @@ export function ArenaCanvas({
         ref={hostRef}
         tabIndex={0}
         role="region"
-        aria-label={`${metadata.scenarioName ?? 'Simulation'} arena canvas. Drag to pan, scroll or press plus and minus to zoom, press 0 to fit course, click an agent to inspect.`}
+        aria-label={
+          pickMode
+            ? `${metadata.scenarioName ?? 'Simulation'} arena canvas. Placement pick mode active: click the arena to place the object, press Escape to cancel. Drag to pan and scroll to zoom.`
+            : `${metadata.scenarioName ?? 'Simulation'} arena canvas. Drag to pan, scroll or press plus and minus to zoom, press 0 to fit course, click an agent to inspect, press Escape to clear pick mode.`
+        }
         onKeyDown={handleKeyDown}
-        className="arena-canvas-host h-full w-full cursor-grab select-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
+        className={`arena-canvas-host h-full w-full select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 ${
+          pickMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+        }`}
       />
       {renderError && (
         <div

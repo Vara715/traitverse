@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_TRAIT_BUDGET,
+  PRESET_CHARACTERS,
+} from '@traitverse/content/characters/index'
+import type { CapabilityConfig } from '@traitverse/content/characters/index'
+import type { TraitDefinition } from '@traitverse/schema/index'
+import { fitTraitsToBudget } from './TraitEditor'
+import {
+  buildSetupConfiguration,
+  characterTraitTotal,
+  deriveCapabilitySpreads,
+  deriveFairnessIndicators,
+  fitCharacterToBudget,
+  previewTraitEffect,
+  pruneCapabilityConfig,
+  resolveTraitCatalog,
+} from './setupModel'
+import { OBSTACLE_COURSE_MAP } from '../app/courseCatalog'
+
+const customTrait: TraitDefinition = {
+  id: 'team-player',
+  name: 'Team Player',
+  description: 'Favors cooperation over individual competitiveness.',
+  color: '#0284c7',
+  modifiers: [
+    { dimension: 'cooperation', value: 0.6 },
+    { dimension: 'competitiveness', value: -0.6 },
+  ],
+}
+
+describe('trait budget fitting', () => {
+  it('scales existing intensities proportionally to an equal budget', () => {
+    const fitted = fitTraitsToBudget([
+      { traitId: 'persistence', intensity: 1 },
+      { traitId: 'planning', intensity: 0.5 },
+    ], 0.75)
+    expect(fitted.map((entry) => entry.intensity)).toEqual([0.5, 0.25])
+  })
+
+  it('caps at 1.0 and reallocates leftover budget to uncapped entries', () => {
+    const fitted = fitTraitsToBudget([
+      { traitId: 'persistence', intensity: 1 },
+      { traitId: 'planning', intensity: 0 },
+      { traitId: 'curiosity', intensity: 0 },
+    ], 2)
+    expect(fitted.map((entry) => entry.intensity)).toEqual([1, 0.5, 0.5])
+  })
+
+  it('sets every included trait to 1.0 when the budget exceeds the trait count', () => {
+    const fitted = fitTraitsToBudget([
+      { traitId: 'persistence', intensity: 0.2 },
+      { traitId: 'planning', intensity: 0.4 },
+    ], 9)
+    expect(fitted.map((entry) => entry.intensity)).toEqual([1, 1])
+  })
+
+  it('keeps equal-budget characters valid after adding or removing a custom trait', () => {
+    const preset = PRESET_CHARACTERS[0]!
+    const added = fitCharacterToBudget({
+      ...preset,
+      traits: [...preset.traits, { traitId: customTrait.id, intensity: 0.25 }],
+    }, DEFAULT_TRAIT_BUDGET)
+    expect(added.traits).toHaveLength(preset.traits.length + 1)
+    expect(Math.abs(characterTraitTotal(added) - DEFAULT_TRAIT_BUDGET)).toBeLessThanOrEqual(1e-9)
+    expect(added.traits.every((entry) => entry.intensity >= 0 && entry.intensity <= 1)).toBe(true)
+
+    const removed = fitCharacterToBudget({
+      ...preset,
+      traits: preset.traits.slice(0, 4).map((entry) => ({ ...entry, intensity: entry.intensity / 2 })),
+    }, DEFAULT_TRAIT_BUDGET)
+    expect(removed.traits).toHaveLength(4)
+    expect(Math.abs(characterTraitTotal(removed) - DEFAULT_TRAIT_BUDGET)).toBeLessThanOrEqual(1e-9)
+  })
+})
+
+describe('custom trait preview', () => {
+  it('reports core effective-dimension effects at full intensity', () => {
+    const preview = previewTraitEffect(customTrait)
+    expect(preview.rows.find((row) => row.dimension === 'cooperation')?.value).toBeCloseTo(0.6, 12)
+    expect(preview.rows.find((row) => row.dimension === 'competitiveness')?.value).toBeCloseTo(-0.6, 12)
+    expect(preview.summary).toContain('Cooperation +0.60')
+    expect(preview.summary).toContain('Competitiveness -0.60')
+  })
+})
+
+describe('capability settings and launch validation', () => {
+  it('prunes stale per-character overrides after roster edits', () => {
+    const characterIds = PRESET_CHARACTERS.map((character) => character.id)
+    const config: CapabilityConfig = {
+      mode: 'configured',
+      shared: { moveSpeed: 0.6 },
+      perCharacter: {
+        mara: { moveSpeed: 0.8 },
+        removed_agent: { moveSpeed: 0.9 },
+      },
+    }
+    const pruned = pruneCapabilityConfig(config, characterIds)
+    expect(pruned).toEqual({
+      mode: 'configured',
+      shared: { moveSpeed: 0.6 },
+      perCharacter: { mara: { moveSpeed: 0.8 } },
+    })
+    if (!pruned) return
+
+    const spreads = deriveCapabilitySpreads(characterIds, config)
+    expect(spreads.capabilities.mara?.moveSpeed).toBe(0.8)
+    expect(spreads.capabilities.taro?.moveSpeed).toBe(0.6)
+
+    const built = buildSetupConfiguration({
+      scenarioId: 'obstacle-course',
+      seed: 20261220,
+      characters: PRESET_CHARACTERS,
+      budgetMode: { mode: 'equal', budget: DEFAULT_TRAIT_BUDGET },
+      capabilityConfig: pruned,
+    })
+    expect(built.ok).toBe(true)
+    if (built.ok) {
+      expect(built.config.scenario.width).toBe(OBSTACLE_COURSE_MAP.width)
+      expect(built.capabilitiesByCharacterId.mara?.moveSpeed).toBe(0.8)
+    }
+  })
+
+  it('reports customized equal capability baselines accurately', () => {
+    const characters = PRESET_CHARACTERS.slice(0, 2)
+    const catalog = resolveTraitCatalog()
+    const base = {
+      seed: 20261220,
+      characters,
+      catalog,
+      budgetMode: { mode: 'unrestricted' as const },
+    }
+    const uniformShared = {
+      moveSpeed: 0.65,
+      maxEnergy: 0.65,
+      perceptionRange: 0.65,
+      puzzleProficiency: 0.65,
+      interactionSkill: 0.65,
+      planningCapacity: 0.65,
+      learningCapacity: 0.65,
+      memoryCapacity: 0.65,
+    }
+    const uniform = deriveFairnessIndicators({
+      ...base,
+      capabilityConfig: { mode: 'equal', shared: uniformShared },
+    })
+    expect(uniform.find((item) => item.id === 'capability-parity')?.detail).toBe(
+      'All agents share identical starting capabilities (65% baseline).',
+    )
+
+    const mixed = deriveFairnessIndicators({
+      ...base,
+      capabilityConfig: { mode: 'equal', shared: { ...uniformShared, moveSpeed: 0.8 } },
+    })
+    expect(mixed.find((item) => item.id === 'capability-parity')?.detail).toBe(
+      'All agents share identical starting capabilities (65%–80% shared values).',
+    )
+  })
+})

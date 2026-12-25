@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import type { Configuration } from '@traitverse/schema/index'
+import { useMemo, useState } from 'react'
+import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
+import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
 import {
   COURSE_TEMPLATE_SETS,
   DEFAULT_OBSTACLE_SEED,
@@ -10,6 +11,33 @@ import {
   parseSeedInput,
 } from './courseCatalog'
 import type { CourseTemplateSetId } from './courseCatalog'
+import { SettingsPanel } from '../settings/SettingsPanel'
+import { ScenarioBrowser, getScenario, scenarioRoster } from '../setup/ScenarioBrowser'
+import type { ScenarioId } from '../setup/ScenarioBrowser'
+import {
+  DEFAULT_TRAIT_BUDGET,
+  MAX_ROSTER,
+  MIN_ROSTER,
+  ROSTER_POOL,
+  buildSetupConfiguration,
+  deriveCapabilitySpreads,
+  deriveFairnessIndicators,
+  fitCharacterToBudget,
+  getRosterPoolCharacter,
+  makeBalancedTraitMix,
+  pruneCapabilityConfig,
+  resolveTraitCatalog,
+} from '../setup/setupModel'
+import { FairnessIndicators } from '../setup/FairnessIndicators'
+import { RosterEditor } from '../setup/RosterEditor'
+import { TraitEditor } from '../setup/TraitEditor'
+import { CustomTraitBuilder } from '../setup/CustomTraitBuilder'
+import {
+  CapabilitySettingsPanel,
+  INITIAL_CAPABILITY_EDITOR,
+} from '../setup/CapabilitySettingsPanel'
+import type { CapabilityEditorState } from '../setup/CapabilitySettingsPanel'
+import { recordLaunchContext } from '../setup/launchContext'
 
 export interface QuickStartCardProps {
   readonly onLaunch: (payload: {
@@ -19,60 +47,375 @@ export interface QuickStartCardProps {
   }) => void
 }
 
+function cloneCharacter(character: CharacterTemplate): CharacterTemplate {
+  return {
+    id: character.id,
+    name: character.name,
+    color: character.color,
+    traits: character.traits.map((entry) => ({ ...entry })),
+  }
+}
+
+function sameTraits(a: CharacterTemplate['traits'], b: CharacterTemplate['traits']): boolean {
+  if (a.length !== b.length) return false
+  const aMap = new Map(a.map((entry) => [entry.traitId, entry.intensity]))
+  if (aMap.size !== b.length) return false
+  return b.every((entry) => {
+    const value = aMap.get(entry.traitId)
+    return value !== undefined && Math.abs(value - entry.intensity) <= 1e-9
+  })
+}
+
+function sameRoster(a: readonly CharacterTemplate[], b: readonly CharacterTemplate[]): boolean {
+  return a.length === b.length && a.every((character, index) => {
+    const other = b[index]
+    return other !== undefined
+      && character.id === other.id
+      && character.name === other.name
+      && sameTraits(character.traits, other.traits)
+  })
+}
+
+function buildCapabilityConfig(
+  state: CapabilityEditorState,
+  characterIds: readonly string[],
+): CapabilityConfig {
+  if (state.mode === 'equal') {
+    return { mode: 'equal', shared: state.shared }
+  }
+  const configured: CapabilityConfig = {
+    mode: 'configured',
+    shared: state.shared,
+    perCharacter: state.perCharacter,
+  }
+  return pruneCapabilityConfig(configured, characterIds) ?? configured
+}
+
 export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>('course')
+  const [scenarioId, setScenarioId] = useState<ScenarioId>('obstacle-course')
+  const [characters, setCharacters] = useState<CharacterTemplate[]>(() =>
+    OBSTACLE_COURSE_CONFIGURATION_ROSTER().map(cloneCharacter))
+  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(() =>
+    OBSTACLE_COURSE_CONFIGURATION_ROSTER()[0]?.id ?? null)
+  const [customTraits, setCustomTraits] = useState<TraitDefinition[]>([])
+  const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>({ mode: 'unrestricted' })
+  const [randomizeOrder, setRandomizeOrder] = useState(false)
+  const [capabilityState, setCapabilityState] = useState<CapabilityEditorState>(
+    INITIAL_CAPABILITY_EDITOR)
   const [seedText, setSeedText] = useState(String(DEFAULT_OBSTACLE_SEED))
   const [autoResume, setAutoResume] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [launchMessage, setLaunchMessage] = useState<string | null>(null)
 
   const selectedSet = getTemplateSet(templateSetId)
-  const defaultLimit = OBSTACLE_COURSE_MAP.endConditions.defaultTickLimit
+  const scenario = getScenario(scenarioId)
+  const parsedSeed = parseSeedInput(seedText)
+  const effectiveSeed = parsedSeed ?? DEFAULT_OBSTACLE_SEED
+
+  const catalog = useMemo(() => resolveTraitCatalog(customTraits), [customTraits])
+  const customTraitIds = useMemo(
+    () => new Set(customTraits.map((trait) => trait.id)),
+    [customTraits],
+  )
+  const capabilityConfig = useMemo(
+    () => buildCapabilityConfig(capabilityState, characters.map((character) => character.id)),
+    [capabilityState, characters],
+  )
+  const fairness = useMemo(() => deriveFairnessIndicators({
+    seed: parsedSeed ?? Number.NaN,
+    characters,
+    catalog,
+    budgetMode,
+    capabilityConfig,
+  }), [parsedSeed, characters, catalog, budgetMode, capabilityConfig])
+  const capabilitySpreads = useMemo(
+    () => deriveCapabilitySpreads(characters.map((character) => character.id), capabilityConfig),
+    [characters, capabilityConfig],
+  )
+  const activeCharacterId = selectedCharacterId && characters.some((c) => c.id === selectedCharacterId)
+    ? selectedCharacterId
+    : (characters[0]?.id ?? null)
+
+  const clearFeedback = () => {
+    if (errorMessage) setErrorMessage(null)
+    if (launchMessage) setLaunchMessage(null)
+  }
+
+  const applyRoster = (source: readonly CharacterTemplate[]) => {
+    const next = source.map(cloneCharacter)
+    setCharacters(next)
+    setSelectedCharacterId(next[0]?.id ?? null)
+    clearFeedback()
+  }
+
+  const handleTemplateSet = (id: CourseTemplateSetId) => {
+    setTemplateSetId(id)
+    const set = getTemplateSet(id)
+    applyRoster(set.characters)
+    setBudgetMode(id === 'presets' ? { mode: 'equal', budget: DEFAULT_TRAIT_BUDGET } : { mode: 'unrestricted' })
+    if (id === 'presets') {
+      setScenarioId('preset-lab')
+    } else if (scenarioId === 'preset-lab') {
+      setScenarioId('obstacle-course')
+    }
+  }
+
+  const handleScenarioSelect = (id: ScenarioId) => {
+    setScenarioId(id)
+    const next = getScenario(id)
+    applyRoster(scenarioRoster(next.rosterSource))
+    if (next.rosterSource === 'presets') {
+      setTemplateSetId('presets')
+      setBudgetMode({ mode: 'equal', budget: DEFAULT_TRAIT_BUDGET })
+    } else {
+      setTemplateSetId('course')
+      setBudgetMode({ mode: 'unrestricted' })
+    }
+    setErrorMessage(null)
+    setLaunchMessage(null)
+  }
+
+  const handleCountChange = (count: number) => {
+    const target = Math.max(MIN_ROSTER, Math.min(MAX_ROSTER, Math.round(count)))
+    setCharacters((previous) => {
+      if (target === previous.length) return previous
+      if (target < previous.length) {
+        const next = previous.slice(0, target)
+        setSelectedCharacterId((selected) =>
+          selected && next.some((c) => c.id === selected) ? selected : (next[0]?.id ?? null))
+        return next
+      }
+      const next = [...previous]
+      const included = new Set(next.map((character) => character.id))
+      for (const candidate of ROSTER_POOL) {
+        if (next.length >= target) break
+        if (included.has(candidate.id)) continue
+        const candidateCopy = cloneCharacter(candidate)
+        const copy = budgetMode.mode === 'equal'
+          ? fitCharacterToBudget(candidateCopy, budgetMode.budget)
+          : candidateCopy
+        next.push(copy)
+        included.add(candidate.id)
+      }
+      setSelectedCharacterId((selected) => selected ?? next[0]?.id ?? null)
+      return next
+    })
+    clearFeedback()
+  }
+
+  const handleToggleCharacter = (characterId: string, checked: boolean) => {
+    setCharacters((previous) => {
+      if (checked) {
+        if (previous.length >= MAX_ROSTER) return previous
+        if (previous.some((character) => character.id === characterId)) return previous
+        const candidate = getRosterPoolCharacter(characterId)
+        if (!candidate) return previous
+        const candidateCopy = cloneCharacter(candidate)
+        const copy = budgetMode.mode === 'equal'
+          ? fitCharacterToBudget(candidateCopy, budgetMode.budget)
+          : candidateCopy
+        return [...previous, copy]
+      }
+      if (previous.length <= MIN_ROSTER) return previous
+      const next = previous.filter((character) => character.id !== characterId)
+      setSelectedCharacterId((selected) =>
+        selected === characterId ? (next[0]?.id ?? null) : selected)
+      return next
+    })
+    clearFeedback()
+  }
+
+  const handleChangeCharacter = (updated: CharacterTemplate) => {
+    setCharacters((previous) =>
+      previous.map((character) => character.id === updated.id ? updated : character))
+    clearFeedback()
+  }
+
+  const handleAddTrait = (trait: TraitDefinition) => {
+    setCustomTraits((previous) =>
+      previous.some((existing) => existing.id === trait.id) ? previous : [...previous, trait])
+    setCharacters((previous) => previous.map((character) => {
+      if (character.id !== activeCharacterId) return character
+      if (character.traits.some((entry) => entry.traitId === trait.id)) return character
+      const next: CharacterTemplate = {
+        ...character,
+        traits: [...character.traits, { traitId: trait.id, intensity: 0.25 }],
+      }
+      return budgetMode.mode === 'equal'
+        ? fitCharacterToBudget(next, budgetMode.budget)
+        : next
+    }))
+    clearFeedback()
+  }
+
+  const handleRemoveCustomTrait = (traitId: string) => {
+    setCustomTraits((previous) => previous.filter((trait) => trait.id !== traitId))
+    const fallbackTraitId = catalog.find((trait) => trait.id !== traitId)?.id
+    setCharacters((previous) => previous.map((character) => {
+      if (!character.traits.some((entry) => entry.traitId === traitId)) return character
+      const remaining = character.traits.filter((entry) => entry.traitId !== traitId)
+      let next: CharacterTemplate = { ...character, traits: remaining }
+      if (remaining.length === 0 && fallbackTraitId) {
+        next = { ...character, traits: [{ traitId: fallbackTraitId, intensity: 0.5 }] }
+      }
+      return budgetMode.mode === 'equal' && next.traits.length > 0
+        ? fitCharacterToBudget(next, budgetMode.budget)
+        : next
+    }))
+    clearFeedback()
+  }
+
+  const handleApplySeededMix = (scope: 'selected' | 'all') => {
+    setCharacters((previous) => previous.map((character, index) => {
+      if (scope === 'selected' && character.id !== activeCharacterId) return character
+      const localSeed = (effectiveSeed + index * 101) >>> 0
+      return makeBalancedTraitMix(character, catalog, budgetMode, localSeed)
+    }))
+    clearFeedback()
+  }
+
+  const handleBudgetModeChange = (nextMode: TraitBudgetMode) => {
+    setBudgetMode(nextMode)
+    if (nextMode.mode === 'equal') {
+      setCharacters((previous) => previous.map((character) =>
+        character.traits.length >= nextMode.budget
+          ? fitCharacterToBudget(character, nextMode.budget)
+          : character))
+    }
+    clearFeedback()
+  }
 
   const handleQuickStart = () => {
-    const parsedSeed = parseSeedInput(seedText)
-    if (parsedSeed === null) {
+    const seed = parseSeedInput(seedText)
+    if (seed === null) {
       setErrorMessage('Enter a whole-number seed between 0 and 4294967295.')
+      setLaunchMessage(null)
       return
     }
-    const result = getQuickStartConfiguration(templateSetId, parsedSeed)
+    const selectedSetNow = getTemplateSet(templateSetId)
+    const pristineTemplateSet = sameRoster(characters, selectedSetNow.characters)
+      && customTraits.length === 0
+      && !randomizeOrder
+      ? templateSetId
+      : null
+    const result = buildSetupConfiguration({
+      scenarioId,
+      seed,
+      characters,
+      customTraits,
+      budgetMode,
+      randomizeOrder,
+      capabilityConfig,
+      pristineTemplateSet,
+    })
+    if (!result.ok) {
+      setErrorMessage(result.message)
+      setLaunchMessage(null)
+      return
+    }
+    setErrorMessage(null)
+    setLaunchMessage(null)
+    recordLaunchContext({
+      characterIds: result.config.characters.map((character) => character.id),
+      capabilitiesByCharacterId: result.capabilitiesByCharacterId,
+      capabilityConfig,
+      capabilityMode: capabilityState.mode,
+      customTraitIds: customTraits.map((trait) => trait.id),
+      budgetMode,
+      fairness,
+      scenarioName: scenario.name,
+    })
+    onLaunch({
+      config: result.config,
+      templateSetLabel: result.templateSetLabel,
+      autoResume,
+    })
+  }
+
+  const handleOneClickDemo = () => {
+    const result = getQuickStartConfiguration('course', DEFAULT_OBSTACLE_SEED)
     if (!result.ok) {
       setErrorMessage(result.message)
       return
     }
+    const demoCharacters = result.templateSet.characters.map(cloneCharacter)
+    setTemplateSetId('course')
+    setScenarioId('obstacle-course')
+    setCharacters(demoCharacters)
+    setSelectedCharacterId(demoCharacters[0]?.id ?? null)
+    setCustomTraits([])
+    setBudgetMode({ mode: 'unrestricted' })
+    setRandomizeOrder(false)
+    setCapabilityState(INITIAL_CAPABILITY_EDITOR)
+    setSeedText(String(DEFAULT_OBSTACLE_SEED))
+    setAutoResume(true)
     setErrorMessage(null)
+    setLaunchMessage(null)
+    const ids = result.config.characters.map((character) => character.id)
+    const capabilities = deriveCapabilitySpreads(ids, { mode: 'equal' })
+    const catalogForDemo = resolveTraitCatalog([])
+    const fairnessForDemo = deriveFairnessIndicators({
+      seed: DEFAULT_OBSTACLE_SEED,
+      characters: demoCharacters,
+      catalog: catalogForDemo,
+      budgetMode: { mode: 'unrestricted' },
+      capabilityConfig: { mode: 'equal' },
+    })
+    recordLaunchContext({
+      characterIds: ids,
+      capabilitiesByCharacterId: capabilities.capabilities,
+      capabilityConfig: { mode: 'equal' },
+      capabilityMode: 'equal',
+      customTraitIds: [],
+      budgetMode: { mode: 'unrestricted' },
+      fairness: fairnessForDemo,
+      scenarioName: getScenario('obstacle-course').name,
+    })
     onLaunch({
       config: result.config,
       templateSetLabel: result.templateSet.label,
-      autoResume,
+      autoResume: true,
     })
   }
+
+  const capabilityPercent = (value: number) => `${Math.round(value * 100)}%`
 
   return (
     <section
       aria-labelledby="quick-start-heading"
       className="mt-8 overflow-hidden rounded-2xl border border-teal-800/25 bg-white shadow-xs"
     >
-      <div className="border-b border-stone-200 bg-teal-950/[0.03] px-6 py-5 sm:px-8">
+      <div className="border-b border-stone-200 bg-teal-950/[0.03] px-4 py-5 sm:px-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-xl">
+          <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-teal-800">
               Worker-backed arena
             </p>
             <h2 id="quick-start-heading" className="mt-1 font-serif text-3xl tracking-tight text-stone-900">
-              {OBSTACLE_COURSE_MAP.name}
+              {scenario.name}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-stone-600">
-              {OBSTACLE_COURSE_MAP.description}
+              {scenario.description}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleQuickStart}
-            className="shrink-0 rounded-xl border border-teal-800 bg-teal-800 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-          >
-            Quick Start
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOneClickDemo}
+              className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-900 shadow-xs transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            >
+              One-click demo
+            </button>
+            <button
+              type="button"
+              onClick={handleQuickStart}
+              className="rounded-xl border border-teal-800 bg-teal-800 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            >
+              Quick Start
+            </button>
+          </div>
         </div>
 
         <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-stone-600">
@@ -91,23 +434,25 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           <div>
             <dt className="inline font-medium text-stone-500">Tick limit: </dt>
             <dd className="inline font-mono font-semibold text-stone-800 tabular-nums">
-              {defaultLimit !== null ? `${defaultLimit} (${formatSimTime(defaultLimit)})` : 'Unlimited'}
+              {scenario.tickLimit !== null
+                ? `${scenario.tickLimit} (${formatSimTime(scenario.tickLimit)})`
+                : 'Unlimited'}
             </dd>
           </div>
           <div>
             <dt className="inline font-medium text-stone-500">Participants: </dt>
             <dd className="inline font-semibold text-stone-800">
-              {selectedSet.characters.length} templates
+              {characters.length} templates
             </dd>
           </div>
         </dl>
       </div>
 
-      <div className="px-6 py-5 sm:px-8">
+      <div className="space-y-4 px-4 py-5 sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <fieldset>
             <legend className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-              Six-template roster
+              Template preset rosters
             </legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {COURSE_TEMPLATE_SETS.map((set) => {
@@ -117,10 +462,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
                     key={set.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => {
-                      setTemplateSetId(set.id)
-                      setErrorMessage(null)
-                    }}
+                    onClick={() => handleTemplateSet(set.id)}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
                       active
                         ? 'border-teal-800 bg-teal-800 text-white'
@@ -144,7 +486,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
                 value={seedText}
                 onChange={(event) => {
                   setSeedText(event.target.value)
-                  if (errorMessage) setErrorMessage(null)
+                  clearFeedback()
                 }}
                 className="w-36 rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-mono text-xs text-stone-900 tabular-nums focus-visible:outline-2 focus-visible:outline-teal-700"
               />
@@ -164,9 +506,9 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
 
         <ul
           aria-label="Templates launching in Quick Start"
-          className="mt-4 flex flex-wrap gap-2"
+          className="flex flex-wrap gap-2"
         >
-          {selectedSet.characters.map((character, idx) => (
+          {characters.map((character, idx) => (
             <li
               key={character.id}
               className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-stone-800"
@@ -182,12 +524,134 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           ))}
         </ul>
 
+        <div className="grid gap-3 lg:grid-cols-2">
+          <RosterEditor
+            characters={characters}
+            selectedCharacterId={activeCharacterId}
+            onCountChange={handleCountChange}
+            onToggleCharacter={handleToggleCharacter}
+            onSelectCharacter={(id) => {
+              setSelectedCharacterId(id)
+              clearFeedback()
+            }}
+          />
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-medium text-stone-700">
+              <input
+                type="checkbox"
+                checked={randomizeOrder}
+                onChange={(event) => {
+                  setRandomizeOrder(event.target.checked)
+                  clearFeedback()
+                }}
+                className="size-4 accent-teal-800"
+              />
+              Randomize starting order from seed
+            </label>
+            <SettingsPanel compact />
+            <CapabilitySettingsPanel
+              characters={characters}
+              state={capabilityState}
+              onChange={(next) => {
+                setCapabilityState(next)
+                clearFeedback()
+              }}
+              selectedCharacterId={activeCharacterId}
+              onSelectCharacter={(id) => setSelectedCharacterId(id)}
+            />
+          </div>
+        </div>
+
+        <CapabilitySpreadSummary
+          rows={capabilitySpreads.rows}
+          equal={capabilitySpreads.equal}
+          percent={capabilityPercent}
+        />
+
+        <TraitEditor
+          characters={characters}
+          catalog={catalog}
+          selectedCharacterId={activeCharacterId}
+          budgetMode={budgetMode}
+          customTraitIds={customTraitIds}
+          onSelectCharacter={(id) => {
+            setSelectedCharacterId(id)
+            clearFeedback()
+          }}
+          onChangeCharacter={handleChangeCharacter}
+          onChangeBudgetMode={handleBudgetModeChange}
+          onApplySeededMix={handleApplySeededMix}
+        />
+
+        <CustomTraitBuilder
+          catalog={catalog}
+          customTraits={customTraits}
+          onAddTrait={handleAddTrait}
+          onRemoveTrait={handleRemoveCustomTrait}
+        />
+
+        <FairnessIndicators indicators={fairness} />
+
         {errorMessage && (
-          <p role="alert" className="mt-3 text-xs font-medium text-rose-800">
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
             {errorMessage}
           </p>
         )}
+        {launchMessage && (
+          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+            {launchMessage}
+          </p>
+        )}
       </div>
+
+      <ScenarioBrowser selectedId={scenarioId} onSelect={handleScenarioSelect} />
+    </section>
+  )
+}
+
+function OBSTACLE_COURSE_CONFIGURATION_ROSTER(): readonly CharacterTemplate[] {
+  return getTemplateSet('course').characters
+}
+
+interface CapabilitySpreadSummaryProps {
+  readonly rows: readonly {
+    readonly key: string
+    readonly label: string
+    readonly min: number
+    readonly max: number
+    readonly spread: number
+  }[]
+  readonly equal: boolean
+  readonly percent: (value: number) => string
+}
+
+function CapabilitySpreadSummary({ rows, equal, percent }: CapabilitySpreadSummaryProps) {
+  return (
+    <section aria-labelledby="capability-spread-heading" className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id="capability-spread-heading" className="text-sm font-semibold text-stone-900">
+          Capability spread
+        </h4>
+        <span
+          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+            equal
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+              : 'border-sky-300 bg-sky-50 text-sky-900'
+          }`}
+        >
+          {equal ? 'Tight parity' : 'Varied by design'}
+        </span>
+      </div>
+      <ul aria-label="Capability spread by capability" className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+        {rows.map((row) => (
+          <li key={row.key} className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-[11px]">
+            <span className="truncate text-stone-700">{row.label}</span>
+            <span className="shrink-0 font-mono text-[10px] text-stone-600 tabular-nums">
+              Δ {percent(row.spread)} <span className="text-stone-400">({percent(row.min)}–{percent(row.max)})</span>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

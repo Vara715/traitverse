@@ -8,10 +8,12 @@ export type {
   ArenaRenderer,
   ArenaRendererCallbacks,
   ArenaRendererOptions,
+  ArenaViewMode,
   CameraState,
   InterpolatedAgent,
   InterpolatedFrame,
   ObjectVisualStyle,
+  PlacementPreview,
   PlaybackSpeed,
   PositionSource,
   RenderBackendMode,
@@ -20,6 +22,7 @@ export type {
   RendererMetadata,
   RendererPlaybackState,
   SetSnapshotOptions,
+  WorldPoint,
 } from './types'
 export { SnapshotInterpolator } from './interpolation'
 export type { TrailPoint } from './interpolation'

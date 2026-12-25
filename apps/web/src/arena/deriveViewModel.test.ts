@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OBSTACLE_COURSE_CONFIGURATION } from '@traitverse/content/catalog/index'
-import type { Event, Snapshot } from '@traitverse/schema/index'
+import type { DecisionRecord, Event, Snapshot } from '@traitverse/schema/index'
 import { getQuickStartConfiguration, parseSeedInput } from '../app/courseCatalog'
 import type { SimulationClientState } from '../simulation-client/index'
 import { DEFAULT_MAX_CATCH_UP_TICKS } from '../worker/scheduler'
@@ -155,5 +155,154 @@ describe('Quick Start catalog and arena view derivations', () => {
     )
     expect(feed).toHaveLength(1)
     expect(feed[0]?.kind).toBe('commandApplied')
+  })
+
+  it('derives goals, actions, memory, relationships, traits, dimensions and capabilities for the inspector', () => {
+    const config = OBSTACLE_COURSE_CONFIGURATION
+    const ada = config.characters[0]!
+    const sol = config.characters[1]!
+    const objectiveId = config.scenario.objectives[0]!.id
+    const selectedAction = config.actions[0]!
+    const otherAction = config.actions[1] ?? selectedAction
+    const objectiveObjectId = (() => {
+      const objective = config.scenario.objectives.find((item) => item.id === objectiveId)!
+      const completeWhen = objective.completeWhen
+      return completeWhen.op === 'atObject' ? completeWhen.objectId : 'resource_north'
+    })()
+
+    const adaDecision: DecisionRecord = {
+      tick: 5,
+      agentId: `agent:${ada.id}`,
+      observations: [
+        {
+          subject: `object:${objectiveObjectId}`,
+          position: { x: 70, y: 9 },
+          tick: 4,
+          confidence: 1,
+          source: { type: 'sight' },
+        },
+        {
+          subject: `object:${objectiveObjectId}`,
+          position: { x: 71, y: 9 },
+          tick: 5,
+          confidence: 0.8,
+          source: { type: 'report', from: `agent:${sol.id}` },
+        },
+        {
+          subject: `agent:${sol.id}`,
+          position: { x: 12, y: 10 },
+          tick: 5,
+          confidence: 0.9,
+          source: { type: 'sight' },
+        },
+      ],
+      selected: selectedAction.id,
+      alternatives: [
+        {
+          feasible: true,
+          actionId: selectedAction.id,
+          utility: 0.5,
+          factors: {
+            progress: 0.2,
+            personality: 0.1,
+            learned: 0,
+            social: 0,
+            information: 0,
+            cost: -0.1,
+            uncertainty: 0,
+            repeatedFailure: 0,
+            noise: 0,
+          },
+        },
+        { feasible: false, actionId: otherAction.id, reason: 'precondition' },
+      ],
+    }
+    const solDecision: DecisionRecord = {
+      tick: 5,
+      agentId: `agent:${sol.id}`,
+      observations: [
+        {
+          subject: `object:${objectiveObjectId}`,
+          position: { x: 70, y: 9 },
+          tick: 5,
+          confidence: 0.7,
+          source: { type: 'report', from: `agent:${ada.id}` },
+        },
+      ],
+      selected: null,
+      alternatives: [],
+    }
+    const snapshot: Snapshot = {
+      runId: 'run:test-1',
+      tick: 5,
+      status: 'running',
+      agents: config.characters.map((character) => ({
+        id: `agent:${character.id}`,
+        position: { x: 10, y: 11 },
+        radius: 1.8,
+        energy: 0.9,
+        result: { status: 'active' },
+        lastDecision: character.id === ada.id ? adaDecision : character.id === sol.id ? solDecision : null,
+      })),
+      objects: [],
+    }
+    const events: Event[] = [
+      {
+        runId: 'run:test-1',
+        tick: 4,
+        sequence: 1,
+        type: 'goalCrossed',
+        agentId: `agent:${ada.id}`,
+        objectiveId,
+      },
+      { runId: 'run:test-1', tick: 5, sequence: 2, type: 'decision', decision: adaDecision },
+      { runId: 'run:test-1', tick: 5, sequence: 3, type: 'decision', decision: solDecision },
+    ]
+    const selected = deriveSelectedAgent(
+      makeState({ status: 'running', tick: 5, snapshot, events, lastEventSequence: 3 }),
+      config,
+      `agent:${ada.id}`,
+    )
+    expect(selected).not.toBeNull()
+    if (!selected) return
+
+    expect(selected.configuredTraits).toHaveLength(ada.traits.length)
+    expect(selected.effectiveDimensions).toHaveLength(12)
+    expect(selected.capabilities.rows).toHaveLength(8)
+    expect(selected.capabilities.source).toBe('default')
+    expect(selected.goals).toHaveLength(config.scenario.objectives.length)
+    expect(selected.goals.find((goal) => goal.id === objectiveId)).toMatchObject({
+      completed: true,
+      tick: 4,
+    })
+
+    expect(selected.actions).toHaveLength(config.actions.length)
+    expect(selected.actions.find((action) => action.id === selectedAction.id)).toMatchObject({
+      status: 'selected',
+      utility: 0.5,
+    })
+    expect(selected.actions.find((action) => action.id === otherAction.id)).toMatchObject({
+      status: 'infeasible',
+      reason: 'precondition',
+    })
+
+    const memory = selected.memory.find((entry) => entry.subject === `object:${objectiveObjectId}`)
+    expect(memory).toMatchObject({
+      sightings: 1,
+      reports: 1,
+      observationCount: 2,
+      sourceType: 'report',
+    })
+    expect(memory?.label).toContain(objectiveObjectId)
+
+    const relationship = selected.relationships.find((item) => item.agentId === `agent:${sol.id}`)
+    expect(relationship).toMatchObject({
+      name: sol.name,
+      reportsReceived: 1,
+      reportsSent: 1,
+      sightings: 1,
+    })
+    expect(relationship?.subjects).toContain(objectiveObjectId)
+    expect(selected.memoryDecisionCount).toBe(1)
   })
 })

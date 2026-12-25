@@ -5,10 +5,12 @@ import { hexColorToNumber } from './color'
 import type { CameraView } from './camera'
 import { SnapshotInterpolator } from './interpolation'
 import type {
+  ArenaViewMode,
   InterpolatedAgent,
   InterpolatedFrame,
   ObjectKind,
   ObjectVisualStyle,
+  PlacementPreview,
   RenderStats,
   RendererCharacterMeta,
   RendererMetadata,
@@ -167,6 +169,9 @@ export interface ArenaSceneHooks {
   readonly getShowLabels: () => boolean
   readonly getShowTrails: () => boolean
   readonly getShowGrid: () => boolean
+  readonly getViewMode: () => ArenaViewMode
+  readonly getHighContrastLabels: () => boolean
+  readonly getPlacementPreview: () => PlacementPreview | null
   readonly onReady: (backend: 'webgl' | 'canvas') => void
   readonly onStats: (stats: RenderStats) => void
 }
@@ -180,12 +185,18 @@ export class ArenaScene extends Phaser.Scene {
   private objectsGraphics: Phaser.GameObjects.Graphics | null = null
   private objectsLabelGroup: Phaser.GameObjects.Container | null = null
   private trailsGraphics: Phaser.GameObjects.Graphics | null = null
+  private knowledgeGraphics: Phaser.GameObjects.Graphics | null = null
+  private knowledgeLabelGroup: Phaser.GameObjects.Container | null = null
+  private previewGraphics: Phaser.GameObjects.Graphics | null = null
+  private previewLabel: Phaser.GameObjects.Text | null = null
 
   private readonly agentVisuals = new Map<AgentId, AgentVisual>()
   private readonly characterMetaMap = new Map<string, RendererCharacterMeta>()
 
   private lastObjectsKey = ''
   private lastGridKey = ''
+  private lastKnowledgeKey = ''
+  private lastPreviewKey = ''
   private lastReportedStatsKey = ''
   private currentFrame: InterpolatedFrame | null = null
 
@@ -205,6 +216,18 @@ export class ArenaScene extends Phaser.Scene {
     this.objectsGraphics = this.add.graphics().setDepth(10)
     this.objectsLabelGroup = this.add.container(0, 0).setDepth(15)
     this.trailsGraphics = this.add.graphics().setDepth(20)
+    this.knowledgeGraphics = this.add.graphics().setDepth(25)
+    this.knowledgeLabelGroup = this.add.container(0, 0).setDepth(26)
+    this.previewGraphics = this.add.graphics().setDepth(50)
+    this.previewLabel = this.add.text(0, 0, '', {
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      backgroundColor: '#0f766e',
+      padding: { x: 4, y: 2 },
+      resolution: this.getTextResolution(),
+    }).setOrigin(0.5, 1).setDepth(51).setVisible(false)
 
     this.refreshMetadataIndex()
     this.applyCameraView(this.hooks.getCameraView())
@@ -251,6 +274,12 @@ export class ArenaScene extends Phaser.Scene {
 
   notifyVisualOptionsChanged(): void {
     this.lastGridKey = ''
+    this.lastObjectsKey = ''
+    this.lastKnowledgeKey = ''
+    this.lastPreviewKey = ''
+    for (const visual of this.agentVisuals.values()) {
+      visual.lastSignature = ''
+    }
     if (this.ready) {
       this.redrawBackground()
       this.syncFrame(performance.now(), true)
@@ -337,9 +366,10 @@ export class ArenaScene extends Phaser.Scene {
     g.strokeRect(0, 0, w, h)
   }
 
-  private redrawObjects(objects: Snapshot['objects']): void {
+  private redrawObjects(objects: Snapshot['objects'], visibleIds: ReadonlySet<string> | null): void {
     if (!this.objectsGraphics || !this.objectsLabelGroup) return
-    const key = objects
+    const filterKey = visibleIds ? [...visibleIds].sort().join(',') : 'all'
+    const key = `${filterKey}#` + objects
       .map((o) => `${o.id}:${o.kind}:${o.position.x},${o.position.y},${o.width},${o.height}:${o.active ? 1 : 0}`)
       .join('|')
     if (key === this.lastObjectsKey) return
@@ -360,7 +390,8 @@ export class ArenaScene extends Phaser.Scene {
       ['gate', 6],
       ['wall', 7],
     ])
-    const sorted = [...objects].sort((a, b) => (order.get(a.kind) ?? 5) - (order.get(b.kind) ?? 5))
+    const filtered = visibleIds ? objects.filter((o) => visibleIds.has(o.id)) : objects
+    const sorted = [...filtered].sort((a, b) => (order.get(a.kind) ?? 5) - (order.get(b.kind) ?? 5))
     const resolution = this.getTextResolution()
 
     for (const obj of sorted) {
@@ -514,7 +545,7 @@ export class ArenaScene extends Phaser.Scene {
     this.objectsLabelGroup.add(label)
   }
 
-  private redrawTrails(frame: InterpolatedFrame): void {
+  private redrawTrails(frame: InterpolatedFrame, onlyAgentId: AgentId | null): void {
     if (!this.trailsGraphics) return
     const g = this.trailsGraphics
     g.clear()
@@ -523,6 +554,7 @@ export class ArenaScene extends Phaser.Scene {
     const scale = this.hooks.getWorldScale()
     const selectedId = this.hooks.getSelectedAgentId()
     for (const agent of frame.agents) {
+      if (onlyAgentId !== null && agent.id !== onlyAgentId) continue
       const points = this.hooks.interpolator.getTrail(agent.id)
       if (points.length < 2) continue
       const meta = this.resolveCharacter(agent.id)
@@ -541,6 +573,149 @@ export class ArenaScene extends Phaser.Scene {
       g.lineTo(agent.x * scale, agent.y * scale)
       g.strokePath()
     }
+  }
+
+  private drawKnowledgeOverlay(
+    frame: InterpolatedFrame,
+    viewMode: ArenaViewMode,
+    selectedId: AgentId | null,
+    selectedAgent: InterpolatedAgent | null,
+    observations: readonly {
+      readonly subject: string
+      readonly position: { readonly x: number; readonly y: number }
+      readonly tick: number
+      readonly confidence: number
+      readonly source: { readonly type: 'sight' } | { readonly type: 'report'; readonly from: AgentId }
+    }[],
+    highContrast: boolean,
+  ): void {
+    if (!this.knowledgeGraphics || !this.knowledgeLabelGroup) return
+    const meta = this.hooks.getMetadata()
+    const obsKey = observations
+      .map((o) => `${o.subject}:${o.position.x.toFixed(1)},${o.position.y.toFixed(1)}:${o.tick}:${o.confidence.toFixed(2)}:${o.source.type}`)
+      .join('|')
+    const key = `${viewMode}:${selectedId ?? 'none'}:${selectedAgent ? `${selectedAgent.x.toFixed(1)},${selectedAgent.y.toFixed(1)}` : 'x'}:${frame.tick}:${highContrast ? 1 : 0}:${obsKey}`
+    if (key === this.lastKnowledgeKey) return
+    this.lastKnowledgeKey = key
+
+    const g = this.knowledgeGraphics
+    g.clear()
+    this.knowledgeLabelGroup.removeAll(true)
+    if (viewMode !== 'knowledge') return
+
+    const scale = this.hooks.getWorldScale()
+    const worldW = meta.worldWidth * scale
+    const worldH = meta.worldHeight * scale
+
+    // Subtle fog-of-war tint distinguishes agent-knowledge view from spectator truth.
+    g.fillStyle(0x0f172a, selectedAgent ? 0.08 : 0.14)
+    g.fillRect(0, 0, worldW, worldH)
+    g.lineStyle(2.5, 0x4338ca, 0.72)
+    drawDashedRect(g, 0, 0, worldW, worldH, 12, 8)
+
+    if (!selectedAgent) return
+
+    const ax = selectedAgent.x * scale
+    const ay = selectedAgent.y * scale
+    const resolution = this.getTextResolution()
+    const showLabels = this.hooks.getShowLabels()
+
+    // Draw dashed connecting rays and observed markers at the agent's recorded positions.
+    for (const obs of observations) {
+      const ox = obs.position.x * scale
+      const oy = obs.position.y * scale
+      const isReport = obs.source.type === 'report'
+      const lineColor = isReport ? 0x7c3aed : 0x0f766e
+      const dist = Math.hypot(ox - ax, oy - ay)
+      if (dist > 4) {
+        const steps = Math.max(1, Math.floor(dist / 14))
+        g.lineStyle(1.4, lineColor, clamp(0.28 + obs.confidence * 0.45, 0.28, 0.75))
+        g.beginPath()
+        for (let s = 0; s < steps; s += 2) {
+          const t0 = s / steps
+          const t1 = Math.min(1, (s + 1) / steps)
+          g.moveTo(ax + (ox - ax) * t0, ay + (oy - ay) * t0)
+          g.lineTo(ax + (ox - ax) * t1, ay + (oy - ay) * t1)
+        }
+        g.strokePath()
+      }
+
+      if (obs.subject.startsWith('agent:')) {
+        if (obs.subject === selectedAgent.id) continue
+        const agentMeta = this.resolveCharacter(obs.subject as AgentId)
+        const fill = hexColorToNumber(agentMeta.color)
+        const r = Math.max(9, selectedAgent.radius * scale * 0.95)
+        g.fillStyle(fill, 0.34)
+        g.fillCircle(ox, oy, r)
+        g.lineStyle(2.2, lineColor, 0.95)
+        g.strokeCircle(ox, oy, r + 2)
+        if (showLabels || highContrast) {
+          const age = Math.max(0, frame.tick - obs.tick)
+          const srcTag = isReport ? 'RPT' : 'SIGHT'
+          const label = this.add.text(
+            ox,
+            oy - r - 6,
+            `${agentMeta.name} · ${srcTag} t-${age} (${Math.round(obs.confidence * 100)}%)`,
+            {
+              fontFamily: 'system-ui, -apple-system, sans-serif',
+              fontSize: '11px',
+              fontStyle: 'bold',
+              color: highContrast ? '#ffffff' : (isReport ? '#4c1d95' : '#115e59'),
+              backgroundColor: highContrast ? '#020617' : 'rgba(255,255,255,0.92)',
+              padding: { x: 4, y: 2 },
+              resolution,
+            },
+          )
+          label.setOrigin(0.5, 1)
+          this.knowledgeLabelGroup.add(label)
+        }
+      } else {
+        g.fillStyle(lineColor, 0.85)
+        g.fillCircle(ox, oy, 3.5)
+      }
+    }
+  }
+
+  private drawPlacementPreview(): void {
+    if (!this.previewGraphics || !this.previewLabel) return
+    const preview = this.hooks.getPlacementPreview()
+    const key = preview
+      ? `${preview.kind}:${preview.x},${preview.y},${preview.width},${preview.height}:${preview.valid ? 1 : 0}:${preview.label ?? ''}`
+      : 'none'
+    if (key === this.lastPreviewKey) return
+    this.lastPreviewKey = key
+
+    const g = this.previewGraphics
+    g.clear()
+    if (!preview) {
+      this.previewLabel.setVisible(false)
+      return
+    }
+
+    const scale = this.hooks.getWorldScale()
+    const x = preview.x * scale
+    const y = preview.y * scale
+    const w = Math.max(2, preview.width * scale)
+    const h = Math.max(2, preview.height * scale)
+    const fill = preview.valid ? 0x0f766e : 0xe11d48
+    const stroke = preview.valid ? 0x115e59 : 0x9f1239
+
+    g.fillStyle(fill, preview.valid ? 0.24 : 0.28)
+    g.fillRect(x, y, w, h)
+    if (!preview.valid) {
+      g.lineStyle(1.4, stroke, 0.75)
+      drawHatch(g, x, y, w, h, 10)
+    }
+    g.lineStyle(2.5, stroke, 0.98)
+    drawDashedRect(g, x, y, w, h, 8, 5)
+
+    this.previewLabel.setText(preview.label ?? `${preview.kind} (${preview.valid ? 'valid' : 'blocked'})`)
+    this.previewLabel.setStyle({
+      backgroundColor: preview.valid ? '#0f766e' : '#9f1239',
+      color: '#ffffff',
+    })
+    this.previewLabel.setPosition(x + w / 2, Math.max(18, y - 4))
+    this.previewLabel.setVisible(true)
   }
 
   private ensureAgentVisual(agent: InterpolatedAgent): AgentVisual {
@@ -591,6 +766,7 @@ export class ArenaScene extends Phaser.Scene {
     agent: InterpolatedAgent,
     selected: boolean,
     showLabels: boolean,
+    highContrast: boolean,
     scale: number,
     zoom: number,
   ): void {
@@ -607,7 +783,7 @@ export class ArenaScene extends Phaser.Scene {
       agent.result.status === 'finished'
         ? `finished:${agent.result.finishTick}`
         : agent.result.status
-    const signature = `${meta.color}:${meta.name}:${r.toFixed(1)}:${energyBucket}:${statusTag}:${selected ? 1 : 0}`
+    const signature = `${meta.color}:${meta.name}:${r.toFixed(1)}:${energyBucket}:${statusTag}:${selected ? 1 : 0}:${highContrast ? 1 : 0}`
 
     if (visual.lastSignature !== signature) {
       visual.lastSignature = signature
@@ -666,20 +842,22 @@ export class ArenaScene extends Phaser.Scene {
       const badge = isFinished ? ' · ✓' : isDnf ? ' · DNF' : ''
       visual.labelText.setText(`${meta.name}${badge}`)
       visual.labelText.setStyle({
-        color: selected
+        color: highContrast || selected
           ? '#ffffff'
           : isFinished
             ? '#14532d'
             : isDnf
               ? '#78350f'
               : '#0f172a',
-        backgroundColor: selected
-          ? '#0f172a'
-          : isFinished
-            ? 'rgba(220,252,231,0.95)'
-            : isDnf
-              ? 'rgba(254,243,199,0.95)'
-              : 'rgba(255,255,255,0.94)',
+        backgroundColor: highContrast
+          ? '#020617'
+          : selected
+            ? '#0f172a'
+            : isFinished
+              ? 'rgba(220,252,231,0.95)'
+              : isDnf
+                ? 'rgba(254,243,199,0.95)'
+                : 'rgba(255,255,255,0.94)',
       })
     }
 
@@ -701,6 +879,7 @@ export class ArenaScene extends Phaser.Scene {
     const frame = this.hooks.interpolator.sample(nowMs)
     this.currentFrame = frame
     if (!frame) {
+      this.drawPlacementPreview()
       const statsKey = 'empty'
       if (forceStats || statsKey !== this.lastReportedStatsKey) {
         this.lastReportedStatsKey = statsKey
@@ -719,9 +898,28 @@ export class ArenaScene extends Phaser.Scene {
       return
     }
 
-    this.redrawObjects(frame.objects)
-
     const selectedId = this.hooks.getSelectedAgentId()
+    const viewMode = this.hooks.getViewMode()
+    const highContrast = this.hooks.getHighContrastLabels()
+    const latestSnapshot = this.hooks.interpolator.getLatestSnapshot()
+    const selectedSnapAgent = selectedId
+      ? latestSnapshot?.agents.find((a) => a.id === selectedId) ?? null
+      : null
+    const observations = selectedSnapAgent?.lastDecision?.observations ?? []
+
+    let visibleObjectIds: ReadonlySet<string> | null = null
+    if (viewMode === 'knowledge') {
+      const set = new Set<string>()
+      for (const obs of observations) {
+        if (obs.subject.startsWith('object:')) {
+          set.add(obs.subject)
+        }
+      }
+      visibleObjectIds = set
+    }
+
+    this.redrawObjects(frame.objects, visibleObjectIds)
+
     const scale = this.hooks.getWorldScale()
     const showLabels = this.hooks.getShowLabels()
     const camView = this.hooks.getCameraView()
@@ -729,10 +927,14 @@ export class ArenaScene extends Phaser.Scene {
     let followTarget: InterpolatedAgent | null = null
 
     for (const agent of frame.agents) {
+      // In knowledge mode, hide authoritative circles for other agents so unobserved state never leaks.
+      if (viewMode === 'knowledge' && agent.id !== selectedId) {
+        continue
+      }
       seen.add(agent.id)
       const visual = this.ensureAgentVisual(agent)
       const isSelected = agent.id === selectedId
-      this.updateAgentVisual(visual, agent, isSelected, showLabels, scale, camView.zoom)
+      this.updateAgentVisual(visual, agent, isSelected, showLabels, highContrast, scale, camView.zoom)
       if (isSelected) followTarget = agent
     }
 
@@ -744,7 +946,9 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    this.redrawTrails(frame)
+    this.redrawTrails(frame, viewMode === 'knowledge' ? selectedId : null)
+    this.drawKnowledgeOverlay(frame, viewMode, selectedId, followTarget, observations, highContrast)
+    this.drawPlacementPreview()
 
     if (this.hooks.isFollowSelected() && followTarget) {
       this.hooks.setCameraCenter(followTarget.x * scale, followTarget.y * scale)
@@ -781,12 +985,20 @@ export class ArenaScene extends Phaser.Scene {
     this.agentVisuals.clear()
     this.objectsLabelGroup?.destroy(true)
     this.objectsLabelGroup = null
+    this.knowledgeLabelGroup?.destroy(true)
+    this.knowledgeLabelGroup = null
+    this.previewLabel?.destroy()
+    this.previewLabel = null
     this.bgGraphics?.destroy()
     this.bgGraphics = null
     this.objectsGraphics?.destroy()
     this.objectsGraphics = null
     this.trailsGraphics?.destroy()
     this.trailsGraphics = null
+    this.knowledgeGraphics?.destroy()
+    this.knowledgeGraphics = null
+    this.previewGraphics?.destroy()
+    this.previewGraphics = null
     this.currentFrame = null
   }
 }

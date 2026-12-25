@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { ArenaRenderer, CameraState, RenderStats } from '@traitverse/renderer/index'
+import type {
+  ArenaRenderer,
+  ArenaViewMode,
+  CameraState,
+  PlacementPreview,
+  RenderStats,
+  WorldPoint,
+} from '@traitverse/renderer/index'
 import type { AgentId, Configuration } from '@traitverse/schema/index'
 import { buildRendererMetadata, formatSimTime } from '../app/courseCatalog'
 import { ResultsPanel } from '../results/ResultsPanel'
+import { SettingsPanel } from '../settings/SettingsPanel'
+import { useEffectiveReducedMotion, useUiSettings } from '../settings/settingsStore'
 import {
   SimulationClientError,
   createBrowserSimulationClient,
@@ -15,6 +24,7 @@ import { ArenaCanvas } from './ArenaCanvas'
 import { CameraToolbar } from './CameraToolbar'
 import { ConfirmRestartDialog } from './ConfirmRestartDialog'
 import { EventFeedPanel } from './EventFeedPanel'
+import { LiveWorldTools } from './LiveWorldTools'
 import { PlaybackBar } from './PlaybackBar'
 import { RankingPanel } from './RankingPanel'
 import {
@@ -75,9 +85,20 @@ export function ArenaWorkspace({
   const [camera, setCamera] = useState<CameraState | null>(null)
   const [renderStats, setRenderStats] = useState<RenderStats | null>(null)
   const [followSelected, setFollowSelected] = useState(false)
-  const [showLabels, setShowLabels] = useState(true)
-  const [showTrails, setShowTrails] = useState(true)
-  const [showGrid, setShowGrid] = useState(true)
+  const showLabels = useUiSettings((store) => store.showLabels)
+  const showTrails = useUiSettings((store) => store.showTrails)
+  const showGrid = useUiSettings((store) => store.showGrid)
+  const highContrastLabels = useUiSettings((store) => store.highContrastLabels)
+  const setSetting = useUiSettings((store) => store.setSetting)
+  const reducedMotion = useEffectiveReducedMotion()
+  const [viewMode, setViewMode] = useState<ArenaViewMode>('spectator')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [liveToolsOpen, setLiveToolsOpen] = useState(false)
+  const [pickMode, setPickMode] = useState(false)
+  const [hoverPoint, setHoverPoint] = useState<WorldPoint | null>(null)
+  const [pickedPoint, setPickedPoint] = useState<(WorldPoint & { readonly nonce: number }) | null>(null)
+  const [placementPreview, setPlacementPreview] = useState<PlacementPreview | null>(null)
+  const pickedNonceRef = useRef(0)
   const [busy, setBusy] = useState(false)
   const [controlError, setControlError] = useState<string | null>(null)
   const [confirmIntent, setConfirmIntent] = useState<'restart' | 'exit' | null>(null)
@@ -120,6 +141,31 @@ export function ArenaWorkspace({
 
   const handleRendererReady = useCallback((renderer: ArenaRenderer | null) => {
     rendererRef.current = renderer
+  }, [])
+
+  const handleToggleLiveTools = useCallback(() => {
+    if (liveToolsOpen) {
+      setPickMode(false)
+      setHoverPoint(null)
+      setPickedPoint(null)
+      setPlacementPreview(null)
+    }
+    setLiveToolsOpen(!liveToolsOpen)
+  }, [liveToolsOpen])
+
+  const handlePickWorldPoint = useCallback((point: WorldPoint) => {
+    pickedNonceRef.current += 1
+    setPickedPoint({ x: point.x, y: point.y, nonce: pickedNonceRef.current })
+    setHoverPoint(null)
+  }, [])
+
+  const handleHoverWorldPoint = useCallback((point: WorldPoint | null) => {
+    setHoverPoint(point)
+  }, [])
+
+  const handleCancelPick = useCallback(() => {
+    setPickMode(false)
+    setHoverPoint(null)
   }, [])
 
   const handleCameraChange = useCallback((nextCamera: CameraState) => {
@@ -379,15 +425,45 @@ export function ArenaWorkspace({
             showLabels={showLabels}
             showTrails={showTrails}
             showGrid={showGrid}
+            viewMode={viewMode}
+            settingsOpen={settingsOpen}
+            liveToolsOpen={liveToolsOpen}
+            onViewModeChange={setViewMode}
+            onToggleSettings={() => setSettingsOpen((prev) => !prev)}
+            onToggleLiveTools={handleToggleLiveTools}
             onFit={() => rendererRef.current?.fitToWorld()}
             onZoomIn={() => rendererRef.current?.zoomBy(1.2)}
             onZoomOut={() => rendererRef.current?.zoomBy(1 / 1.2)}
             onToggleFollow={() => setFollowSelected((prev) => !prev)}
             onCenterSelected={handleCenterSelected}
-            onToggleLabels={() => setShowLabels((prev) => !prev)}
-            onToggleTrails={() => setShowTrails((prev) => !prev)}
-            onToggleGrid={() => setShowGrid((prev) => !prev)}
+            onToggleLabels={() => setSetting('showLabels', !showLabels)}
+            onToggleTrails={() => setSetting('showTrails', !showTrails)}
+            onToggleGrid={() => setSetting('showGrid', !showGrid)}
           />
+
+          {settingsOpen && (
+            <div id="arena-settings-panel" className="border-b border-stone-200 bg-white p-3">
+              <SettingsPanel compact />
+            </div>
+          )}
+
+          {viewMode === 'knowledge' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] text-indigo-950">
+              <p>
+                <span className="font-semibold">Agent knowledge view.</span>{' '}
+                {selectedAgent
+                  ? `Only ${selectedAgent.name} and the objects, agents, and reports recorded in their observations are shown.`
+                  : 'Select an agent in Ranking or the inspector to reveal only what their recorded observations show.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewMode('spectator')}
+                className="rounded-md border border-indigo-300 bg-white px-2 py-1 font-medium text-indigo-900 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-700"
+              >
+                Show spectator view
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-1 flex-col min-h-[360px] lg:min-h-[460px]">
             <ArenaCanvas
@@ -400,13 +476,34 @@ export function ArenaWorkspace({
               showLabels={showLabels}
               showTrails={showTrails}
               showGrid={showGrid}
+              viewMode={viewMode}
+              highContrastLabels={highContrastLabels}
+              reducedMotion={reducedMotion}
+              pickMode={pickMode}
+              placementPreview={placementPreview}
               onSelectAgent={handleSelectAgentFromCanvas}
+              onPickWorldPoint={handlePickWorldPoint}
+              onHoverWorldPoint={handleHoverWorldPoint}
+              onCancelPick={handleCancelPick}
               onCameraChange={handleCameraChange}
               onStatsChange={setRenderStats}
               onRendererReady={handleRendererReady}
               onTogglePlaybackShortcut={handleTogglePlaybackShortcut}
             />
           </div>
+
+          {liveToolsOpen && (
+            <LiveWorldTools
+              client={client}
+              config={config}
+              state={state}
+              pickMode={pickMode}
+              hoverPoint={hoverPoint}
+              pickedPoint={pickedPoint}
+              onPickModeChange={setPickMode}
+              onPreviewChange={setPlacementPreview}
+            />
+          )}
 
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-stone-50 px-3 py-2 text-[11px] text-stone-600">
             <ul className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-label="Course legend">
@@ -421,7 +518,9 @@ export function ArenaWorkspace({
               ))}
             </ul>
             <span className="text-[11px] text-stone-500">
-              Drag to pan · Scroll to zoom · Click circle to inspect
+              {pickMode
+                ? 'Pick mode: click arena to position · Esc to cancel'
+                : 'Drag to pan · Scroll to zoom · Click circle to inspect'}
             </span>
           </footer>
         </section>
@@ -486,6 +585,7 @@ export function ArenaWorkspace({
                 agent={selectedAgent}
                 config={config}
                 actionNames={indexes.actionNames}
+                viewMode={viewMode}
                 onClearSelection={() => {
                   setSelectedAgentId(null)
                   setFollowSelected(false)

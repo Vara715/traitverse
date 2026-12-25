@@ -108,6 +108,19 @@ describe('SnapshotInterpolator', () => {
     expect(interpolator.getRunId()).toBe('run:b')
     expect(interpolator.getTrail('agent:ada')).toHaveLength(1)
   })
+
+  it('snaps immediately without interpolation when reducedMotion is enabled', () => {
+    const interpolator = new SnapshotInterpolator()
+    interpolator.setReducedMotion(true, 0)
+    interpolator.push(makeSnapshot('run:rm', 0, 10, 10), { paused: false, speed: 1, nowMs: 0 })
+    interpolator.push(makeSnapshot('run:rm', 1, 20, 30), { paused: false, speed: 1, nowMs: 10 })
+
+    const frame = interpolator.sample(15)
+    expect(frame?.positionSource).toBe('exact')
+    expect(frame?.alpha).toBe(1)
+    expect(frame?.agents[0]?.x).toBe(20)
+    expect(frame?.agents[1]?.x).toBe(30)
+  })
 })
 
 describe('camera math and color parsing', () => {

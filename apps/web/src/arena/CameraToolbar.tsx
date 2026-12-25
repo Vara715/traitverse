@@ -1,4 +1,4 @@
-import type { CameraState, RenderStats } from '@traitverse/renderer/index'
+import type { ArenaViewMode, CameraState, RenderStats } from '@traitverse/renderer/index'
 
 export interface CameraToolbarProps {
   readonly camera: CameraState | null
@@ -8,6 +8,12 @@ export interface CameraToolbarProps {
   readonly showLabels: boolean
   readonly showTrails: boolean
   readonly showGrid: boolean
+  readonly viewMode: ArenaViewMode
+  readonly settingsOpen: boolean
+  readonly liveToolsOpen: boolean
+  readonly onViewModeChange: (mode: ArenaViewMode) => void
+  readonly onToggleSettings: () => void
+  readonly onToggleLiveTools: () => void
   readonly onFit: () => void
   readonly onZoomIn: () => void
   readonly onZoomOut: () => void
@@ -26,6 +32,12 @@ export function CameraToolbar({
   showLabels,
   showTrails,
   showGrid,
+  viewMode,
+  settingsOpen,
+  liveToolsOpen,
+  onViewModeChange,
+  onToggleSettings,
+  onToggleLiveTools,
   onFit,
   onZoomIn,
   onZoomOut,
@@ -107,6 +119,65 @@ export function CameraToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          role="group"
+          aria-label="Arena view mode"
+          className="inline-flex overflow-hidden rounded-md border border-indigo-300 bg-white text-[11px]"
+        >
+          {(['spectator', 'knowledge'] as const).map((mode) => {
+            const isActive = viewMode === mode
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onViewModeChange(mode)}
+                title={
+                  mode === 'spectator'
+                    ? 'Show authoritative snapshot state for every agent and object'
+                    : 'Show only the selected agent and what their recorded observations reveal'
+                }
+                className={`px-2.5 py-1 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-700 ${
+                  isActive
+                    ? 'bg-indigo-700 text-white'
+                    : 'text-indigo-900 hover:bg-indigo-50'
+                }`}
+              >
+                {mode === 'spectator' ? 'Spectator' : 'Agent knowledge'}
+              </button>
+            )
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={settingsOpen}
+          aria-controls="arena-settings-panel"
+          onClick={onToggleSettings}
+          title="Arena display and accessibility settings"
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            settingsOpen
+              ? 'border-stone-700 bg-stone-800 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Settings
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={liveToolsOpen}
+          aria-controls="arena-live-tools-panel"
+          onClick={onToggleLiveTools}
+          title="Add or remove live resources and obstacles"
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            liveToolsOpen
+              ? 'border-emerald-800 bg-emerald-800 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Live tools
+        </button>
         <button
           type="button"
           aria-pressed={showLabels}
