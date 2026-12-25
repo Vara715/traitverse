@@ -1,0 +1,34 @@
+{
+  "kind": "generation-manifest",
+  "generationVersion": 1,
+  "defaultSeed": 20261220,
+  "defaultParticipantCount": 6,
+  "fallbackSource": "content/catalog known valid obstacle course",
+  "entries": [
+    {
+      "file": "lanes-20261220.json",
+      "template": "lanes",
+      "seed": 20261220,
+      "fingerprint": "614eb15e-3c3dcd89-6fb48654"
+    },
+    {
+      "file": "gauntlet-20261220.json",
+      "template": "gauntlet",
+      "seed": 20261220,
+      "fingerprint": "65ead5f3-6271dce4-0d2dc35a"
+    },
+    {
+      "file": "courtyard-20261220.json",
+      "template": "courtyard",
+      "seed": 20261220,
+      "fingerprint": "2c53379f-01c621df-1ab1bf94"
+    },
+    {
+      "file": "fallback-obstacle-course.json",
+      "template": "gauntlet",
+      "seed": 7,
+      "fingerprint": "77a341d9-cebbdb27-5a131850",
+      "fallback": true
+    }
+  ]
+}
