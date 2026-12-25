@@ -1,0 +1,12 @@
+import type { ActionDefinition, CharacterTemplate, Configuration, CourseRulesetSpec, CourseTeamSpec, CreateRulesetOptions, ObstacleMapDefinition, TraitDefinition } from './types';
+export declare const DEFAULT_OBSTACLE_SEED = 20261220;
+export declare const DEFAULT_TRAITS: readonly TraitDefinition[];
+export declare const DEFAULT_CHARACTERS: readonly CharacterTemplate[];
+export declare const RESERVE_CHARACTERS: readonly CharacterTemplate[];
+export declare const DEFAULT_ACTIONS: readonly ActionDefinition[];
+export declare const OBSTACLE_COURSE_MAP: ObstacleMapDefinition;
+export declare const DEFAULT_OBSTACLE_OBJECTIVES: Configuration['scenario']['objectives'];
+export declare const OBSTACLE_COURSE_CONFIGURATION: Configuration;
+export declare const OBSTACLE_COURSE_TEAMS: readonly CourseTeamSpec[];
+export declare function createObstacleCourseRulesetSpec(options?: CreateRulesetOptions): CourseRulesetSpec;
+export declare const OBSTACLE_COURSE_RULESET: CourseRulesetSpec;

@@ -1,7 +1,11 @@
 import { CommandEnvelopeSchema, ENGINE_VERSION, LIMITS, REPLAY_VERSION, parseReplay } from '@traitverse/schema/index'
-import type { CommandEnvelope, Replay, Snapshot } from '@traitverse/schema/index'
+import type { CommandEnvelope, Replay } from '@traitverse/schema/index'
 import type { DecisionHook } from './decisions'
 import { Run } from './run'
+import type { SerializedSimulationSubsystems } from './subsystems'
+
+export { restoreSubsystems, serializeSubsystems } from './subsystems'
+export type { SerializedSimulationSubsystems, SimulationTelemetry } from './subsystems'
 
 interface Continuation {
   pending: CommandEnvelope[]
@@ -10,11 +14,23 @@ interface Continuation {
 }
 export type SimulationSave = Replay & { continuation?: Continuation }
 
-function canonical(snapshot: Snapshot) {
-  return JSON.stringify(snapshot, (_key: string, value: unknown) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+function canonical(value: unknown) {
+  return JSON.stringify(value, (_key: string, v: unknown) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v
+    return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
   })
+}
+
+export function serializeRunSubsystems(run: Run): SerializedSimulationSubsystems {
+  return run.serializeSubsystems()
+}
+
+export function restoreRunSubsystems(run: Run, data: SerializedSimulationSubsystems): void {
+  run.restoreSubsystems(data)
+}
+
+export function subsystemDigest(run: Run): string {
+  return checksum(canonical(run.serializeSubsystems()))
 }
 
 function checksum(text: string) {

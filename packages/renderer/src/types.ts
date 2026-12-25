@@ -11,6 +11,18 @@ export type RenderBackendMode = 'auto' | 'canvas' | 'webgl'
 export type PositionSource = 'exact' | 'interpolated'
 export type PlaybackSpeed = 0.5 | 1 | 2 | 5 | 10
 export type ArenaViewMode = 'spectator' | 'knowledge'
+export type DialogueBubbleTone = 'neutral' | 'cooperative' | 'cautious' | 'firm' | 'urgent'
+
+export interface DialogueBubble {
+  readonly id: string
+  readonly speakerId: AgentId
+  readonly recipientId: AgentId | null
+  readonly text: string
+  readonly speechKind: string
+  readonly tone: DialogueBubbleTone
+  readonly tick: number
+  readonly expiresAtTick: number
+}
 
 export interface WorldPoint {
   readonly x: number
@@ -126,6 +138,7 @@ export interface ArenaRendererOptions extends ArenaRendererCallbacks {
   readonly worldScale?: number | undefined
   readonly paddingPx?: number | undefined
   readonly showLabels?: boolean | undefined
+  readonly showBubbles?: boolean | undefined
   readonly showTrails?: boolean | undefined
   readonly showGrid?: boolean | undefined
   readonly followSelected?: boolean | undefined
@@ -141,6 +154,8 @@ export interface ArenaRenderer {
   setSelectedAgent(agentId: AgentId | null): void
   setFollowSelected(enabled: boolean): void
   setShowLabels(enabled: boolean): void
+  setShowBubbles?(enabled: boolean): void
+  setDialogueBubbles?(bubbles: readonly DialogueBubble[]): void
   setShowTrails(enabled: boolean): void
   setShowGrid(enabled: boolean): void
   setReducedMotion(enabled: boolean): void

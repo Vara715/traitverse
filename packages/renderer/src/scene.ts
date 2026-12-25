@@ -6,6 +6,8 @@ import type { CameraView } from './camera'
 import { SnapshotInterpolator } from './interpolation'
 import type {
   ArenaViewMode,
+  DialogueBubble,
+  DialogueBubbleTone,
   InterpolatedAgent,
   InterpolatedFrame,
   ObjectKind,
@@ -167,6 +169,8 @@ export interface ArenaSceneHooks {
   readonly getSelectedAgentId: () => AgentId | null
   readonly isFollowSelected: () => boolean
   readonly getShowLabels: () => boolean
+  readonly getShowBubbles: () => boolean
+  readonly getDialogueBubbles: () => readonly DialogueBubble[]
   readonly getShowTrails: () => boolean
   readonly getShowGrid: () => boolean
   readonly getViewMode: () => ArenaViewMode
@@ -189,6 +193,7 @@ export class ArenaScene extends Phaser.Scene {
   private knowledgeLabelGroup: Phaser.GameObjects.Container | null = null
   private previewGraphics: Phaser.GameObjects.Graphics | null = null
   private previewLabel: Phaser.GameObjects.Text | null = null
+  private bubblesLayer: Phaser.GameObjects.Container | null = null
 
   private readonly agentVisuals = new Map<AgentId, AgentVisual>()
   private readonly characterMetaMap = new Map<string, RendererCharacterMeta>()
@@ -197,6 +202,7 @@ export class ArenaScene extends Phaser.Scene {
   private lastGridKey = ''
   private lastKnowledgeKey = ''
   private lastPreviewKey = ''
+  private lastBubblesKey = ''
   private lastReportedStatsKey = ''
   private currentFrame: InterpolatedFrame | null = null
 
@@ -228,6 +234,7 @@ export class ArenaScene extends Phaser.Scene {
       padding: { x: 4, y: 2 },
       resolution: this.getTextResolution(),
     }).setOrigin(0.5, 1).setDepth(51).setVisible(false)
+    this.bubblesLayer = this.add.container(0, 0).setDepth(60)
 
     this.refreshMetadataIndex()
     this.applyCameraView(this.hooks.getCameraView())
@@ -277,6 +284,7 @@ export class ArenaScene extends Phaser.Scene {
     this.lastObjectsKey = ''
     this.lastKnowledgeKey = ''
     this.lastPreviewKey = ''
+    this.lastBubblesKey = ''
     for (const visual of this.agentVisuals.values()) {
       visual.lastSignature = ''
     }
@@ -949,6 +957,7 @@ export class ArenaScene extends Phaser.Scene {
     this.redrawTrails(frame, viewMode === 'knowledge' ? selectedId : null)
     this.drawKnowledgeOverlay(frame, viewMode, selectedId, followTarget, observations, highContrast)
     this.drawPlacementPreview()
+    this.drawDialogueBubbles(frame, viewMode, selectedId, scale, camView.zoom)
 
     if (this.hooks.isFollowSelected() && followTarget) {
       this.hooks.setCameraCenter(followTarget.x * scale, followTarget.y * scale)
@@ -971,6 +980,90 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  private drawDialogueBubbles(
+    frame: InterpolatedFrame,
+    viewMode: ArenaViewMode,
+    selectedId: AgentId | null,
+    scale: number,
+    zoom: number,
+  ): void {
+    if (!this.bubblesLayer) return
+    const show = this.hooks.getShowBubbles()
+    const raw = show ? this.hooks.getDialogueBubbles() : []
+    // Keep only the latest active bubble per speaker to avoid clutter.
+    const latestBySpeaker = new Map<AgentId, DialogueBubble>()
+    for (const bubble of raw) {
+      if (frame.tick < bubble.tick || frame.tick >= bubble.expiresAtTick) continue
+      if (viewMode === 'knowledge') {
+        if (!selectedId) continue
+        if (bubble.speakerId !== selectedId && bubble.recipientId !== selectedId && bubble.recipientId !== null) {
+          continue
+        }
+      }
+      const prev = latestBySpeaker.get(bubble.speakerId)
+      if (!prev || bubble.tick >= prev.tick) latestBySpeaker.set(bubble.speakerId, bubble)
+    }
+    const agentPositions = new Map(frame.agents.map((a) => [a.id, a]))
+    const keyParts: string[] = [show ? '1' : '0', viewMode, selectedId ?? 'none', zoom.toFixed(2)]
+    for (const [speakerId, bubble] of [...latestBySpeaker.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const a = agentPositions.get(speakerId)
+      if (!a) continue
+      keyParts.push(`${speakerId}:${bubble.id}:${a.x.toFixed(1)},${a.y.toFixed(1)}`)
+    }
+    const key = keyParts.join('|')
+    if (key === this.lastBubblesKey) return
+    this.lastBubblesKey = key
+    this.bubblesLayer.removeAll(true)
+    if (!show || latestBySpeaker.size === 0) return
+
+    const toneColors: Record<DialogueBubbleTone, { bg: number; border: number; text: string }> = {
+      cooperative: { bg: 0xecfdf5, border: 0x059669, text: '#064e3b' },
+      cautious: { bg: 0xf0f9ff, border: 0x0284c7, text: '#0c4a6e' },
+      firm: { bg: 0xfffbeb, border: 0xd97706, text: '#78350f' },
+      urgent: { bg: 0xfff1f2, border: 0xe11d48, text: '#881337' },
+      neutral: { bg: 0xffffff, border: 0x4338ca, text: '#1e1b4b' },
+    }
+    const resolution = this.getTextResolution()
+    const bubbleScale = clamp(1 / Math.sqrt(Math.max(0.25, zoom)), 0.72, 1.35)
+
+    for (const [speakerId, bubble] of latestBySpeaker.entries()) {
+      const agent = agentPositions.get(speakerId)
+      if (!agent) continue
+      const colors = toneColors[bubble.tone] ?? toneColors.neutral
+      const px = agent.x * scale
+      const r = Math.max(8, agent.radius * scale)
+      const py = agent.y * scale - r - 28 * bubbleScale
+      const container = this.add.container(px, py).setScale(bubbleScale)
+      const text = this.add.text(0, 0, bubble.text.length > 44 ? `${bubble.text.slice(0, 41)}...` : bubble.text, {
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: colors.text,
+        resolution,
+      }).setOrigin(0.5, 1)
+      const padX = 7
+      const padY = 4
+      const boxW = Math.max(36, text.width + padX * 2)
+      const boxH = text.height + padY * 2
+      text.setPosition(0, -padY - 4)
+      const g = this.add.graphics()
+      g.fillStyle(colors.bg, 0.96)
+      g.lineStyle(1.6, colors.border, 0.95)
+      g.fillRoundedRect(-boxW / 2, -boxH - 4, boxW, boxH, 7)
+      g.strokeRoundedRect(-boxW / 2, -boxH - 4, boxW, boxH, 7)
+      g.fillStyle(colors.bg, 0.96)
+      g.fillTriangle(-5, -4, 5, -4, 0, 2)
+      g.lineStyle(1.4, colors.border, 0.95)
+      g.beginPath()
+      g.moveTo(-5, -4)
+      g.lineTo(0, 2)
+      g.lineTo(5, -4)
+      g.strokePath()
+      container.add([g, text])
+      this.bubblesLayer.add(container)
+    }
+  }
+
   private getTextResolution(): number {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
     return clamp(Number.isFinite(dpr) ? dpr : 1, 1, 2)
@@ -989,6 +1082,8 @@ export class ArenaScene extends Phaser.Scene {
     this.knowledgeLabelGroup = null
     this.previewLabel?.destroy()
     this.previewLabel = null
+    this.bubblesLayer?.destroy(true)
+    this.bubblesLayer = null
     this.bgGraphics?.destroy()
     this.bgGraphics = null
     this.objectsGraphics?.destroy()

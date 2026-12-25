@@ -5,6 +5,7 @@ import type {
   ArenaRenderer,
   ArenaViewMode,
   CameraState,
+  DialogueBubble,
   PlacementPreview,
   RenderStats,
   RendererMetadata,
@@ -22,6 +23,8 @@ export interface ArenaCanvasProps {
   readonly selectedAgentId: AgentId | null
   readonly followSelected: boolean
   readonly showLabels: boolean
+  readonly showBubbles?: boolean | undefined
+  readonly dialogueBubbles?: readonly DialogueBubble[] | undefined
   readonly showTrails: boolean
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
@@ -49,6 +52,8 @@ export function ArenaCanvas({
   selectedAgentId,
   followSelected,
   showLabels,
+  showBubbles = true,
+  dialogueBubbles,
   showTrails,
   showGrid,
   viewMode,
@@ -73,6 +78,7 @@ export function ArenaCanvas({
   const initialOptionsRef = useRef({
     metadata,
     showLabels,
+    showBubbles,
     showTrails,
     showGrid,
     followSelected,
@@ -108,6 +114,7 @@ export function ArenaCanvas({
       container,
       metadata: initial.metadata,
       showLabels: initial.showLabels,
+      showBubbles: initial.showBubbles,
       showTrails: initial.showTrails,
       showGrid: initial.showGrid,
       followSelected: initial.followSelected,
@@ -151,6 +158,14 @@ export function ArenaCanvas({
   useEffect(() => {
     rendererRef.current?.setShowLabels(showLabels)
   }, [showLabels])
+
+  useEffect(() => {
+    rendererRef.current?.setShowBubbles?.(showBubbles)
+  }, [showBubbles])
+
+  useEffect(() => {
+    rendererRef.current?.setDialogueBubbles?.(dialogueBubbles ?? [])
+  }, [dialogueBubbles])
 
   useEffect(() => {
     rendererRef.current?.setShowTrails(showTrails)

@@ -63,3 +63,22 @@ export {
   loadObstacleMap,
   loadScenario,
 } from './loader'
+export type { CuratedScenarioId, CuratedScenarioMeta } from './curatedCatalog'
+export {
+  CLUE_PUZZLE_CONFIGURATION,
+  CLUE_PUZZLE_MAP,
+  CLUE_PUZZLE_RULESET,
+  COOP_GATE_CONFIGURATION,
+  COOP_GATE_MAP,
+  COOP_GATE_RULESET,
+  CURATED_SCENARIOS,
+  INCENTIVE_COOP_CONFIGURATION,
+  INCENTIVE_COOP_MAP,
+  INCENTIVE_COOP_RULESET,
+  INCENTIVE_SOLO_CONFIGURATION,
+  INCENTIVE_SOLO_MAP,
+  INCENTIVE_SOLO_RULESET,
+  buildCuratedConfiguration,
+  createCuratedBundle,
+  getCuratedScenario,
+} from './curatedCatalog'
