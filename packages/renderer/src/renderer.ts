@@ -15,6 +15,7 @@ import type {
   ArenaRendererOptions,
   ArenaViewMode,
   CameraState,
+  DialogueBubble,
   PlacementPreview,
   RenderStats,
   RendererMetadata,
@@ -50,6 +51,8 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
   let selectedAgentId: AgentId | null = null
   let followSelected = options.followSelected ?? false
   let showLabels = options.showLabels ?? true
+  let showBubbles = options.showBubbles ?? true
+  let dialogueBubbles: readonly DialogueBubble[] = []
   let showTrails = options.showTrails ?? true
   let showGrid = options.showGrid ?? true
   let reducedMotion = options.reducedMotion ?? false
@@ -323,6 +326,8 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       getSelectedAgentId: () => selectedAgentId,
       isFollowSelected: () => followSelected,
       getShowLabels: () => showLabels,
+      getShowBubbles: () => showBubbles,
+      getDialogueBubbles: () => dialogueBubbles,
       getShowTrails: () => showTrails,
       getShowGrid: () => showGrid,
       getViewMode: () => viewMode,
@@ -433,6 +438,17 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       if (destroyed) return
       showLabels = enabled
       scene?.notifyVisualOptionsChanged()
+    },
+
+    setShowBubbles(enabled: boolean): void {
+      if (destroyed) return
+      showBubbles = enabled
+      scene?.notifyVisualOptionsChanged()
+    },
+
+    setDialogueBubbles(bubbles: readonly DialogueBubble[]): void {
+      if (destroyed) return
+      dialogueBubbles = bubbles
     },
 
     setShowTrails(enabled: boolean): void {

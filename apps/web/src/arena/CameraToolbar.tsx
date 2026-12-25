@@ -6,6 +6,7 @@ export interface CameraToolbarProps {
   readonly hasSelectedAgent: boolean
   readonly followSelected: boolean
   readonly showLabels: boolean
+  readonly showBubbles: boolean
   readonly showTrails: boolean
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
@@ -20,6 +21,7 @@ export interface CameraToolbarProps {
   readonly onToggleFollow: () => void
   readonly onCenterSelected: () => void
   readonly onToggleLabels: () => void
+  readonly onToggleBubbles: () => void
   readonly onToggleTrails: () => void
   readonly onToggleGrid: () => void
 }
@@ -30,6 +32,7 @@ export function CameraToolbar({
   hasSelectedAgent,
   followSelected,
   showLabels,
+  showBubbles,
   showTrails,
   showGrid,
   viewMode,
@@ -44,6 +47,7 @@ export function CameraToolbar({
   onToggleFollow,
   onCenterSelected,
   onToggleLabels,
+  onToggleBubbles,
   onToggleTrails,
   onToggleGrid,
 }: CameraToolbarProps) {
@@ -189,6 +193,20 @@ export function CameraToolbar({
           }`}
         >
           Names
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={showBubbles}
+          onClick={onToggleBubbles}
+          title="Toggle live message bubbles above speaking agents"
+          className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+            showBubbles
+              ? 'border-indigo-700 bg-indigo-700 text-white'
+              : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Bubbles
         </button>
 
         <button

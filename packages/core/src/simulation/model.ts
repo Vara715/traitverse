@@ -1,11 +1,15 @@
-import type { ActionDefinition, AgentId, Configuration, DecisionRecord, Snapshot, WorldObject } from '@traitverse/schema/index'
+import type { ActionDefinition, AgentId, Configuration, DecisionRecord, RunId, Snapshot, WorldObject } from '@traitverse/schema/index'
 import type { DecisionEvidence } from '../decision/evidence'
+import { createAgentLearningState, DEFAULT_EMERGENCE_REGISTRY } from '../learning'
+import type { AgentLearningState } from '../learning'
 import { createBeliefState } from '../memory/beliefs'
 import type { BeliefState } from '../memory/beliefs'
 import type { PlannedRoute, StuckState } from '../navigation'
 import { createStuckState } from '../navigation/stuck'
+import { createPersonalityConfig } from '../personality/config'
 import { computeEffectiveDimensionsFromTraits } from '../personality/formula'
-import type { DimensionVector } from '../personality/types'
+import type { CharacterPersonalityConfig, DimensionVector } from '../personality/types'
+import type { PlanningDecision } from '../planning'
 import { distanceToRect, solid } from '../physics/movement'
 import type { Body } from '../physics/movement'
 import { RandomStream } from '../random/stream'
@@ -19,6 +23,8 @@ export interface Actor extends Body {
   id: AgentId
   stats: Stats
   dimensions: DimensionVector
+  personalityConfig: CharacterPersonalityConfig
+  learning: AgentLearningState
   random: RandomStream
   memory: BeliefState
   remaining: number
@@ -32,8 +38,10 @@ export interface Actor extends Body {
   inspected: Map<string, boolean>
   visited: Set<string>
   lastAction: ActionDefinition | null
+  lastActionTargetId: string | null
   lastDecision: DecisionRecord | null
   lastEvidence: DecisionEvidence | null
+  lastPlanning: PlanningDecision | null
   result: Snapshot['agents'][number]['result']
 }
 
@@ -45,7 +53,7 @@ export function objectState(o: WorldObject): WorldObjectState {
   return { ...o, contentId: o.id, id: `object:${o.id}` }
 }
 
-export function spawn(config: Configuration): Actor[] {
+export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[] {
   const { width, height, objects, starts } = config.scenario
   const radius = Math.min(2, width / 40, height / 40)
   if (!radius) throw new RangeError('Scenario is too small for a circle')
@@ -58,12 +66,22 @@ export function spawn(config: Configuration): Actor[] {
       throw new RangeError('Insufficient start clearance for ' + character.id)
     }
     const id: AgentId = `agent:${character.id}`
+    const personalityConfig = createPersonalityConfig({
+      template: character,
+      catalog: config.traits,
+      budgetMode: { mode: 'unrestricted' },
+    })
+    const learning = createAgentLearningState(personalityConfig, runId, {
+      emergenceRegistry: DEFAULT_EMERGENCE_REGISTRY,
+    })
     const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog: config.traits }).values
     actors.push({ id, position: { ...position }, radius, velocity: { x: 0, y: 0 },
       stats: { energy: 1, morale: 0.5, focus: 0.5, confidence: 0.5 }, dimensions,
+      personalityConfig, learning,
       random: RandomStream.named(config.seed, id), memory: createBeliefState(id, width, height, { maxGridCells: 1024 }),
       remaining: 0, route: null, stuck: createStuckState(), failedAction: null, lastFailure: null, failures: new Map(),
-      cooldown: new Map(), experience: new Map(), inspected: new Map(), visited: new Set(), lastAction: null, lastDecision: null, lastEvidence: null, result: { status: 'active' } })
+      cooldown: new Map(), experience: new Map(), inspected: new Map(), visited: new Set(), lastAction: null,
+      lastActionTargetId: null, lastDecision: null, lastEvidence: null, lastPlanning: null, result: { status: 'active' } })
   }
   return actors
 }

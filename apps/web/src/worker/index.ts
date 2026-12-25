@@ -17,3 +17,16 @@ export type {
 } from './scheduler'
 export { WorkerRuntime, createWorkerRuntime } from './runtime'
 export type { WorkerErrorCode, WorkerRuntimeOptions } from './runtime'
+export {
+  ATTACH_TELEMETRY_KIND,
+  TELEMETRY_MESSAGE_KIND,
+  createTelemetrySimulationClient,
+  isAttachTelemetryMessage,
+  isTelemetryMessage,
+} from './telemetry'
+export type {
+  AttachTelemetryMessage,
+  SimulationTelemetry,
+  TelemetryMessage,
+  TelemetrySimulationHandle,
+} from './telemetry'

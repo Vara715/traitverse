@@ -1,4 +1,6 @@
 import type { Configuration } from '@traitverse/schema/index'
+import type { AgentLearningSnapshot } from '@traitverse/core/learning/types'
+import type { PlanningDecision } from '@traitverse/core/planning/decision'
 import type { ArenaViewMode } from '@traitverse/renderer/index'
 import { formatSimTime } from '../app/courseCatalog'
 import { formatSubjectLabel } from './deriveViewModel'
@@ -8,6 +10,8 @@ export interface AgentInspectorProps {
   readonly agent: SelectedAgentView | null
   readonly config: Configuration
   readonly actionNames: ReadonlyMap<string, string>
+  readonly learningSnapshot?: AgentLearningSnapshot | null | undefined
+  readonly planningDecision?: PlanningDecision | null | undefined
   readonly viewMode?: ArenaViewMode
   readonly onClearSelection: () => void
   readonly onCenterOnAgent: () => void
@@ -43,6 +47,8 @@ export function AgentInspector({
   agent,
   config,
   actionNames,
+  learningSnapshot = null,
+  planningDecision = null,
   viewMode = 'spectator',
   onClearSelection,
   onCenterOnAgent,
@@ -630,6 +636,143 @@ export function AgentInspector({
               )
             })}
           </ul>
+        </section>
+
+        <section aria-label="Learning evidence and planner" className="rounded-xl border border-teal-200 bg-teal-50/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold text-stone-900">Learning evidence & planner</h4>
+            <span className="rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal-900">
+              Worker telemetry
+            </span>
+          </div>
+
+          {planningDecision && (
+            <div className="mt-2 rounded-lg border border-indigo-200 bg-white p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-indigo-950">
+                  Planner: {planningDecision.goalId ?? 'No active goal'}
+                </span>
+                <span className="font-mono text-[10px] text-indigo-800">
+                  {planningDecision.status} · {planningDecision.nodes} nodes
+                </span>
+              </div>
+              {planningDecision.steps.length > 0 && (
+                <p className="mt-1 font-mono text-[10px] text-stone-600">
+                  Plan: {planningDecision.steps.map((s) => (s.targetId ? `${s.actionId}(${s.targetId})` : s.actionId)).join(' → ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!learningSnapshot ? (
+            <p className="mt-2 text-[11px] text-stone-500">
+              No live learning snapshot received yet for this agent.
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-col gap-2">
+              <dl className="grid grid-cols-3 gap-1.5 text-[10px]">
+                <div className="rounded border border-stone-200 bg-white px-2 py-1">
+                  <dt className="text-stone-500">Episodes</dt>
+                  <dd className="font-mono text-xs font-bold text-stone-900 tabular-nums">
+                    {learningSnapshot.episodicMemory.totalRecorded}
+                  </dd>
+                </div>
+                <div className="rounded border border-stone-200 bg-white px-2 py-1">
+                  <dt className="text-stone-500">Action stats</dt>
+                  <dd className="font-mono text-xs font-bold text-stone-900 tabular-nums">
+                    {learningSnapshot.actionStats.aggregates.length}
+                  </dd>
+                </div>
+                <div className="rounded border border-stone-200 bg-white px-2 py-1">
+                  <dt className="text-stone-500">Emergent</dt>
+                  <dd className="font-mono text-xs font-bold text-teal-900 tabular-nums">
+                    {learningSnapshot.emergence.activeTraitCount}
+                  </dd>
+                </div>
+              </dl>
+
+              {learningSnapshot.actionStats.aggregates.length > 0 && (
+                <div className="rounded-lg border border-stone-200 bg-white p-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                    Learned action values
+                  </p>
+                  <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[10px]">
+                    {learningSnapshot.actionStats.aggregates.slice(0, 6).map((stat) => (
+                      <li key={stat.actionId} className="flex items-center justify-between gap-2 text-stone-700">
+                        <span className="truncate">{actionNames.get(stat.actionId) ?? stat.actionId}</span>
+                        <span className="shrink-0 tabular-nums">
+                          n={stat.totalCount} · v={stat.estimatedValue.toFixed(2)} · σ={stat.uncertainty.toFixed(2)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {learningSnapshot.practice.capabilities.some((r) => r.practiceCount > 0) && (
+                <div className="rounded-lg border border-stone-200 bg-white p-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                    Practice gains
+                  </p>
+                  <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[10px]">
+                    {learningSnapshot.practice.capabilities
+                      .filter((r) => r.practiceCount > 0)
+                      .slice(0, 6)
+                      .map((rec) => (
+                        <li key={rec.capability} className="flex items-center justify-between gap-2 text-stone-700">
+                          <span className="truncate">{rec.capability}</span>
+                          <span className="shrink-0 tabular-nums">
+                            +{(rec.cumulativeGain * 100).toFixed(1)}% ({rec.practiceCount}×)
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
+
+              {learningSnapshot.emergence.rules.some((r) => r.score > 0 || r.status === 'active') && (
+                <div className="rounded-lg border border-stone-200 bg-white p-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                    Emergence evidence
+                  </p>
+                  <ul className="mt-1 flex flex-col gap-1 text-[10px]">
+                    {learningSnapshot.emergence.rules
+                      .filter((r) => r.score > 0 || r.status === 'active')
+                      .slice(0, 4)
+                      .map((rule) => (
+                        <li key={rule.ruleId} className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-stone-800">{rule.traitId}</span>
+                          <span className="font-mono text-stone-600 tabular-nums">
+                            {rule.status} · {rule.score.toFixed(2)}/{rule.activationThreshold.toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
+
+              {learningSnapshot.episodicMemory.episodes.length > 0 && (
+                <div className="rounded-lg border border-stone-200 bg-white p-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">
+                    Recent evidence episodes
+                  </p>
+                  <ul className="mt-1 max-h-36 overflow-y-auto divide-y divide-stone-100 text-[10px]">
+                    {learningSnapshot.episodicMemory.episodes.slice(-6).reverse().map((ep) => (
+                      <li key={ep.id} className="py-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-stone-800">{ep.kind} · {ep.outcome}</span>
+                          <span className="font-mono text-stone-500 tabular-nums">
+                            t={ep.tick} · r={ep.reward >= 0 ? '+' : ''}{ep.reward.toFixed(2)}
+                          </span>
+                        </div>
+                        <p className="text-stone-600">{ep.detail}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </section>
     </div>

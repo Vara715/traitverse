@@ -1,0 +1,486 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "clue-puzzle",
+  "name": "Clue & Key Vault",
+  "description": "Multi-step puzzle vault combining clue inspection, key acquisition, timed seal observation, clue-sharing messages, and a locked exit gate.",
+  "width": 96,
+  "height": 60,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Slot 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 10
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Slot 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 18
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Slot 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 26
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Slot 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 34
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Slot 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 42
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Slot 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 50
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 14
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 22
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 38
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 96,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 58
+      },
+      "width": 96,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 56,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 94,
+        "y": 2
+      },
+      "width": 2,
+      "height": 56,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_baffle_a",
+      "kind": "wall",
+      "position": {
+        "x": 30,
+        "y": 22
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_vault_north",
+      "kind": "wall",
+      "position": {
+        "x": 64,
+        "y": 2
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "exit_gate",
+      "kind": "gate",
+      "position": {
+        "x": 64,
+        "y": 22
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_vault_south",
+      "kind": "wall",
+      "position": {
+        "x": 64,
+        "y": 38
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "clue_board",
+      "kind": "puzzle",
+      "position": {
+        "x": 22,
+        "y": 10
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "read_clue"
+      ]
+    },
+    {
+      "id": "clue_fact",
+      "kind": "checkpoint",
+      "position": {
+        "x": 22,
+        "y": 4
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "timed_arch",
+      "kind": "puzzle",
+      "position": {
+        "x": 40,
+        "y": 10
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "timed-passage--60--30--north_window"
+      ]
+    },
+    {
+      "id": "timed_token",
+      "kind": "checkpoint",
+      "position": {
+        "x": 42,
+        "y": 4
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "rest_vault",
+      "kind": "rest",
+      "position": {
+        "x": 16,
+        "y": 44
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_vault_pad"
+      ]
+    },
+    {
+      "id": "key_pedestal",
+      "kind": "resource",
+      "position": {
+        "x": 40,
+        "y": 44
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "take_key"
+      ]
+    },
+    {
+      "id": "key_item",
+      "kind": "checkpoint",
+      "position": {
+        "x": 42,
+        "y": 52
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "gate_lock",
+      "kind": "switch",
+      "position": {
+        "x": 54,
+        "y": 27
+      },
+      "width": 6,
+      "height": 6,
+      "active": false,
+      "actionIds": [
+        "unlock_exit"
+      ]
+    },
+    {
+      "id": "cp_atrium",
+      "kind": "checkpoint",
+      "position": {
+        "x": 48,
+        "y": 2
+      },
+      "width": 3,
+      "height": 56,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "cp_vault",
+      "kind": "checkpoint",
+      "position": {
+        "x": 72,
+        "y": 2
+      },
+      "width": 3,
+      "height": 56,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 84,
+        "y": 2
+      },
+      "width": 10,
+      "height": 56,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_atrium",
+    "cp_vault"
+  ],
+  "laneCheckpointIds": [
+    "cp_atrium"
+  ],
+  "convergenceCheckpointId": "cp_vault",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "clue_key_sequence",
+      "name": "Clue -> Key -> Vault Lock",
+      "description": "Inspect the north clue board, collect the south key pedestal, unlock the central gate, and finish.",
+      "difficulty": "hard",
+      "estimatedLength": 108,
+      "requiresSwitchId": "gate_lock",
+      "checkpointIds": [
+        "cp_atrium",
+        "cp_vault"
+      ],
+      "objectIds": [
+        "clue_board",
+        "key_pedestal",
+        "gate_lock",
+        "exit_gate",
+        "cp_vault",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 18
+        },
+        {
+          "x": 25,
+          "y": 13
+        },
+        {
+          "x": 37,
+          "y": 18
+        },
+        {
+          "x": 43,
+          "y": 47
+        },
+        {
+          "x": 57,
+          "y": 30
+        },
+        {
+          "x": 73.5,
+          "y": 30
+        },
+        {
+          "x": 89,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "id": "atrium_timed_sweep",
+      "name": "Atrium Timed Window Sweep",
+      "description": "Swing north to inspect the clue board and timed seal before assisting at the lock.",
+      "difficulty": "medium",
+      "estimatedLength": 94,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_atrium",
+        "cp_vault"
+      ],
+      "objectIds": [
+        "clue_board",
+        "timed_arch",
+        "cp_atrium",
+        "cp_vault",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 25,
+          "y": 13
+        },
+        {
+          "x": 43,
+          "y": 13
+        },
+        {
+          "x": 57,
+          "y": 30
+        },
+        {
+          "x": 73.5,
+          "y": 30
+        },
+        {
+          "x": 89,
+          "y": 30
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 1800,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}

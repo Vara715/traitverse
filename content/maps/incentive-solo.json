@@ -1,0 +1,582 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "incentive-solo",
+  "name": "Twin-Gate Trials (Exploration & Persistence)",
+  "description": "Scenario pair B: identical Twin-Gate arena and roster with costly coordination rules and stronger solo flank exploration, puzzle, and persistence rewards. Cooperation remains legal.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 11
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 21
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 31
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 41
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 51
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 61
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 16
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 26
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 56
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 70
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 118,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_sep_n",
+      "kind": "wall",
+      "position": {
+        "x": 26,
+        "y": 21
+      },
+      "width": 58,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_sep_s",
+      "kind": "wall",
+      "position": {
+        "x": 26,
+        "y": 49
+      },
+      "width": 58,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_mid_top",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 23
+      },
+      "width": 3,
+      "height": 7,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "coop_gate",
+      "kind": "gate",
+      "position": {
+        "x": 58,
+        "y": 30
+      },
+      "width": 3,
+      "height": 12,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_mid_bot",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 42
+      },
+      "width": 3,
+      "height": 7,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_n_baffle",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 2
+      },
+      "width": 3,
+      "height": 8,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s_baffle",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 62
+      },
+      "width": 3,
+      "height": 8,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "plate_north",
+      "kind": "switch",
+      "position": {
+        "x": 38,
+        "y": 26
+      },
+      "width": 5,
+      "height": 5,
+      "active": false,
+      "actionIds": [
+        "team-switch--open_coop_gate"
+      ]
+    },
+    {
+      "id": "plate_south",
+      "kind": "switch",
+      "position": {
+        "x": 38,
+        "y": 41
+      },
+      "width": 5,
+      "height": 5,
+      "active": false,
+      "actionIds": [
+        "team-switch--open_coop_gate"
+      ]
+    },
+    {
+      "id": "resource_center",
+      "kind": "resource",
+      "position": {
+        "x": 70,
+        "y": 26
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_center_supply"
+      ]
+    },
+    {
+      "id": "puzzle_north",
+      "kind": "puzzle",
+      "position": {
+        "x": 42,
+        "y": 10
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "solve_north_puzzle"
+      ]
+    },
+    {
+      "id": "resource_north",
+      "kind": "resource",
+      "position": {
+        "x": 72,
+        "y": 9
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_north_supply"
+      ]
+    },
+    {
+      "id": "cp_north",
+      "kind": "checkpoint",
+      "position": {
+        "x": 88,
+        "y": 2
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "rest_south",
+      "kind": "rest",
+      "position": {
+        "x": 42,
+        "y": 56
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_south_hub"
+      ]
+    },
+    {
+      "id": "resource_south",
+      "kind": "resource",
+      "position": {
+        "x": 72,
+        "y": 58
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_south_supply"
+      ]
+    },
+    {
+      "id": "cp_south",
+      "kind": "checkpoint",
+      "position": {
+        "x": 88,
+        "y": 50
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "cp_merge",
+      "kind": "checkpoint",
+      "position": {
+        "x": 98,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 108,
+        "y": 2
+      },
+      "width": 10,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_north",
+    "cp_south",
+    "cp_merge"
+  ],
+  "laneCheckpointIds": [
+    "cp_north",
+    "cp_south"
+  ],
+  "convergenceCheckpointId": "cp_merge",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "center_coop_shortcut",
+      "name": "Center Cooperative Shortcut",
+      "description": "Open coop_gate using both center pressure plates for the shortest line to the finish.",
+      "difficulty": "medium",
+      "estimatedLength": 102,
+      "requiresSwitchId": "plate_north",
+      "checkpointIds": [
+        "cp_merge"
+      ],
+      "objectIds": [
+        "plate_north",
+        "plate_south",
+        "coop_gate",
+        "resource_center",
+        "cp_merge",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 31
+        },
+        {
+          "x": 24,
+          "y": 36
+        },
+        {
+          "x": 40.5,
+          "y": 28.5
+        },
+        {
+          "x": 59.5,
+          "y": 36
+        },
+        {
+          "x": 72,
+          "y": 36
+        },
+        {
+          "x": 99.5,
+          "y": 36
+        },
+        {
+          "x": 113,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "id": "north_exploration_flank",
+      "name": "North Exploration Flank",
+      "description": "Independent north corridor bypassing the baffle and puzzle before rejoining cp_merge.",
+      "difficulty": "medium",
+      "estimatedLength": 118,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_north",
+        "cp_merge"
+      ],
+      "objectIds": [
+        "puzzle_north",
+        "resource_north",
+        "cp_north",
+        "cp_merge",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 11
+        },
+        {
+          "x": 22,
+          "y": 15
+        },
+        {
+          "x": 44,
+          "y": 16
+        },
+        {
+          "x": 64,
+          "y": 15
+        },
+        {
+          "x": 89.5,
+          "y": 12
+        },
+        {
+          "x": 99.5,
+          "y": 22
+        },
+        {
+          "x": 113,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "id": "south_persistence_flank",
+      "name": "South Persistence Flank",
+      "description": "Independent endurance lane with rest recovery and supply pickup around the south baffle.",
+      "difficulty": "easy",
+      "estimatedLength": 118,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_south",
+        "cp_merge"
+      ],
+      "objectIds": [
+        "rest_south",
+        "resource_south",
+        "cp_south",
+        "cp_merge",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 61
+        },
+        {
+          "x": 22,
+          "y": 55
+        },
+        {
+          "x": 45,
+          "y": 55
+        },
+        {
+          "x": 64,
+          "y": 55
+        },
+        {
+          "x": 89.5,
+          "y": 58
+        },
+        {
+          "x": 99.5,
+          "y": 48
+        },
+        {
+          "x": 113,
+          "y": 48
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 1800,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}

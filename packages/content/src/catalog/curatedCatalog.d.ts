@@ -1,0 +1,31 @@
+import type { BuildConfigurationOptions, CatalogResult, Configuration, CourseBundle, CourseRulesetSpec, ObstacleMapDefinition } from './types';
+export type CuratedScenarioId = 'obstacle-course' | 'coop-gate' | 'clue-puzzle' | 'incentive-coop' | 'incentive-solo';
+export interface CuratedScenarioMeta {
+    readonly id: CuratedScenarioId;
+    readonly name: string;
+    readonly eyebrow: string;
+    readonly description: string;
+    readonly mechanics: readonly string[];
+    readonly incentivePairGroup?: 'twin-gate' | undefined;
+    readonly incentiveFocus?: 'cooperation' | 'exploration-persistence' | undefined;
+    readonly isLegacyDemo?: boolean | undefined;
+    readonly map: ObstacleMapDefinition;
+    readonly configuration: Configuration;
+    readonly ruleset: CourseRulesetSpec;
+}
+export declare const COOP_GATE_MAP: ObstacleMapDefinition;
+export declare const COOP_GATE_CONFIGURATION: Configuration;
+export declare const COOP_GATE_RULESET: CourseRulesetSpec;
+export declare const CLUE_PUZZLE_MAP: ObstacleMapDefinition;
+export declare const CLUE_PUZZLE_CONFIGURATION: Configuration;
+export declare const CLUE_PUZZLE_RULESET: CourseRulesetSpec;
+export declare const INCENTIVE_COOP_MAP: ObstacleMapDefinition;
+export declare const INCENTIVE_COOP_CONFIGURATION: Configuration;
+export declare const INCENTIVE_COOP_RULESET: CourseRulesetSpec;
+export declare const INCENTIVE_SOLO_MAP: ObstacleMapDefinition;
+export declare const INCENTIVE_SOLO_CONFIGURATION: Configuration;
+export declare const INCENTIVE_SOLO_RULESET: CourseRulesetSpec;
+export declare const CURATED_SCENARIOS: readonly CuratedScenarioMeta[];
+export declare function getCuratedScenario(id: CuratedScenarioId): CuratedScenarioMeta;
+export declare function createCuratedBundle(id: CuratedScenarioId): CatalogResult<CourseBundle>;
+export declare function buildCuratedConfiguration(id: CuratedScenarioId, options?: Omit<BuildConfigurationOptions, 'map' | 'actions' | 'objectives'>): CatalogResult<Configuration>;
