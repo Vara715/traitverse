@@ -1,15 +1,34 @@
 import { CommandEnvelopeSchema, LIMITS } from '@traitverse/schema/index'
-import type { CommandEnvelope, Configuration, Event, RunId, Snapshot, WorldObject } from '@traitverse/schema/index'
+import type { AgentId, CommandEnvelope, Configuration, Event, RunId, Snapshot, WorldObject } from '@traitverse/schema/index'
+import { executeSocialAction } from '../actions/social'
+import type { SocialActionExecutionPayload } from '../actions/social'
+import { stepLearningDecay } from '../learning'
 import { solid } from '../physics/movement'
-import { createActionRegistry } from '../actions/registry'
 import { perceiveWorld, headingFromVelocity } from '../perception/sensor'
 import { integratePerception } from '../memory/beliefs/store'
+import type { BeliefState } from '../memory/beliefs/types'
+import { createSocialRuntime, registerSocialAgent, stepSocialRuntime } from '../social'
 import { execute, steer } from './execution'
 import { ScenarioObjectives } from './objectives'
 import { editError } from '../world/edits'
 import { DECISION_INTERVAL, decide } from './decisions'
-import type { DecisionHook } from './decisions'
+import type { DecisionContext, DecisionHook, Intention } from './decisions'
 import { byId, copy, spawn } from './model'
+import type { Actor } from './model'
+import {
+  buildMessageWorldView,
+  buildPlanningGoals,
+  buildScenarioRegistry,
+  buildSimulationTelemetry,
+  buildSocialRuntimeConfig,
+  detectScenarioCapabilities,
+  recordActionLearningEpisode,
+  recordGoalLearningEpisode,
+  recordSocialLearningEpisode,
+  restoreSubsystems,
+  serializeSubsystems,
+} from './subsystems'
+import type { SerializedSimulationSubsystems, SimulationTelemetry } from './subsystems'
 
 export interface Rejection {
   type: 'commandRejected'
@@ -27,8 +46,12 @@ export const EVENT_CAPACITY = LIMITS.frameEvents
 export class Run {
   readonly actors
   readonly registry
+  readonly socialEntries
+  readonly capabilities
+  readonly planningGoals
   readonly objectives
   readonly objects: Map<string, WorldObject>
+  social
   tick = 0
   ended = false
   mapRevision = 0
@@ -49,8 +72,14 @@ export class Run {
     this.config = config
     this.id = id
     this.hook = hook
-    this.actors = spawn(config)
-    this.registry = createActionRegistry(config.actions)
+    this.actors = spawn(config, id)
+    this.capabilities = detectScenarioCapabilities(config)
+    const built = buildScenarioRegistry(config)
+    this.registry = built.registry
+    this.socialEntries = built.socialEntries
+    this.planningGoals = this.capabilities.planningEnabled ? buildPlanningGoals(config) : []
+    this.social = createSocialRuntime(buildSocialRuntimeConfig(config, id))
+    for (const actor of this.actors) registerSocialAgent(this.social, actor.id)
     this.objectives = new ScenarioObjectives(config, id, this.actors)
     this.objects = new Map(config.scenario.objects.map(obj => [obj.id, obj]))
   }
@@ -128,6 +157,193 @@ export class Run {
     this.emit({ type: 'ended', reason })
   }
 
+  private runSocialAction(
+    actor: Actor,
+    intention: Intention,
+    worldView: ReturnType<typeof buildMessageWorldView>,
+    beliefStates: ReadonlyMap<AgentId, BeliefState>,
+  ): boolean {
+    const spec = intention.social
+    if (!spec) return false
+    const action = intention.entry.definition
+    const actorsById = new Map(this.actors.map(a => [a.id, a]))
+    let payload: SocialActionExecutionPayload | null = null
+
+    switch (spec.socialKind) {
+      case 'proposeAlliance':
+        if (spec.targetAgentId && spec.commitmentSpec) {
+          payload = {
+            socialKind: 'proposeAlliance',
+            actorId: actor.id,
+            targetAgentId: spec.targetAgentId,
+            scope: 'objective',
+            objectiveId: spec.gateId ?? null,
+            commitmentSpec: spec.commitmentSpec,
+            expectedCooperationGain: 0.9,
+            expectedCost: Math.min(1, action.energyCost * 2 + action.durationTicks / 60),
+            terms: spec.gateId ? `Coordinate on ${spec.gateId}` : 'Team objective',
+            ttlTicks: 90,
+          }
+        }
+        break
+      case 'acceptProposal':
+        if (spec.proposalId) {
+          payload = {
+            socialKind: 'acceptProposal',
+            actorId: actor.id,
+            proposalId: spec.proposalId,
+            reason: spec.reason ?? 'accepted',
+          }
+        }
+        break
+      case 'refuseProposal':
+        if (spec.proposalId) {
+          payload = {
+            socialKind: 'refuseProposal',
+            actorId: actor.id,
+            proposalId: spec.proposalId,
+            reason: spec.reason ?? 'solo preference',
+          }
+        }
+        break
+      case 'departAlliance':
+        if (spec.allianceId) {
+          payload = {
+            socialKind: 'departAlliance',
+            actorId: actor.id,
+            allianceId: spec.allianceId,
+            reason: spec.reason ?? 'replan',
+          }
+        }
+        break
+      case 'shareClue':
+        if (spec.targetAgentId && spec.clueSubject) {
+          payload = {
+            socialKind: 'shareClue',
+            actorId: actor.id,
+            targetAgentId: spec.targetAgentId,
+            subject: spec.clueSubject,
+            senderBeliefs: actor.memory,
+            recipientBeliefs: beliefStates.get(spec.targetAgentId),
+          }
+        }
+        break
+      case 'request':
+        if (spec.targetAgentId) {
+          payload = {
+            socialKind: 'request',
+            actorId: actor.id,
+            targetAgentId: spec.targetAgentId,
+            requestKind: spec.gateId ? 'syncPosition' : 'shareClue',
+            note: spec.gateId ? `help ${spec.gateId}` : 'request assistance',
+          }
+        }
+        break
+      case 'offer':
+        if (spec.targetAgentId) {
+          payload = {
+            socialKind: 'offer',
+            actorId: actor.id,
+            targetAgentId: spec.targetAgentId,
+            offerKind: 'helpSwitch',
+            note: 'ready to assist',
+          }
+        }
+        break
+      case 'acknowledge': {
+        const inbox = this.social.messaging.inboxByAgent.get(actor.id) ?? []
+        const latest = inbox[0]
+        if (latest) {
+          payload = {
+            socialKind: 'acknowledge',
+            actorId: actor.id,
+            targetAgentId: latest.from,
+            inReplyTo: latest.id,
+            status: 'received',
+            reason: 'acknowledged',
+          }
+        }
+        break
+      }
+      case 'syncPosition':
+        payload = { socialKind: 'syncPosition', actorId: actor.id }
+        break
+      case 'syncHold':
+        payload = { socialKind: 'syncHold', actorId: actor.id }
+        break
+    }
+
+    if (!payload) return false
+    const result = executeSocialAction(this.social, payload, this.tick, worldView)
+    if (result.status === 'rejected') {
+      actor.lastFailure = { tick: this.tick, actionId: action.id, reason: result.reason ?? 'socialRejected' }
+      recordSocialLearningEpisode(actor, {
+        tick: this.tick,
+        actionId: action.id,
+        counterpartId: spec.targetAgentId,
+        outcome: 'failure',
+        cooperative: spec.socialKind !== 'refuseProposal' && spec.socialKind !== 'departAlliance',
+        tags: ['solo', 'setback'],
+        eventSequence: this.eventSequence,
+        detail: `${spec.socialKind} rejected: ${result.reason ?? 'unknown'}`,
+      })
+      return false
+    }
+
+    // Apply authored action cost, duration, cooldown, and route (for syncPosition).
+    if (spec.socialKind === 'acknowledge') {
+      const inbox = this.social.messaging.inboxByAgent.get(actor.id)
+      if (inbox && inbox.length > 0) inbox.shift()
+    }
+    actor.stats = {
+      ...actor.stats,
+      energy: Math.max(0, Math.min(1, actor.stats.energy - action.energyCost)),
+    }
+    actor.lastAction = action
+    actor.lastActionTargetId = null
+    actor.remaining = action.durationTicks
+    actor.cooldown.set(action.id, this.tick + Math.max(action.durationTicks, intention.social?.socialKind === 'shareClue' ? 12 : 0))
+    if (spec.socialKind === 'syncPosition') {
+      actor.route = intention.route
+    } else if (spec.socialKind === 'syncHold') {
+      actor.route = null
+      actor.velocity = { x: 0, y: 0 }
+    }
+
+    const cooperative = spec.socialKind !== 'refuseProposal' && spec.socialKind !== 'departAlliance'
+    const tags = spec.socialKind === 'shareClue'
+      ? ['cooperative', 'shared-info']
+      : cooperative
+        ? ['cooperative', 'alliance']
+        : ['solo', 'competitive']
+    recordSocialLearningEpisode(actor, {
+      tick: this.tick,
+      actionId: action.id,
+      counterpartId: spec.targetAgentId,
+      outcome: 'success',
+      cooperative,
+      tags,
+      eventSequence: this.eventSequence,
+      detail: result.dialogue?.text ?? `${spec.socialKind} applied`,
+    })
+    if (spec.socialKind === 'acceptProposal' && spec.targetAgentId) {
+      const proposer = actorsById.get(spec.targetAgentId)
+      if (proposer) {
+        recordSocialLearningEpisode(proposer, {
+          tick: this.tick,
+          actionId: action.id,
+          counterpartId: actor.id,
+          outcome: 'success',
+          cooperative: true,
+          tags: ['cooperative', 'alliance'],
+          eventSequence: this.eventSequence,
+          detail: result.dialogue?.text ?? 'Proposal accepted',
+        })
+      }
+    }
+    return false
+  }
+
   step() {
     if (this.ended) return
     this.staged = []
@@ -140,6 +356,7 @@ export class Run {
   }
 
   private advance() {
+    // 1. Tick increment & queued authoritative commands
     this.tick++
     if (this.applyCommands()) { this.end('stopped'); return }
     for (const actor of this.actors) actor.remaining = Math.max(0, actor.remaining - 1)
@@ -149,15 +366,62 @@ export class Run {
     const { width, height, tickLimit } = this.config.scenario
     const offset = (this.tick - 1) % this.actors.length
     const priority = this.actors.slice(offset).concat(this.actors.slice(0, offset)).filter(a => a.result.status === 'active')
+
+    // 2. Social runtime tick (decay, message delivery, clue integration, proposal/sync checks)
+    const beliefStates = new Map<AgentId, BeliefState>(this.actors.map(a => [a.id, a.memory]))
+    const worldView = buildMessageWorldView(
+      this.actors,
+      objects,
+      this.social.messaging.config.requireLineOfSight,
+    )
+    const socialStep = stepSocialRuntime(this.social, this.tick, worldView, { beliefStates })
+    if (socialStep.fulfilledCommitments.length > 0) {
+      const actorsById = new Map(this.actors.map(a => [a.id, a]))
+      for (const commitment of socialStep.fulfilledCommitments) {
+        for (const agentId of commitment.participantIds) {
+          const participant = actorsById.get(agentId)
+          if (!participant) continue
+          const partnerId = commitment.participantIds.find(id => id !== agentId) ?? null
+          recordSocialLearningEpisode(participant, {
+            tick: this.tick,
+            actionId: 'social_sync_hold',
+            counterpartId: partnerId,
+            outcome: 'success',
+            cooperative: true,
+            tags: ['cooperative', 'alliance'],
+            eventSequence: this.eventSequence,
+            detail: `Synchronized commitment ${commitment.id} fulfilled`,
+          })
+        }
+      }
+    }
+
+    // 3. Learning decay & emergence hysteresis check
+    for (const actor of this.actors) {
+      stepLearningDecay(actor.learning, this.tick)
+    }
+
+    // 4. Decision cadence: perception -> belief update -> decision/planning/social -> execution
     if ((this.tick - 1) % DECISION_INTERVAL === 0) {
       const world = { width, height, objects, agents: this.actors }
+      const useExtended = this.capabilities.socialEnabled || this.capabilities.planningEnabled
+      const decisionContext: DecisionContext | undefined = useExtended
+        ? {
+            socialRuntime: this.social,
+            socialEntries: this.socialEntries,
+            worldView,
+            planningGoals: this.planningGoals,
+          }
+        : undefined
       const offers = new Map(active.map(actor => {
         const frame = perceiveWorld({ id: actor.id, position: actor.position, radius: actor.radius,
           heading: headingFromVelocity(actor.velocity) }, world, this.tick)
         integratePerception(actor.memory, frame, actor.radius)
-        const { record, evidence, intention } = decide(actor, this.registry, this.tick, this.hook)
+        const ctx = decisionContext ? { ...decisionContext, learning: actor.learning } : undefined
+        const { record, evidence, intention, planning } = decide(actor, this.registry, this.tick, this.hook, ctx)
         actor.lastDecision = record
         actor.lastEvidence = evidence
+        actor.lastPlanning = planning
         return [actor, intention]
       }))
       const reserved = new Set<string>()
@@ -166,20 +430,71 @@ export class Run {
       const round = Math.floor((this.tick - 1) / DECISION_INTERVAL) % this.actors.length
       let changed = false
       for (const actor of this.actors.slice(round).concat(this.actors.slice(0, round))) {
-        if (offers.has(actor) && execute(actor, offers.get(actor)!, this.tick, this.objects, this.actors, reserved)) {
+        if (!offers.has(actor)) continue
+        const intention = offers.get(actor)!
+        if (intention?.social) {
+          this.runSocialAction(actor, intention, worldView, beliefStates)
+          continue
+        }
+        if (execute(actor, intention, this.tick, this.objects, this.actors, reserved, summary => {
+          if (summary.actionId && summary.actionKind) {
+            recordActionLearningEpisode(actor, {
+              tick: this.tick,
+              actionId: summary.actionId,
+              actionKind: summary.actionKind,
+              targetId: summary.targetId,
+              targetKind: summary.targetKind,
+              outcome: summary.applied ? 'success' : 'failure',
+              eventSequence: this.eventSequence,
+              detail: summary.applied
+                ? `Applied ${summary.actionId}${summary.targetId ? ` on ${summary.targetId}` : ''}`
+                : `Rejected ${summary.actionId}: ${summary.reason ?? 'unknown'}`,
+              isCooperative: summary.actionId.startsWith('team-switch--'),
+            })
+          }
+        })) {
           this.mapRevision++
           changed = true
         }
       }
       if (changed) walls = [...this.objects.values()].filter(solid)
     }
-    const paths = new Map(priority.map(a => [a, steer(a, this.tick, walls, this.actors)]))
+
+    // 5. Physics & steering
+    const paths = new Map(priority.map(a => [a, steer(a, this.tick, walls, this.actors, actionId => {
+      recordActionLearningEpisode(a, {
+        tick: this.tick,
+        actionId,
+        actionKind: 'navigate',
+        targetId: a.lastActionTargetId,
+        targetKind: null,
+        outcome: 'failure',
+        eventSequence: this.eventSequence,
+        detail: `Stuck while executing ${actionId}`,
+      })
+    })]))
+
+    // 6. Emit decision events
     for (const actor of active) {
       if (actor.lastDecision?.tick === this.tick) this.emit({ type: 'decision', decision: actor.lastDecision })
     }
+
+    // 7. Objectives & goal crossings
+    const actorsById = new Map(this.actors.map(a => [a.id, a]))
     for (const crossing of this.objectives.advance(this.tick, paths, [...this.objects.values()])) {
       this.emit({ type: 'goalCrossed', agentId: crossing.agentId, objectiveId: crossing.objectiveId })
+      const finisher = actorsById.get(crossing.agentId)
+      if (finisher) {
+        recordGoalLearningEpisode(finisher, {
+          tick: this.tick,
+          objectiveId: crossing.objectiveId,
+          eventSequence: this.eventSequence,
+          isFinish: crossing.objectiveId === 'finish',
+        })
+      }
     }
+
+    // 8. End conditions
     if (this.actors.every(a => a.result.status === 'finished')) this.end('completed')
     else if (this.tick === (tickLimit ?? LIMITS.tick)) this.end('tickLimit')
   }
@@ -191,6 +506,19 @@ export class Run {
       objects: [...this.objects.values()].sort(byId).map(o => ({
         id: `object:${o.id}` as const, kind: o.kind, position: o.position, width: o.width, height: o.height, active: o.active,
       })) })
+  }
+
+  telemetry(): SimulationTelemetry {
+    return buildSimulationTelemetry(this.id, this.tick, this.capabilities, this.social, this.actors)
+  }
+
+  serializeSubsystems(): SerializedSimulationSubsystems {
+    return serializeSubsystems(this.id, this.tick, this.social, this.actors)
+  }
+
+  restoreSubsystems(data: SerializedSimulationSubsystems): void {
+    this.social = restoreSubsystems(data, this.actors)
+    this.tick = data.tick
   }
 
   drain() {

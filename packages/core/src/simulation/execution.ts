@@ -1,6 +1,7 @@
 import type { WorldObject } from '@traitverse/schema/content'
 import { LIMITS, TICKS_PER_SECOND } from '@traitverse/schema/shared'
 import { interactionKind } from '../actions/registry'
+import type { RegisteredAction } from '../actions/registry'
 import { evaluateExecution } from '../actions/execute'
 import { move } from '../physics/movement'
 import { steerAlongRoute } from '../navigation/steering'
@@ -9,6 +10,17 @@ import type { Actor } from './model'
 import { actorState, objectState } from './model'
 import { DECISION_INTERVAL } from './decisions'
 import type { Intention } from './decisions'
+
+export interface ExecutionSummary {
+  readonly changed: boolean
+  readonly applied: boolean
+  readonly failed: boolean
+  readonly actionId: string | null
+  readonly actionKind: RegisteredAction['kind'] | null
+  readonly targetId: string | null
+  readonly targetKind: string | null
+  readonly reason: string | null
+}
 
 function failed(actor: Actor, id: string, tick: number) {
   const failures = Math.min(3, (actor.failures.get(id) ?? 0) + 1)
@@ -20,12 +32,14 @@ function failed(actor: Actor, id: string, tick: number) {
 }
 
 export function execute(actor: Actor, intention: Intention | null, tick: number,
-  objects: Map<string, WorldObject>, actors: readonly Actor[], reserved: Set<string>) {
+  objects: Map<string, WorldObject>, actors: readonly Actor[], reserved: Set<string>,
+  onSummary?: (summary: ExecutionSummary) => void) {
   if (!intention) {
     if (!actor.remaining || actor.lastAction?.interruptible) {
       actor.route = null
       actor.remaining = 0
       actor.lastAction = null
+      actor.lastActionTargetId = null
     }
     return false
   }
@@ -39,6 +53,16 @@ export function execute(actor: Actor, intention: Intention | null, tick: number,
   if (outcome.status === 'rejected') {
     failed(actor, action.id, tick)
     actor.lastFailure = { tick, actionId: action.id, reason: outcome.reason }
+    onSummary?.({
+      changed: false,
+      applied: false,
+      failed: true,
+      actionId: action.id,
+      actionKind: entry.kind,
+      targetId: target?.id ?? null,
+      targetKind: target?.kind ?? null,
+      reason: outcome.reason,
+    })
     return false
   }
   for (const key of outcome.keys) reserved.add(key)
@@ -52,6 +76,7 @@ export function execute(actor: Actor, intention: Intention | null, tick: number,
   if (actor.remaining && actor.lastAction) actor.cooldown.set(actor.lastAction.id, tick + actor.remaining)
   actor.stats = { ...outcome.nextStats }
   actor.lastAction = action
+  actor.lastActionTargetId = target?.id ?? null
   actor.remaining = action.durationTicks
   actor.route = intention.route
   actor.cooldown.set(action.id, tick + action.durationTicks)
@@ -70,10 +95,21 @@ export function execute(actor: Actor, intention: Intention | null, tick: number,
       actor.cooldown.get(actor.failedAction) ?? 0, tick + 2 * DECISION_INTERVAL))
     actor.failedAction = null
   }
+  onSummary?.({
+    changed,
+    applied: true,
+    failed: false,
+    actionId: action.id,
+    actionKind: interactionKind(entry, target),
+    targetId: target?.id ?? null,
+    targetKind: target?.kind ?? null,
+    reason: null,
+  })
   return changed
 }
 
-export function steer(actor: Actor, tick: number, walls: readonly WorldObject[], actors: readonly Actor[]) {
+export function steer(actor: Actor, tick: number, walls: readonly WorldObject[], actors: readonly Actor[],
+  onStuck?: (actionId: string) => void) {
   const { width, height } = actor.memory
   let target = null
   if (actor.route) {
@@ -96,6 +132,7 @@ export function steer(actor: Actor, tick: number, walls: readonly WorldObject[],
       actor.remaining = 0
       failed(actor, id, tick)
       actor.lastFailure = { tick, actionId: id, reason: 'stuck' }
+      onStuck?.(id)
     } else if (displacement > actor.radius * 0.1) {
       actor.failures.set(id, 0)
       actor.experience.set(id, Math.min(1, (actor.experience.get(id) ?? 0) + 0.01))

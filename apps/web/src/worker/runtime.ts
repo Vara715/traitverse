@@ -1,5 +1,7 @@
-import { asWorkerSimulation, createSimulation } from '@traitverse/core/index'
-import type { CoreSimulation, Rejection } from '@traitverse/core/index'
+import { Run } from '@traitverse/core/simulation/run'
+import type { Rejection } from '@traitverse/core/simulation/run'
+import { committedReplay, rebuild } from '@traitverse/core/simulation/replay'
+import type { SimulationTelemetry } from '@traitverse/core/simulation/subsystems'
 import {
   LIMITS,
   PROTOCOL_VERSION,
@@ -31,6 +33,7 @@ type ErrorPath = (string | number)[]
 
 export interface WorkerRuntimeOptions {
   readonly emit: (response: WorkerResponse) => void
+  readonly onTelemetry?: ((telemetry: SimulationTelemetry) => void) | undefined
   readonly onLag?: ((report: LagReport) => void) | undefined
   readonly clock?: SchedulerClock | undefined
   readonly speed?: SpeedMultiplier | undefined
@@ -76,6 +79,16 @@ function isPlainObject(value: unknown): value is object {
   return proto === Object.prototype || proto === null
 }
 
+function hasAccessorProperty(target: object): boolean {
+  for (const key of Object.keys(target)) {
+    const descriptor = Object.getOwnPropertyDescriptor(target, key)
+    if (descriptor && (descriptor.get !== undefined || descriptor.set !== undefined)) {
+      return true
+    }
+  }
+  return false
+}
+
 function extractFallbackHeader(input: unknown, fallbackRunId: RunId): { requestId: number; runId: RunId } {
   if (!isPlainObject(input)) return { requestId: 0, runId: fallbackRunId }
   const rawRequestId = readOwnDataProperty(input, 'requestId')
@@ -112,12 +125,13 @@ function rejectionErrorCode(rejection: Rejection): WorkerErrorCode {
 
 export class WorkerRuntime {
   private readonly emit: (response: WorkerResponse) => void
+  private readonly onTelemetry: ((telemetry: SimulationTelemetry) => void) | undefined
   private readonly onLag: ((report: LagReport) => void) | undefined
   private readonly scheduler: TickScheduler
   private readonly usedRunIds = new Set<RunId>()
   private readonly requestIdByCommandSeq = new Map<number, number>()
 
-  private core: CoreSimulation | null = null
+  private run: Run | null = null
   private sim: Simulation | null = null
   private config: Configuration | null = null
   private runId: RunId | null = null
@@ -128,10 +142,12 @@ export class WorkerRuntime {
   private pendingCommands = 0
   private pendingRejections: Rejection[] = []
   private lastTickFailed = false
+  private lastBubbleSignature = ''
   private disposed = false
 
   constructor(options: WorkerRuntimeOptions) {
     this.emit = options.emit
+    this.onTelemetry = options.onTelemetry
     this.onLag = options.onLag
     this.scheduler = new TickScheduler({
       onTick: () => this.executeOneTick(null),
@@ -178,18 +194,41 @@ export class WorkerRuntime {
     return this.scheduler.getLastLagReport()
   }
 
+  getTelemetry(): SimulationTelemetry | null {
+    if (this.disposed || !this.run) return null
+    return this.run.telemetry()
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.paused = true
+    this.scheduler.dispose()
+    this.run = null
+    this.sim = null
+    this.config = null
+    this.requestIdByCommandSeq.clear()
+    this.pendingRejections = []
+    this.usedRunIds.clear()
+  }
+
   handleMessage(input: unknown): void {
     if (this.disposed) return
+    if (isPlainObject(input) && hasAccessorProperty(input)) {
+      const fallback = extractFallbackHeader(input, this.runId ?? FALLBACK_RUN_ID)
+      this.emitError(fallback.requestId, fallback.runId, this.tick, 'invalid', ['message'], 'Incoming message must contain plain data properties')
+      return
+    }
     let request: WorkerRequest
     try {
       request = parseWorkerRequest(input)
     } catch (error) {
-      const header = extractFallbackHeader(input, this.runId ?? FALLBACK_RUN_ID)
-      const path = error instanceof ZodError ? (error.issues[0]?.path ?? []) : []
-      this.emitError(header.requestId, header.runId, this.tick, 'invalid', path, errorMessageOf(error))
+      const fallback = extractFallbackHeader(input, this.runId ?? FALLBACK_RUN_ID)
+      const code: WorkerErrorCode = error instanceof RangeError ? 'limit' : 'invalid'
+      const path = error instanceof ZodError ? (error.issues[0]?.path ?? []) : ['message']
+      this.emitError(fallback.requestId, fallback.runId, this.tick, code, path, errorMessageOf(error))
       return
     }
-
     switch (request.type) {
       case 'start':
         this.handleStart(request)
@@ -221,36 +260,20 @@ export class WorkerRuntime {
     }
   }
 
-  /** Advance whole ticks directly without consulting wall-clock timers or speed. */
-  advanceTicks(count: number): number {
-    if (this.disposed) throw new Error('Worker runtime has been disposed')
-    if (!this.sim || !this.runId) throw new Error('No active run; start or restore first')
-    return this.scheduler.advanceTicks(count)
-  }
-
-  /** Run one wall-clock scheduler cycle using the optional timestamp. */
-  flushScheduler(nowMs?: number): LagReport | null {
-    if (this.disposed) return null
-    return this.scheduler.flush(nowMs)
-  }
-
-  /** Report a transport-level deserialization or framing error without touching active run state. */
   reportProtocolError(message: string, path: readonly (string | number)[] = ['message']): void {
     if (this.disposed) return
     this.emitError(0, this.runId ?? FALLBACK_RUN_ID, this.tick, 'invalid', path, message)
   }
 
-  dispose(): void {
-    if (this.disposed) return
-    this.disposed = true
-    this.paused = true
-    this.scheduler.dispose()
-    this.core = null
-    this.sim = null
-    this.config = null
-    this.requestIdByCommandSeq.clear()
-    this.pendingRejections = []
-    this.usedRunIds.clear()
+  advanceTicks(count: number): number {
+    if (this.disposed) throw new Error('Worker runtime has been disposed')
+    if (!this.paused) throw new Error('Pause before advancing ticks directly')
+    return this.scheduler.advanceTicks(count)
+  }
+
+  flushScheduler(nowMs?: number): LagReport | null {
+    if (this.disposed) return null
+    return this.scheduler.flush(nowMs)
   }
 
   private handleStart(request: Extract<WorkerRequest, { type: 'start' }>): void {
@@ -265,19 +288,20 @@ export class WorkerRuntime {
       )
       return
     }
-    let nextCore: CoreSimulation
+    let nextRun: Run
     try {
-      nextCore = createSimulation(request.config, request.runId)
+      nextRun = new Run(request.config, request.runId)
     } catch (error) {
       const code: WorkerErrorCode = error instanceof RangeError ? 'limit' : 'invalid'
       this.emitError(request.requestId, request.runId, this.tick, code, ['config'], errorMessageOf(error))
       return
     }
-    this.installRun(nextCore, request.config, request.runId, 0)
+    this.installRun(nextRun, request.config, request.runId, 0)
     const snapshot = this.sim!.snapshot()
     this.tick = snapshot.tick
     this.ended = snapshot.status === 'ended'
     this.emitFrames(request.runId, snapshot, [], request.requestId)
+    this.emitTelemetry(true)
     this.emitAck(request.requestId, request.runId)
   }
 
@@ -295,27 +319,27 @@ export class WorkerRuntime {
       )
       return
     }
-    let nextCore: CoreSimulation
+    let nextRun: Run
     try {
-      nextCore = createSimulation(this.config, request.newRunId)
+      nextRun = new Run(this.config, request.newRunId)
     } catch (error) {
       const code: WorkerErrorCode = error instanceof RangeError ? 'limit' : 'conflict'
       this.emitError(request.requestId, request.runId, this.tick, code, ['newRunId'], errorMessageOf(error))
       return
     }
-    this.installRun(nextCore, this.config, request.newRunId, 0)
+    this.installRun(nextRun, this.config, request.newRunId, 0)
     const snapshot = this.sim!.snapshot()
     this.tick = snapshot.tick
     this.ended = snapshot.status === 'ended'
     this.emitFrames(request.newRunId, snapshot, [], request.requestId)
+    this.emitTelemetry(true)
     this.emitAck(request.requestId, request.newRunId)
   }
 
   private handleRestore(request: Extract<WorkerRequest, { type: 'restore' }>): void {
-    let nextCore: CoreSimulation
+    let nextRun: Run
     try {
-      nextCore = createSimulation(request.replay.initialConfig, request.replay.runId)
-      nextCore.restore(request.replay)
+      nextRun = rebuild(request.replay)
     } catch (error) {
       const code: WorkerErrorCode = error instanceof RangeError ? 'limit' : 'invalid'
       const path = error instanceof ZodError ? (error.issues[0]?.path ?? []) : ['replay']
@@ -326,11 +350,12 @@ export class WorkerRuntime {
       (max, envelope) => Math.max(max, envelope.sequence),
       0,
     )
-    this.installRun(nextCore, request.replay.initialConfig, request.replay.runId, nextCommandSequence)
+    this.installRun(nextRun, request.replay.initialConfig, request.replay.runId, nextCommandSequence)
     const snapshot = this.sim!.snapshot()
     this.tick = snapshot.tick
     this.ended = snapshot.status === 'ended'
     this.emitFrames(request.replay.runId, snapshot, [], request.requestId)
+    this.emitTelemetry(true)
     this.emitAck(request.requestId, request.replay.runId)
   }
 
@@ -480,6 +505,7 @@ export class WorkerRuntime {
       if (this.ended) this.paused = true
 
       this.emitFrames(activeRunId, snapshot, events, requestId)
+      this.emitTelemetry(this.ended || this.tick % 6 === 0)
       for (const rejection of rejections) {
         const mappedRequestId = rejection.commandSequence === null
           ? 0
@@ -512,8 +538,20 @@ export class WorkerRuntime {
     }
   }
 
+  private emitTelemetry(force: boolean): void {
+    if (this.disposed || !this.onTelemetry || !this.run) return
+    if (!force) {
+      const bubbleSig = this.run.social.dialogue.history.at(-1)?.id ?? ''
+      if (bubbleSig === this.lastBubbleSignature) return
+      this.lastBubbleSignature = bubbleSig
+    } else {
+      this.lastBubbleSignature = this.run.social.dialogue.history.at(-1)?.id ?? ''
+    }
+    this.onTelemetry(this.run.telemetry())
+  }
+
   private installRun(
-    nextCore: CoreSimulation,
+    nextRun: Run,
     nextConfig: Configuration,
     nextRunId: RunId,
     nextCommandSequence: number,
@@ -521,7 +559,7 @@ export class WorkerRuntime {
     this.paused = true
     this.scheduler.pause()
     this.scheduler.resetClock()
-    this.core = nextCore
+    this.run = nextRun
     this.config = nextConfig
     this.runId = nextRunId
     this.rememberRunId(nextRunId)
@@ -530,11 +568,30 @@ export class WorkerRuntime {
     this.requestIdByCommandSeq.clear()
     this.pendingRejections = []
     this.lastTickFailed = false
-    this.sim = asWorkerSimulation(nextCore, (event) => {
-      if (this.runId === nextRunId && event.runId === nextRunId) {
-        this.pendingRejections.push(event)
-      }
-    })
+    this.lastBubbleSignature = ''
+    this.sim = {
+      dispatch: (envelope) => nextRun.dispatch(envelope),
+      step: () => nextRun.step(),
+      snapshot: () => nextRun.snapshot(),
+      serialize: () => committedReplay(nextRun),
+      restore: (record) => {
+        const rebuilt = rebuild(record)
+        this.run = rebuilt
+      },
+      events: () => {
+        const events: Event[] = []
+        for (const e of nextRun.drain()) {
+          if (e.type === 'commandRejected') {
+            if (this.runId === nextRunId && e.runId === nextRunId) {
+              this.pendingRejections.push(e)
+            }
+          } else {
+            events.push(e)
+          }
+        }
+        return events
+      },
+    }
   }
 
   private rememberRunId(runId: RunId): void {
@@ -547,7 +604,7 @@ export class WorkerRuntime {
   }
 
   private requireActiveRun(requestId: number, runId: RunId): boolean {
-    if (!this.core || !this.sim || !this.runId) {
+    if (!this.run || !this.sim || !this.runId) {
       this.emitError(requestId, runId, this.tick, 'conflict', ['runId'], 'No active run; start or restore first')
       return false
     }

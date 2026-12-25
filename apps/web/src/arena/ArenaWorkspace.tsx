@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent } from 'react'
 import type {
   ArenaRenderer,
   ArenaViewMode,
   CameraState,
+  DialogueBubble,
   PlacementPreview,
   RenderStats,
   WorldPoint,
 } from '@traitverse/renderer/index'
 import type { AgentId, Configuration } from '@traitverse/schema/index'
 import { buildRendererMetadata, formatSimTime } from '../app/courseCatalog'
+import { saveReplayToLibrary } from '../replays/index'
 import { ResultsPanel } from '../results/ResultsPanel'
 import { SettingsPanel } from '../settings/SettingsPanel'
 import { useEffectiveReducedMotion, useUiSettings } from '../settings/settingsStore'
-import {
-  SimulationClientError,
-  createBrowserSimulationClient,
-  useOwnedSimulationClient,
-} from '../simulation-client/index'
-import type { SpeedMultiplier } from '../worker/index'
+import { createScenarioShareUrl } from '../sharing/index'
+import { SimulationClientError } from '../simulation-client/index'
+import type { SimulationClientState } from '../simulation-client/index'
+import { getStorage } from '../storage/index'
+import { createTelemetrySimulationClient } from '../worker/index'
+import type { SimulationTelemetry, SpeedMultiplier, TelemetrySimulationHandle } from '../worker/index'
 import { AgentInspector } from './AgentInspector'
 import { ArenaCanvas } from './ArenaCanvas'
 import { CameraToolbar } from './CameraToolbar'
@@ -27,6 +29,7 @@ import { EventFeedPanel } from './EventFeedPanel'
 import { LiveWorldTools } from './LiveWorldTools'
 import { PlaybackBar } from './PlaybackBar'
 import { RankingPanel } from './RankingPanel'
+import { SocialFeedPanel } from './SocialFeedPanel'
 import {
   buildConfigIndexes,
   deriveEventFeed,
@@ -36,14 +39,48 @@ import {
 } from './deriveViewModel'
 import type { EventFeedFilters } from './deriveViewModel'
 
-type DockTab = 'ranking' | 'inspector' | 'events' | 'results'
+type DockTab = 'ranking' | 'inspector' | 'messages' | 'events' | 'results'
 
 const DOCK_TABS: readonly { readonly id: DockTab; readonly label: string }[] = [
   { id: 'ranking', label: 'Ranking' },
   { id: 'inspector', label: 'Inspector' },
+  { id: 'messages', label: 'Messages' },
   { id: 'events', label: 'Events' },
   { id: 'results', label: 'Results' },
 ] as const
+
+const EMPTY_CLIENT_STATE: SimulationClientState = {
+  status: 'idle',
+  runId: null,
+  tick: 0,
+  paused: true,
+  speed: 1,
+  snapshot: null,
+  events: [],
+  lastEventSequence: 0,
+  eventHistoryTruncated: false,
+  droppedEventCount: 0,
+  rejections: [],
+  errors: [],
+  lag: {
+    isLagging: false,
+    backlogTicks: 0,
+    droppedTicks: 0,
+    totalDroppedTicks: 0,
+    behindMs: 0,
+    maxCatchUpTicks: 8,
+    expectedTick: 0,
+    observedTick: 0,
+    lastReportAtMs: null,
+    lastMessage: null,
+  },
+  pendingRequests: 0,
+  staleFramesDropped: 0,
+  outOfOrderEventsDropped: 0,
+  disposed: false,
+}
+
+const NOOP_SUBSCRIBE = () => () => {}
 
 const LEGEND_ITEMS: readonly { readonly label: string; readonly swatch: string }[] = [
   { label: 'Wall', swatch: 'bg-slate-700 border-slate-900' },
@@ -71,8 +108,49 @@ export function ArenaWorkspace({
   autoResume = true,
   onExit,
 }: ArenaWorkspaceProps) {
-  const { client, state } = useOwnedSimulationClient(createBrowserSimulationClient)
+  const [handleSlot] = useState(() => {
+    let current: TelemetrySimulationHandle | null = null
+    const listeners = new Set<() => void>()
+    const notify = () => {
+      for (const listener of listeners) listener()
+    }
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      get: () => current,
+      mount: () => {
+        current = createTelemetrySimulationClient()
+        notify()
+        return () => {
+          const previous = current
+          current = null
+          previous?.dispose()
+          notify()
+        }
+      },
+    }
+  })
+  useEffect(() => handleSlot.mount(), [handleSlot])
+  const handle = useSyncExternalStore(handleSlot.subscribe, handleSlot.get, handleSlot.get)
+  const client = handle?.client ?? null
+  const state = useSyncExternalStore(
+    client ? client.subscribe : NOOP_SUBSCRIBE,
+    client ? client.getState : () => EMPTY_CLIENT_STATE,
+    () => EMPTY_CLIENT_STATE,
+  )
+  const telemetry: SimulationTelemetry | null = useSyncExternalStore(
+    handle ? handle.subscribeTelemetry : NOOP_SUBSCRIBE,
+    handle ? handle.getTelemetry : () => null,
+    () => null,
+  )
   const rendererRef = useRef<ArenaRenderer | null>(null)
+  const [showBubbles, setShowBubbles] = useState(true)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [shareUrl, setShareUrl] = useState<string | null>(null)
 
   const [selectedAgentId, setSelectedAgentId] = useState<AgentId | null>(null)
   const [activeTab, setActiveTab] = useState<DockTab>('ranking')
@@ -115,6 +193,61 @@ export function ArenaWorkspace({
     () => deriveEventFeed(state, config, eventFilters),
     [state, config, eventFilters],
   )
+  const dialogueBubbles: readonly DialogueBubble[] = useMemo(() => {
+    if (!telemetry) return []
+    return telemetry.activeBubbles.map((bubble) => ({
+      id: bubble.id,
+      speakerId: bubble.speakerId,
+      recipientId: bubble.recipientId,
+      text: bubble.text,
+      speechKind: bubble.speechKind,
+      tone: bubble.tone,
+      tick: bubble.tick,
+      expiresAtTick: bubble.expiresAtTick,
+    }))
+  }, [telemetry])
+  const selectedLearning = selectedAgentId && telemetry
+    ? (telemetry.learningByAgent[selectedAgentId] ?? null)
+    : null
+  const selectedPlanning = selectedAgentId && telemetry
+    ? (telemetry.planningByAgent[selectedAgentId] ?? null)
+    : null
+
+  const handleSaveReplay = useCallback(async () => {
+    if (!client) return
+    setActionNotice(null)
+    try {
+      const replay = await client.serialize()
+      const saved = await saveReplayToLibrary(getStorage(), replay, {
+        name: `${config.scenario.name} (t=${replay.throughTick})`,
+      })
+      if (saved.ok) {
+        setActionNotice(`Saved replay "${saved.value.name}" to the Replay library.`)
+      } else {
+        setActionNotice(`Could not save replay: ${saved.error.message}`)
+      }
+    } catch (error) {
+      setActionNotice(error instanceof Error ? error.message : 'Unable to save replay.')
+    }
+  }, [client, config.scenario.name])
+
+  const handleShareConfig = useCallback(async () => {
+    setActionNotice(null)
+    try {
+      const url = await createScenarioShareUrl(config)
+      setShareUrl(url)
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url).then(
+          () => setActionNotice('Copied share link to clipboard.'),
+          () => setActionNotice('Share link ready below.'),
+        )
+      } else {
+        setActionNotice('Share link ready below.')
+      }
+    } catch (error) {
+      setActionNotice(error instanceof Error ? error.message : 'Unable to create share link.')
+    }
+  }, [config])
 
   const shownTab: DockTab =
     summary.ended && state.runId !== null && dismissedResultsRunId !== state.runId
@@ -333,6 +466,21 @@ export function ArenaWorkspace({
           </span>
           <button
             type="button"
+            disabled={state.runId === null}
+            onClick={() => void handleSaveReplay()}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          >
+            Save Replay
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShareConfig()}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          >
+            Share
+          </button>
+          <button
+            type="button"
             onClick={handleRequestExit}
             className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
           >
@@ -358,6 +506,34 @@ export function ArenaWorkspace({
         onRequestRestart={handleRequestRestart}
         onSpeedChange={handleSpeedChange}
       />
+
+      {(actionNotice || shareUrl) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs text-teal-950">
+          <div className="min-w-0 flex-1">
+            {actionNotice && <p className="font-medium">{actionNotice}</p>}
+            {shareUrl && (
+              <input
+                type="text"
+                readOnly
+                aria-label="Shareable scenario link"
+                value={shareUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-1 w-full rounded border border-teal-300 bg-white px-2 py-1 font-mono text-[11px] text-stone-900"
+              />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActionNotice(null)
+              setShareUrl(null)
+            }}
+            className="rounded-md border border-teal-300 bg-white px-2.5 py-1 text-xs font-medium text-teal-900 hover:bg-teal-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {(controlError || latestNonLagError) && (
         <div
@@ -423,6 +599,7 @@ export function ArenaWorkspace({
             hasSelectedAgent={selectedAgentId !== null}
             followSelected={followSelected}
             showLabels={showLabels}
+            showBubbles={showBubbles}
             showTrails={showTrails}
             showGrid={showGrid}
             viewMode={viewMode}
@@ -437,6 +614,7 @@ export function ArenaWorkspace({
             onToggleFollow={() => setFollowSelected((prev) => !prev)}
             onCenterSelected={handleCenterSelected}
             onToggleLabels={() => setSetting('showLabels', !showLabels)}
+            onToggleBubbles={() => setShowBubbles((prev) => !prev)}
             onToggleTrails={() => setSetting('showTrails', !showTrails)}
             onToggleGrid={() => setSetting('showGrid', !showGrid)}
           />
@@ -474,6 +652,8 @@ export function ArenaWorkspace({
               selectedAgentId={selectedAgentId}
               followSelected={followSelected}
               showLabels={showLabels}
+              showBubbles={showBubbles}
+              dialogueBubbles={dialogueBubbles}
               showTrails={showTrails}
               showGrid={showGrid}
               viewMode={viewMode}
@@ -533,7 +713,7 @@ export function ArenaWorkspace({
             role="tablist"
             aria-label="Arena data views"
             onKeyDown={handleTabKeyDown}
-            className="grid grid-cols-4 border-b border-stone-200 bg-stone-50 p-1"
+            className="grid grid-cols-5 border-b border-stone-200 bg-stone-50 p-1"
           >
             {DOCK_TABS.map((tab) => {
               const isSelected = shownTab === tab.id
@@ -542,7 +722,9 @@ export function ArenaWorkspace({
                   ? summary.isIncomplete
                     ? ' !'
                     : ' ✓'
-                  : ''
+                  : tab.id === 'messages' && telemetry && telemetry.dialogueHistory.length > 0
+                    ? ` (${telemetry.dialogueHistory.length})`
+                    : ''
               return (
                 <button
                   key={tab.id}
@@ -585,12 +767,26 @@ export function ArenaWorkspace({
                 agent={selectedAgent}
                 config={config}
                 actionNames={indexes.actionNames}
+                learningSnapshot={selectedLearning}
+                planningDecision={selectedPlanning}
                 viewMode={viewMode}
                 onClearSelection={() => {
                   setSelectedAgentId(null)
                   setFollowSelected(false)
                 }}
                 onCenterOnAgent={handleCenterSelected}
+              />
+            )}
+
+            {shownTab === 'messages' && (
+              <SocialFeedPanel
+                telemetry={telemetry}
+                config={config}
+                onSelectAgent={(agentId) => {
+                  setSelectedAgentId(agentId)
+                  setActiveTab('inspector')
+                  if (state.runId !== null) setDismissedResultsRunId(state.runId)
+                }}
               />
             )}
 

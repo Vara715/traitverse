@@ -10,6 +10,8 @@ export type {
   ArenaRendererOptions,
   ArenaViewMode,
   CameraState,
+  DialogueBubble,
+  DialogueBubbleTone,
   InterpolatedAgent,
   InterpolatedFrame,
   ObjectVisualStyle,

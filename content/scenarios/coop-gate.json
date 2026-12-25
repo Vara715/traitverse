@@ -1,0 +1,796 @@
+{
+  "kind": "configuration",
+  "configVersion": 1,
+  "seed": 20261220,
+  "traits": [
+    {
+      "id": "ego",
+      "name": "Ego",
+      "description": "Drives bold route choices and competitive commitment under pressure.",
+      "color": "#d55e00",
+      "modifiers": [
+        {
+          "dimension": "competitiveness",
+          "value": 0.6
+        },
+        {
+          "dimension": "riskTolerance",
+          "value": 0.35
+        }
+      ]
+    },
+    {
+      "id": "discipline",
+      "name": "Discipline",
+      "description": "Favors structured planning, checkpoint compliance, and impulse control.",
+      "color": "#0072b2",
+      "modifiers": [
+        {
+          "dimension": "planning",
+          "value": 0.65
+        },
+        {
+          "dimension": "selfControl",
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "id": "talent",
+      "name": "Talent",
+      "description": "Accelerates adaptation and pattern solving on unfamiliar obstacles.",
+      "color": "#cc79a7",
+      "modifiers": [
+        {
+          "dimension": "learningRate",
+          "value": 0.55
+        },
+        {
+          "dimension": "adaptability",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "hard_work",
+      "name": "Hard Work",
+      "description": "Sustains persistence and efficient pacing over longer routes.",
+      "color": "#009e73",
+      "modifiers": [
+        {
+          "dimension": "persistence",
+          "value": 0.65
+        },
+        {
+          "dimension": "resourceEfficiency",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "obsession",
+      "name": "Obsession",
+      "description": "Locks onto a single line and explores unconventional shortcuts.",
+      "color": "#6241ae",
+      "modifiers": [
+        {
+          "dimension": "creativity",
+          "value": 0.35
+        },
+        {
+          "dimension": "curiosity",
+          "value": 0.5
+        },
+        {
+          "dimension": "emotionalStability",
+          "value": -0.25
+        }
+      ]
+    },
+    {
+      "id": "motivation",
+      "name": "Motivation",
+      "description": "Supports morale recovery and cooperative team coordination.",
+      "color": "#e69f00",
+      "modifiers": [
+        {
+          "dimension": "emotionalStability",
+          "value": 0.45
+        },
+        {
+          "dimension": "cooperation",
+          "value": 0.35
+        }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "ada",
+      "name": "Ada",
+      "color": "#0072b2",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.35
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.65
+        }
+      ]
+    },
+    {
+      "id": "sol",
+      "name": "Sol",
+      "color": "#d55e00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.75
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.45
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.7
+        }
+      ]
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "color": "#009e73",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.3
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.75
+        }
+      ]
+    },
+    {
+      "id": "koda",
+      "name": "Koda",
+      "color": "#cc79a7",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.55
+        }
+      ]
+    },
+    {
+      "id": "lin",
+      "name": "Lin",
+      "color": "#6241ae",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.6
+        }
+      ]
+    },
+    {
+      "id": "vex",
+      "name": "Vex",
+      "color": "#e69f00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.5
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "name": "Walk",
+      "handler": "move",
+      "durationTicks": 1,
+      "energyCost": 0.002,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "wait",
+      "name": "Wait",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "team-switch--open_coop_gate",
+      "name": "Activate Twin Plates",
+      "handler": "interact",
+      "durationTicks": 1,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "objectActive",
+        "objectId": "coop_gate",
+        "value": true
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "coop_gate",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "collect_shared_supply",
+      "name": "Collect Shared Supply",
+      "handler": "interact",
+      "durationTicks": 4,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "resource_shared"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "resource_shared",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "resource_shared",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.3
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "rest_west_hub",
+      "name": "Rest at Staging Hub",
+      "handler": "rest",
+      "durationTicks": 8,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "rest_west"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "rest_west",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.3
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.15
+        }
+      ]
+    },
+    {
+      "id": "social_request",
+      "name": "Request Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_offer",
+      "name": "Offer Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_share_clue",
+      "name": "Share Clue",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.002,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_acknowledge",
+      "name": "Acknowledge Message",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_propose_alliance",
+      "name": "Propose Alliance",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_accept_proposal",
+      "name": "Accept Proposal",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_refuse_proposal",
+      "name": "Refuse Proposal",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_depart_alliance",
+      "name": "Depart Alliance",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_sync_position",
+      "name": "Move to Sync Position",
+      "handler": "move",
+      "durationTicks": 6,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_sync_hold",
+      "name": "Hold Sync Position",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.002,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    }
+  ],
+  "scenario": {
+    "id": "coop-gate",
+    "name": "Cooperative Gate Arena",
+    "width": 96,
+    "height": 60,
+    "tickLimit": 1800,
+    "starts": [
+      {
+        "templateId": "ada",
+        "position": {
+          "x": 10,
+          "y": 10
+        }
+      },
+      {
+        "templateId": "sol",
+        "position": {
+          "x": 10,
+          "y": 18
+        }
+      },
+      {
+        "templateId": "mira",
+        "position": {
+          "x": 10,
+          "y": 26
+        }
+      },
+      {
+        "templateId": "koda",
+        "position": {
+          "x": 10,
+          "y": 34
+        }
+      },
+      {
+        "templateId": "lin",
+        "position": {
+          "x": 10,
+          "y": 42
+        }
+      },
+      {
+        "templateId": "vex",
+        "position": {
+          "x": 10,
+          "y": 50
+        }
+      }
+    ],
+    "objects": [
+      {
+        "id": "wall_north",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 96,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 58
+        },
+        "width": 96,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_west",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 2
+        },
+        "width": 2,
+        "height": 56,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_east",
+        "kind": "wall",
+        "position": {
+          "x": 94,
+          "y": 2
+        },
+        "width": 2,
+        "height": 56,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_div_north",
+        "kind": "wall",
+        "position": {
+          "x": 50,
+          "y": 2
+        },
+        "width": 3,
+        "height": 20,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "coop_gate",
+        "kind": "gate",
+        "position": {
+          "x": 50,
+          "y": 22
+        },
+        "width": 3,
+        "height": 16,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_div_south",
+        "kind": "wall",
+        "position": {
+          "x": 50,
+          "y": 38
+        },
+        "width": 3,
+        "height": 20,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "plate_north",
+        "kind": "switch",
+        "position": {
+          "x": 34,
+          "y": 14
+        },
+        "width": 6,
+        "height": 6,
+        "active": false,
+        "actionIds": [
+          "team-switch--open_coop_gate"
+        ]
+      },
+      {
+        "id": "plate_south",
+        "kind": "switch",
+        "position": {
+          "x": 34,
+          "y": 40
+        },
+        "width": 6,
+        "height": 6,
+        "active": false,
+        "actionIds": [
+          "team-switch--open_coop_gate"
+        ]
+      },
+      {
+        "id": "rest_west",
+        "kind": "rest",
+        "position": {
+          "x": 18,
+          "y": 27
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "rest_west_hub"
+        ]
+      },
+      {
+        "id": "cp_west",
+        "kind": "checkpoint",
+        "position": {
+          "x": 26,
+          "y": 2
+        },
+        "width": 3,
+        "height": 56,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "resource_shared",
+        "kind": "resource",
+        "position": {
+          "x": 62,
+          "y": 12
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "collect_shared_supply"
+        ]
+      },
+      {
+        "id": "cp_east",
+        "kind": "checkpoint",
+        "position": {
+          "x": 70,
+          "y": 2
+        },
+        "width": 3,
+        "height": 56,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "goal_finish",
+        "kind": "goal",
+        "position": {
+          "x": 84,
+          "y": 2
+        },
+        "width": 10,
+        "height": 56,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "open_coop_gate",
+        "name": "Open the cooperative gate together",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "coop_gate",
+          "value": false
+        }
+      },
+      {
+        "id": "reach_east",
+        "name": "Enter the east corridor",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "cp_east"
+        }
+      },
+      {
+        "id": "finish",
+        "name": "Cross the Cooperative Gate goal",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        }
+      }
+    ]
+  }
+}
