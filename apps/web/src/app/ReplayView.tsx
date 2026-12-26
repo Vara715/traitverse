@@ -1,3 +1,4 @@
+import { curatedConfig } from './launch'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import { Run } from '@traitverse/core/simulation/run'
@@ -42,6 +43,16 @@ function SnapshotPreview({ player }: { readonly player: ReplayPlayer }) {
         <span className="font-semibold text-stone-800">Recorded frame preview</span>
         <span className="font-mono tabular-nums">t={snapshot.tick} · {snapshot.status}</span>
       </div>
+      {config && (
+        <div className="mb-2 text-xs text-stone-700">
+          <p>{config.runtime?.extensions?.modeId ?? config.scenario.name} · {config.runtime?.ruleset?.primaryMode ?? 'completionOrder'}
+            {' · '}{config.runtime?.policy
+              ? `Q-policy ${config.runtime.policy.version} · ${config.runtime.policy.artifactChecksum} · baseline ${config.runtime.policy.baseline}`
+              : 'Heuristic utility 1.0.0'}</p>
+          {config.runtime?.generation && <p>Confirmed {config.runtime.generation.task} · {config.runtime.generation.source} · {config.runtime.generation.providerId} · {config.runtime.generation.outputFingerprint}</p>}
+          {config.runtime?.procedural && <p>Procedural · {config.runtime.procedural.template} · {config.runtime.procedural.fingerprint}</p>}
+        </div>
+      )}
       <svg
         viewBox={`0 0 ${width} ${height}`}
         aria-label="Replay arena frame preview"
@@ -212,7 +223,7 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
     setNotice(null)
     try {
       const sampleScenario = CURATED_SCENARIOS.find((s) => s.id === 'coop-gate') ?? CURATED_SCENARIOS[0]!
-      const run = new Run(parseConfiguration(sampleScenario.configuration), `run:sample-${Date.now().toString(36)}`)
+      const run = new Run(parseConfiguration(curatedConfig(sampleScenario)), `run:sample-${Date.now().toString(36)}`)
       for (let i = 0; i < 180 && !run.ended; i++) {
         run.step()
         run.drain()

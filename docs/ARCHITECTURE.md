@@ -10,9 +10,11 @@ flowchart TD
   Content["packages/content + content/ (maps, traits, validation, generation)"]
   Core["packages/core (pure ES2022 fixed-tick engine)"]
   Renderer["packages/renderer (Phaser 3 + interpolation)"]
-  Analytics["packages/analytics (plans, stats, CSV/JSON export)"]
-  Web["apps/web (React UI, editor, replays, sharing, storage, offline)"]
-  SimWorker["apps/web/src/worker (simulation.worker.ts)"]
+  Analytics["packages/analytics (plans, stats, policy eval, exports)"]
+  AiProviders["packages/ai-providers (opt-in consent, validation, proxy/desktop)"]
+  Desktop["apps/desktop (minimal Tauri 2 wrapper)"]
+  Web["apps/web (React UI, create, gallery, editor, replays, sharing, capture, settings)"]
+  SimWorker["apps/web/src/worker (simulation.worker.ts, policy.worker.ts)"]
   ExpWorker["apps/web/src/batch-worker (experiment.worker.ts)"]
 
   Content --> Schema
@@ -24,26 +26,31 @@ flowchart TD
   SimWorker --> Schema
   ExpWorker --> Analytics
   ExpWorker --> Core
+  Web --> AiProviders
+  Web --> Analytics
   Web --> Content
   Web --> Core
   Web --> Renderer
   Web --> Schema
   Web --> SimWorker
   Web --> ExpWorker
+  Desktop -. "wraps apps/web/dist" .-> Web
 ```
 
 | Owner and location | Responsibility and boundary |
 | --- | --- |
-| Contracts · `packages/schema/` | Versioned Zod schemas (`configuration`, `replay`, `worker`, `rules`, `runtime`, `lifecycle`, `shared`), limits, and `CreateSimulation`. Imports only `zod`; runtime requires ES2022 only. |
-| Content & validation · `packages/content/`, `content/` | Validated immutable catalogs (`obstacle-course`, `coop-gate`, `clue-puzzle`, `incentive-coop`, `incentive-solo`), built-in/custom traits, presets, geometry & prerequisite reachability validators, and deterministic procedural generators (`lanes`, `gauntlet`, `courtyard`). Imports only schema. |
-| Authoritative simulation · `packages/core/` | Synchronous core created via `createSimulation(config, runId?)`. Owns world state, PRNG streams, perception, belief memory, trait-weighted utility decisions, bounded planning, episodic learning, emergence, social messaging/alliances, physics/collision sweeps, objectives, ties/DNF, and V1 replay/FNV-1a checksums. Imports only schema; rejects browser and Node globals via TypeScript guard. |
-| Rendering · `packages/renderer/` | Phaser 3 (`WEBGL`/`CANVAS` auto) arena view, `SnapshotInterpolator`, camera controls (fit, zoom, pan, follow), Spectator vs. Agent knowledge views, dialogue bubbles, and input callbacks. Imports only schema and `phaser`. |
-| Experiment analytics · `packages/analytics/` | Explicit seed-set expansion, physical start-slot rotation, per-run metric extraction, Wilson score and normal confidence intervals, and RFC 4180 CSV / versioned JSON exporters. |
-| Simulation worker · `apps/web/src/worker/`, `apps/web/src/simulation-client/` | Dedicated module Web Worker (`simulation.worker.ts`) running one core per run ID, `TickScheduler` (`0.5×`–`10×`, lag reporting), detached snapshots and ordered event frames (up to 256 events/frame), plus a `MessagePort` telemetry side-channel for live dialogue, learning, and planning views. |
+| Contracts · `packages/schema/` | Versioned Zod schemas (`configuration`, `runOptions`, `traits`, `replay`, `worker`, `rules`, `runtime`, `lifecycle`, `shared`), limits, and `CreateSimulation`. Imports only `zod`; runtime requires ES2022 only. |
+| Content & validation · `packages/content/`, `content/` | Validated immutable catalogs for all seven modes (`obstacle-course`, `coop-gate`, `maze-puzzle`, `resource-survival`, `resource-competition`, `long-term-progression`, `custom-sandbox`) plus variants (`clue-puzzle`, `incentive-coop`, `incentive-solo`), `extensions.ts` authoring rules, built-in/custom traits, presets, geometry & reachability validators, and deterministic procedural generators (`lanes`, `gauntlet`, `courtyard`). Imports only schema. |
+| Authoritative simulation · `packages/core/` | Synchronous core created via `createSimulation(config, runId?)`. Owns world state, PRNG streams, perception, belief memory, trait-weighted utility decisions, bounded planning, episodic learning, emergence (including deduplicated `runtime.emergence` rules), social messaging/alliances, physics/collision sweeps, multi-mode objectives/teams/elimination/recovery, optional tabular Q-learning policies (`learning/policies`), and V1 replay/FNV-1a checksums (`canonicalJson` + `fnv1a32`). Imports only schema; rejects browser and Node globals via TypeScript guard. |
+| Rendering & capture · `packages/renderer/`, `apps/web/src/capture/` | Phaser 3 (`WEBGL`/`CANVAS` auto) arena view, `SnapshotInterpolator`, camera controls, Spectator vs. Agent knowledge views, dialogue bubbles, presentation layouts (standard/cinematic/9:16), and local video capture (`webm`/`mp4` when browser codecs exist). |
+| Experiment analytics & policy evaluation · `packages/analytics/` | Explicit seed-set expansion, physical start-slot rotation, per-run metric extraction, Wilson score and normal confidence intervals, paired policy-vs-heuristic evaluation (`policy-evaluation/`), and RFC 4180 CSV / versioned JSON / Markdown exporters. |
+| Optional AI providers · `packages/ai-providers/`, `services/ai-proxy/`, `apps/web/src/ai/` | Opt-in, local-only by default provider contracts with per-transmission consent receipts, bounded JSON/rule validation, secret scanning, desktop secret-store bridge (`__TRAITVERSE_DESKTOP_AI__`), non-secret replay provenance sidecars, and dialogue paraphrase overrides. |
+| Simulation & policy workers · `apps/web/src/worker/`, `apps/web/src/simulation-client/` | Dedicated module Web Workers (`simulation.worker.ts` and `policy.worker.ts`). `simulation.worker.ts` runs one core per run ID, `TickScheduler` (`0.5×`–`10×`, lag reporting), detached snapshots and ordered event frames, plus a `MessagePort` telemetry side-channel feeding inspector views and `ModeStandings`. `policy.worker.ts` trains bounded sample tabular Q-policies off the main thread. |
 | Batch worker pool · `apps/web/src/batch-worker/` | Bounded ES module Web Worker pool (`experiment.worker.ts`, default `clamp(hardwareConcurrency, 1, 4)`), cooperative cancellation with grace-period watchdog, and guaranteed worker disposal. Falls back to cooperative direct mode when `Worker` is unavailable. |
-| Web UI, storage, editor, sharing & replays · `apps/web/src/` | React 19 + Tailwind CSS v4 + Zustand + Recharts. `AppShell` hosts `Setup & Demo`, `Editor`, `Replays`, `Sharing`, and `Experiments`. `storage/` wraps IndexedDB v2 (`settings`, `templates`, `scenarios`, `replays`, legacy `preferences`); `sharing/` enforces byte/length caps for JSON envelopes and `#scenario=v1.` compressed fragments; `replays/` supports `exact`, `snapshot-only`, and `unsupported` modes. |
+| Web UI, gallery, settings & storage · `apps/web/src/` | React 19 + Tailwind CSS v4 + Zustand + Recharts. `AppShell` hosts `Setup & Demo`, `Create` (procedural + optional AI), `Gallery` (local fallback + opt-in `services/gallery`), `Editor` (drag-and-drop + rules panel), `Replays` (with mode/policy/generation metadata), `Sharing`, `Experiments`, and `Settings` (display prefs, session Q-policy, desktop/bridge status). `storage/` wraps IndexedDB v2 (`settings`, `templates`, `scenarios`, `replays`, legacy `preferences`); `AppShell` queues v2 opening before legacy `idb-keyval` reads. |
+| Desktop shell · `apps/desktop/` | Dependency-free `@traitverse/desktop` workspace member wrapping `apps/web/dist/` in Tauri 2 with zero plugins/custom IPC commands, `window.__TRAITVERSE_DESKTOP__ = true`, strict CSP (`media-src: 'blob:'`), and same-origin `blob:` download filtering (`.json`, `.csv`, `.webm`, `.mp4`). |
 | Offline & static hosting · `apps/web/vite.config.ts`, `apps/web/src/offline/`, `apps/web/public/sw.js` | Base-path normalization (`VITE_BASE_PATH`), ES module worker output (`worker.format: 'es'`), scope-aware HTML/bundle asset discovery, service-worker registration (`<base>/sw.js`), cache inspection/warmup/clear helpers, and `OfflineStatusBadge`. |
-| Integration & verification · root manifests, `tests/` | Workspace manifests, lockfile, CI, acceptance/native/bundle/smoke/Quick Start parity/benchmark suites, and state docs. |
+| Integration & verification · root manifests, `tests/` | Workspace manifests, reconciled `pnpm-lock.yaml`, CI, acceptance/native/bundle/policy/smoke/Quick Start parity/benchmark suites, and state docs. |
 
 The integration owner maintains `DEVELOPMENT_STATE.md`, `HANDOFF.md`, this document, and the ADRs. Concurrent package tasks should run in separate worktrees with non-overlapping paths.
 
@@ -59,7 +66,7 @@ The core advances one integer tick of `1/30 s` per step ([ADR 0001](adr/0001-aut
 
 First `goalCrossed` ticks determine competition ranking; equal finish ticks tie (`=1`), and unfinished agents at `tickLimit` or manual `stop` receive `DNF`. Pause stops ticks, single-step advances one tick, and speed changes only scheduler cadence so skipped renders never drop events. Reset allocates fresh state with a new `runId` from immutable templates and seed.
 
-> **Current objective-adapter limits:** In `packages/core/src/simulation/objectives.ts` and `packages/core/src/simulation/model.ts`, the simulation adapter currently sets `teams: []`, `teamRule: null`, and `eliminationWhen: null`, so team scoring and end-to-end elimination remain open MVP gaps.
+> **Objective-adapter status:** When `Configuration.runtime.ruleset` is present, `ScenarioObjectives.evaluateRoster` (`packages/core/src/simulation/objectives.ts`) wires teams, `teamRule`, zone elimination/recovery rules, and long-duration event bounds into `evaluateObjectivesTick` and streams `RankingReport` snapshots to `ModeStandings`. When `runtime.ruleset` is omitted (such as canonical Quick Start `obstacle-course`), the legacy per-actor objective adapter retains `teams: []`, `teamRule: null`, and `eliminationWhen: null` for backwards parity.
 
 ## Parity and replay verification
 
@@ -81,7 +88,10 @@ See [docs/deployment/static-hosting.md](deployment/static-hosting.md) for deploy
 
 - [ADR 0001 · Authoritative core](adr/0001-authoritative-core.md)
 - [ADR 0002 · Versioned contracts](adr/0002-contracts.md)
+- [ADR 0003 · Phases 5–7 integration](adr/0003-phases-5-7-integration.md)
 - [Content schema & transport protocol](content-schema.md)
 - [Personality model](personality.md) · [Decision model](decision-model.md) · [Learning & emergence](learning.md)
 - [Replay, persistence & sharing](replay.md) · [Batch experiments & analytics](experiments.md)
+- [Optional AI providers](ai-providers.md) · [Optional learning policies](policy-evaluation.md)
+- [Gallery](gallery.md) · [Desktop packaging](desktop.md)
 - [Static hosting & deployment](deployment/static-hosting.md) · [MVP release notes](releases/mvp-notes.md)

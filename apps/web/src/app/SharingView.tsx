@@ -1,3 +1,4 @@
+import { curatedConfig } from './launch'
 import { useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
@@ -41,9 +42,9 @@ export function SharingView({
   const handleGenerateLink = async () => {
     setErrorMessage(null)
     try {
-      const url = await createScenarioShareUrl(selectedScenario.configuration)
+      const url = await createScenarioShareUrl(curatedConfig(selectedScenario))
       setGeneratedUrl(url)
-      setGeneratedJson(exportConfiguration(selectedScenario.configuration))
+      setGeneratedJson(exportConfiguration(curatedConfig(selectedScenario)))
       setStatusMessage(`Generated share link & JSON envelope for "${selectedScenario.name}".`)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to generate share link.')

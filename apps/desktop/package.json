@@ -1,0 +1,11 @@
+{
+  "name": "@traitverse/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node --test scripts/verify-config.mjs",
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build"
+  }
+}
