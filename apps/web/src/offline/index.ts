@@ -1,3 +1,4 @@
+export * from './basePath'
 export * from './constants'
 export * from './discovery'
 export * from './register'

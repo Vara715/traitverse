@@ -1,6 +1,6 @@
 const ASSET_EXT_PATTERN = /\.(?:js|mjs|css|wasm|json|svg|png|webp|jpg|jpeg|ico|woff2?)$/i
 
-/** Normalize a candidate same-origin URL against scopeUrl and reject traversal or cross-origin entries. */
+/** Normalize a candidate same-origin URL against scopeUrl and reject traversal, out-of-scope, or cross-origin entries. */
 export function normalizeSameOriginUrl(
   raw: string,
   baseUrl: string,
@@ -20,6 +20,9 @@ export function normalizeSameOriginUrl(
   }
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null
   if (resolved.origin !== base.origin) return null
+  const scopePrefix = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`
+  const scopeRoot = scopePrefix.length > 1 ? scopePrefix.slice(0, -1) : '/'
+  if (resolved.pathname !== scopeRoot && !resolved.pathname.startsWith(scopePrefix)) return null
   if (resolved.pathname.endsWith('/sw.js')) return null
   resolved.hash = ''
   if (stripSearch) resolved.search = ''
@@ -97,7 +100,8 @@ export function extractBundleAssetUrls(
     add(match[1] ?? match[2], bundleUrl)
   }
 
-  const assetPathRegex = /["']((?:\/|\.\.?\/)?assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?))["']/g
+  const assetPathRegex =
+    /["']((?:\/[A-Za-z0-9._-]+)*\/assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?)|(?:\.\.?\/)?assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?))["']/g
   while ((match = assetPathRegex.exec(source)) !== null) {
     const candidate = match[1]
     if (!candidate) continue
