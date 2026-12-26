@@ -1,0 +1,28 @@
+# Optional local-only PostgreSQL setup for testing schema.sql, roles.sql, and rls.sql.
+# Does not provision any paid or external cloud resources.
+# Usage:
+#   GALLERY_DB_PASSWORD="$(openssl rand -base64 24)" docker compose -f services/gallery/compose.local.yaml up -d
+
+services:
+  gallery-postgres:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_DB: traitverse_gallery
+      POSTGRES_USER: gallery_owner
+      POSTGRES_PASSWORD: "${GALLERY_DB_PASSWORD:?Set GALLERY_DB_PASSWORD in your local environment}"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/roles.sql:/docker-entrypoint-initdb.d/02-roles.sql:ro
+      - ./sql/rls.sql:/docker-entrypoint-initdb.d/03-rls.sql:ro
+      - gallery_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gallery_owner -d traitverse_gallery"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  gallery_pgdata:
