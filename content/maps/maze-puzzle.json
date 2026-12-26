@@ -1,0 +1,658 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "maze-puzzle",
+  "name": "Labyrinth Key & Timed Gate",
+  "description": "Branching maze with multi-corridor baffles, a clue-to-key chain, a timed inner seal window, supply alcove, and locked vault gate guarding the exit.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 11
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 21
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 31
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 41
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 51
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 61
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 16
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 26
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 56
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 70
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 118,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m1",
+      "kind": "wall",
+      "position": {
+        "x": 24,
+        "y": 2
+      },
+      "width": 3,
+      "height": 24,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m2",
+      "kind": "wall",
+      "position": {
+        "x": 24,
+        "y": 46
+      },
+      "width": 3,
+      "height": 24,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m3",
+      "kind": "wall",
+      "position": {
+        "x": 42,
+        "y": 16
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m4",
+      "kind": "wall",
+      "position": {
+        "x": 42,
+        "y": 48
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m5",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 2
+      },
+      "width": 3,
+      "height": 18,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_m6",
+      "kind": "wall",
+      "position": {
+        "x": 58,
+        "y": 34
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_vault_n",
+      "kind": "wall",
+      "position": {
+        "x": 78,
+        "y": 2
+      },
+      "width": 3,
+      "height": 26,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "maze_gate",
+      "kind": "gate",
+      "position": {
+        "x": 78,
+        "y": 28
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_vault_s",
+      "kind": "wall",
+      "position": {
+        "x": 78,
+        "y": 44
+      },
+      "width": 3,
+      "height": 26,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "rest_alcove",
+      "kind": "rest",
+      "position": {
+        "x": 14,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_maze_alcove"
+      ]
+    },
+    {
+      "id": "clue_board",
+      "kind": "puzzle",
+      "position": {
+        "x": 31,
+        "y": 6
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "read_maze_clue"
+      ]
+    },
+    {
+      "id": "clue_fact",
+      "kind": "checkpoint",
+      "position": {
+        "x": 33,
+        "y": 14
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "key_pedestal",
+      "kind": "resource",
+      "position": {
+        "x": 31,
+        "y": 56
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "claim_maze_key"
+      ]
+    },
+    {
+      "id": "key_item",
+      "kind": "checkpoint",
+      "position": {
+        "x": 33,
+        "y": 64
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "timed_seal",
+      "kind": "puzzle",
+      "position": {
+        "x": 48,
+        "y": 8
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "timed-passage--60--36--inner_seal"
+      ]
+    },
+    {
+      "id": "seal_token",
+      "kind": "checkpoint",
+      "position": {
+        "x": 50,
+        "y": 16
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "supply_mid",
+      "kind": "resource",
+      "position": {
+        "x": 49,
+        "y": 56
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_mid_supply"
+      ]
+    },
+    {
+      "id": "cp_mid",
+      "kind": "checkpoint",
+      "position": {
+        "x": 64,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "key_lock",
+      "kind": "switch",
+      "position": {
+        "x": 69,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": false,
+      "actionIds": [
+        "unlock_maze_gate"
+      ]
+    },
+    {
+      "id": "cp_vault",
+      "kind": "checkpoint",
+      "position": {
+        "x": 86,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 106,
+        "y": 2
+      },
+      "width": 12,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_mid",
+    "cp_vault"
+  ],
+  "laneCheckpointIds": [
+    "cp_mid"
+  ],
+  "convergenceCheckpointId": "cp_vault",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "north_clue_to_key",
+      "name": "Clue -> Key -> Vault Lock",
+      "description": "Inspect the north clue alcove, traverse down for the key, unlock the vault gate, and exit.",
+      "difficulty": "hard",
+      "estimatedLength": 168,
+      "requiresSwitchId": "key_lock",
+      "checkpointIds": [
+        "cp_mid",
+        "cp_vault"
+      ],
+      "objectIds": [
+        "clue_board",
+        "key_pedestal",
+        "key_lock",
+        "maze_gate",
+        "cp_mid",
+        "cp_vault",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 31
+        },
+        {
+          "x": 20,
+          "y": 31
+        },
+        {
+          "x": 34,
+          "y": 31
+        },
+        {
+          "x": 34,
+          "y": 9
+        },
+        {
+          "x": 34,
+          "y": 59
+        },
+        {
+          "x": 34,
+          "y": 42
+        },
+        {
+          "x": 51,
+          "y": 42
+        },
+        {
+          "x": 51,
+          "y": 27
+        },
+        {
+          "x": 65.5,
+          "y": 27
+        },
+        {
+          "x": 72,
+          "y": 36
+        },
+        {
+          "x": 87.5,
+          "y": 36
+        },
+        {
+          "x": 112,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "id": "timed_seal_loop",
+      "name": "Timed Inner Seal Loop",
+      "description": "Thread the upper corridor to hit the timed inner seal before converging at the central lock.",
+      "difficulty": "medium",
+      "estimatedLength": 132,
+      "requiresSwitchId": "key_lock",
+      "checkpointIds": [
+        "cp_mid",
+        "cp_vault"
+      ],
+      "objectIds": [
+        "clue_board",
+        "timed_seal",
+        "cp_mid",
+        "cp_vault",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 11
+        },
+        {
+          "x": 19,
+          "y": 36
+        },
+        {
+          "x": 34,
+          "y": 36
+        },
+        {
+          "x": 34,
+          "y": 10
+        },
+        {
+          "x": 51,
+          "y": 10
+        },
+        {
+          "x": 51,
+          "y": 27
+        },
+        {
+          "x": 65.5,
+          "y": 27
+        },
+        {
+          "x": 72,
+          "y": 36
+        },
+        {
+          "x": 87.5,
+          "y": 36
+        },
+        {
+          "x": 112,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "id": "south_supply_route",
+      "name": "South Supply Loop",
+      "description": "Loop through the southern supply chamber before returning to the central gate.",
+      "difficulty": "medium",
+      "estimatedLength": 148,
+      "requiresSwitchId": "key_lock",
+      "checkpointIds": [
+        "cp_mid",
+        "cp_vault"
+      ],
+      "objectIds": [
+        "key_pedestal",
+        "supply_mid",
+        "cp_mid",
+        "cp_vault",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 51
+        },
+        {
+          "x": 19,
+          "y": 36
+        },
+        {
+          "x": 34,
+          "y": 36
+        },
+        {
+          "x": 34,
+          "y": 42
+        },
+        {
+          "x": 51,
+          "y": 42
+        },
+        {
+          "x": 51,
+          "y": 62
+        },
+        {
+          "x": 65.5,
+          "y": 62
+        },
+        {
+          "x": 72,
+          "y": 36
+        },
+        {
+          "x": 87.5,
+          "y": 36
+        },
+        {
+          "x": 112,
+          "y": 36
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 2400,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}

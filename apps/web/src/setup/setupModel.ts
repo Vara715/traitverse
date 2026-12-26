@@ -24,8 +24,13 @@ import {
   DEFAULT_TRAITS,
   OBSTACLE_COURSE_CONFIGURATION,
   RESERVE_CHARACTERS,
+  SCENARIO_EXTENSIONS_BY_ID,
   buildObstacleCourseConfiguration,
+  getCuratedScenario,
+  validateScenarioExtensions,
 } from '@traitverse/content/catalog/index'
+import type { CourseRulesetSpec, ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
+import type { SetupRulesOverrides } from './SetupRulesPanel'
 import { TraitDefinitionSchema } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import { SeedSchema } from '@traitverse/schema/shared'
@@ -215,6 +220,7 @@ export interface SetupLaunchInput {
   readonly randomizeOrder?: boolean
   readonly capabilityConfig?: CapabilityConfig
   readonly pristineTemplateSet?: 'course' | 'presets' | null
+  readonly rulesOverrides?: SetupRulesOverrides | undefined
 }
 
 export type SetupBuildResult =
@@ -223,6 +229,8 @@ export type SetupBuildResult =
       readonly config: Configuration
       readonly templateSetLabel: string
       readonly capabilitiesByCharacterId: Readonly<Record<string, CapabilityValues>>
+      readonly ruleset?: CourseRulesetSpec | undefined
+      readonly extensions?: ScenarioAuthoringExtensions | undefined
     }
   | { readonly ok: false; readonly message: string }
 
@@ -270,9 +278,16 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
   const orderedCharacters = input.randomizeOrder
     ? shuffleStartingOrder(validatedCharacters, parsedSeed.data)
     : validatedCharacters
+  const overrides = input.rulesOverrides
+  const effectiveTickLimit = overrides?.unlimited === true
+    ? null
+    : overrides?.tickLimit !== undefined
+      ? overrides.tickLimit
+      : scenario.tickLimit
 
-  // Preserve the exact canonical Quick Start configuration for untouched rosters.
+  // Preserve the exact canonical Quick Start configuration for untouched rosters and default rules.
   if (
+    !overrides &&
     input.pristineTemplateSet &&
     !input.randomizeOrder &&
     customTraits.length === 0 &&
@@ -281,7 +296,7 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     const quick = getQuickStartConfiguration(input.pristineTemplateSet, parsedSeed.data)
     if (!quick.ok) return { ok: false, message: quick.message }
     const defaultScenario = scenario.id === 'obstacle-course' || scenario.id === 'preset-lab'
-    if (defaultScenario && quick.config.scenario.tickLimit === scenario.tickLimit) {
+    if (defaultScenario && quick.config.scenario.tickLimit === effectiveTickLimit) {
       return {
         ok: true,
         config: quick.config,
@@ -291,13 +306,18 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     }
   }
 
+  const curated = getCuratedScenario(scenario.curatedId ?? 'obstacle-course')
+  const useCuratedGeometry = scenario.id !== 'obstacle-course' &&
+    scenario.id !== 'obstacle-endurance' &&
+    scenario.id !== 'preset-lab'
   const built = buildObstacleCourseConfiguration({
+    map: useCuratedGeometry ? curated.map : undefined,
     seed: parsedSeed.data,
     characters: orderedCharacters,
     traits: catalog,
-    actions: DEFAULT_ACTIONS,
-    objectives: DEFAULT_OBSTACLE_OBJECTIVES,
-    tickLimit: scenario.tickLimit,
+    actions: useCuratedGeometry ? curated.configuration.actions : DEFAULT_ACTIONS,
+    objectives: useCuratedGeometry ? curated.configuration.scenario.objectives : DEFAULT_OBSTACLE_OBJECTIVES,
+    tickLimit: effectiveTickLimit,
   })
   if (!built.ok) {
     return {
@@ -306,9 +326,110 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     }
   }
 
-  const label = input.pristineTemplateSet === 'course' && !input.randomizeOrder
+  // Build aligned ruleset & extensions (filtering team rosters to active character IDs).
+  const activeCharIds = new Set(orderedCharacters.map(c => c.id))
+  const baseRuleset = curated.ruleset
+  const mode = overrides?.primaryMode ?? baseRuleset.primaryMode
+  const filteredTeams = baseRuleset.teams
+    .map(team => ({
+      ...team,
+      memberTemplateIds: team.memberTemplateIds.filter(id => activeCharIds.has(id)),
+    }))
+    .filter(team => team.memberTemplateIds.length > 0)
+  const baseTeams = (mode === 'teamObjective' || baseRuleset.teams.length > 0) && filteredTeams.length === 0
+    ? [
+        { id: 'cobalt', name: 'Cobalt Squad', memberTemplateIds: orderedCharacters.filter((_, i) => i % 2 === 0).map(c => c.id) },
+        { id: 'amber', name: 'Amber Squad', memberTemplateIds: orderedCharacters.filter((_, i) => i % 2 === 1).map(c => c.id) },
+      ].filter(team => team.memberTemplateIds.length > 0)
+    : filteredTeams
+  const resolvedCompletion = overrides?.unlimited === true
+    ? 'never'
+    : overrides?.primaryMode === 'teamObjective'
+      ? 'teamCompleted'
+      : overrides?.primaryMode === 'lastActive'
+        ? 'lastActive'
+        : overrides?.primaryMode !== undefined &&
+            (baseRuleset.endConditions.completionCondition === 'teamCompleted' ||
+              baseRuleset.endConditions.completionCondition === 'lastActive')
+          ? (effectiveTickLimit === null ? 'never' : 'allActiveFinished')
+          : baseRuleset.endConditions.completionCondition
+  const resolvedRuleset: CourseRulesetSpec = {
+    ...baseRuleset,
+    primaryMode: mode,
+    teams: baseTeams,
+    recoveryPolicy: {
+      ...baseRuleset.recoveryPolicy,
+      enabled: overrides?.recoveryEnabled ?? baseRuleset.recoveryPolicy.enabled,
+      ...(overrides?.recoveryWindowTicks !== undefined
+        ? { windowTicks: overrides.recoveryWindowTicks }
+        : {}),
+      ...(overrides?.recoveryEnabled === true && baseRuleset.recoveryPolicy.maxRecoveriesPerParticipant === 0
+        ? { maxRecoveriesPerParticipant: 1 }
+        : {}),
+    },
+    endConditions: {
+      ...baseRuleset.endConditions,
+      tickLimit: effectiveTickLimit,
+      allowManualStop: overrides?.allowManualStop ?? baseRuleset.endConditions.allowManualStop,
+      tiePolicy: overrides?.tiePolicy ?? baseRuleset.endConditions.tiePolicy,
+      completionCondition: resolvedCompletion,
+    },
+  }
+
+  const baseExt = SCENARIO_EXTENSIONS_BY_ID[scenario.modeId ?? 'obstacle-course']
+  const builtObjIds = new Set(built.value.scenario.objects.map(obj => obj.id))
+  const builtActionIds = new Set(built.value.actions.map(action => action.id))
+  const resolvedTimedObjects = scenario.id === 'clue-puzzle'
+    ? [
+        {
+          objectId: 'timed_arch',
+          actionId: 'timed-passage--60--30--north_window',
+          kind: 'passage' as const,
+          periodTicks: 60,
+          openTicks: 30,
+          phaseOffsetTicks: 0,
+          respawnCooldownTicks: 0,
+        },
+      ]
+    : baseExt.timedObjects.filter(
+        item => builtObjIds.has(item.objectId) && (item.actionId === null || builtActionIds.has(item.actionId)),
+      )
+  const resolvedZoneRules = baseExt.zoneRules.filter(
+    rule => rule.targetObjectId === null || builtObjIds.has(rule.targetObjectId),
+  )
+  const resolvedExtensions: ScenarioAuthoringExtensions = {
+    ...baseExt,
+    timedObjects: resolvedTimedObjects,
+    zoneRules: resolvedZoneRules,
+    unlimitedRunPolicy:
+      effectiveTickLimit === null
+        ? (baseExt.unlimitedRunPolicy ?? 'Unlimited run (tickLimit: null) with bounded runtime buffers until manually stopped.')
+        : null,
+    teamStrategies: overrides?.teamStrategyId
+      ? baseExt.teamStrategies.map(strat => ({ ...strat, strategyId: overrides.teamStrategyId! }))
+      : baseExt.teamStrategies,
+    customEmergenceRules: overrides?.customEmergenceEnabled !== undefined
+      ? baseExt.customEmergenceRules.map(rule => ({ ...rule, enabled: overrides.customEmergenceEnabled! }))
+      : baseExt.customEmergenceRules,
+    longDuration: {
+      ...baseExt.longDuration,
+      enabled: overrides?.longDurationEnabled ?? baseExt.longDuration.enabled,
+      tickLimit: effectiveTickLimit,
+      unlimited: effectiveTickLimit === null,
+      allowManualStop: resolvedRuleset.endConditions.allowManualStop,
+      checkpointIntervalTicks: overrides?.checkpointIntervalTicks ?? baseExt.longDuration.checkpointIntervalTicks,
+      maxRecordedEvents: overrides?.maxRecordedEvents ?? baseExt.longDuration.maxRecordedEvents,
+    },
+  }
+  const extCheck = validateScenarioExtensions(resolvedExtensions, {
+    knownObjectIds: builtObjIds,
+    knownActionIds: builtActionIds,
+    knownTeamIds: new Set(resolvedRuleset.teams.map(team => team.id)),
+  })
+
+  const label = input.pristineTemplateSet === 'course' && !input.randomizeOrder && !useCuratedGeometry && !overrides
     ? 'Course templates'
-    : input.pristineTemplateSet === 'presets' && !input.randomizeOrder
+    : input.pristineTemplateSet === 'presets' && !input.randomizeOrder && !useCuratedGeometry && !overrides
       ? 'Balanced trait presets'
       : `${orderedCharacters.length}-agent ${scenario.name}`
 
@@ -317,6 +438,8 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     config: built.value,
     templateSetLabel: label,
     capabilitiesByCharacterId,
+    ruleset: resolvedRuleset,
+    ...(extCheck.ok ? { extensions: extCheck.value } : {}),
   }
 }
 

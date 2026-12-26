@@ -8,6 +8,24 @@ import {
   OBSTACLE_COURSE_RULESET,
   RESERVE_CHARACTERS,
 } from './obstacleCourse'
+import {
+  CUSTOM_SANDBOX_CONFIGURATION,
+  CUSTOM_SANDBOX_MAP,
+  CUSTOM_SANDBOX_RULESET,
+  LONG_TERM_PROGRESSION_CONFIGURATION,
+  LONG_TERM_PROGRESSION_MAP,
+  LONG_TERM_PROGRESSION_RULESET,
+  MAZE_PUZZLE_CONFIGURATION,
+  MAZE_PUZZLE_MAP,
+  MAZE_PUZZLE_RULESET,
+  RESOURCE_COMPETITION_CONFIGURATION,
+  RESOURCE_COMPETITION_MAP,
+  RESOURCE_COMPETITION_RULESET,
+  RESOURCE_SURVIVAL_CONFIGURATION,
+  RESOURCE_SURVIVAL_MAP,
+  RESOURCE_SURVIVAL_RULESET,
+} from './extendedScenarios'
+import type { ScenarioModeId } from './extensions'
 import { loadObstacleCourseBundle } from './loader'
 import type {
   ActionDefinition,
@@ -29,6 +47,11 @@ export type CuratedScenarioId =
   | 'clue-puzzle'
   | 'incentive-coop'
   | 'incentive-solo'
+  | 'maze-puzzle'
+  | 'resource-survival'
+  | 'resource-competition'
+  | 'long-term-progression'
+  | 'custom-sandbox'
 
 export interface CuratedScenarioMeta {
   readonly id: CuratedScenarioId
@@ -36,6 +59,9 @@ export interface CuratedScenarioMeta {
   readonly eyebrow: string
   readonly description: string
   readonly mechanics: readonly string[]
+  readonly modeId?: ScenarioModeId | undefined
+  readonly isSevenModePrimary?: boolean | undefined
+  readonly unlimitedPolicy?: string | undefined
   readonly incentivePairGroup?: 'twin-gate' | undefined
   readonly incentiveFocus?: 'cooperation' | 'exploration-persistence' | undefined
   readonly isLegacyDemo?: boolean | undefined
@@ -1121,6 +1147,8 @@ export const CURATED_SCENARIOS: readonly CuratedScenarioMeta[] = deepFreeze<read
     description:
       'Preserved Tri-Lane Obstacle Course demo featuring switch-and-gate shortcut, center puzzle weave, and endurance recovery lane.',
     mechanics: ['Switch & gate', 'Puzzle', 'Rest lane'],
+    modeId: 'obstacle-course',
+    isSevenModePrimary: true,
     isLegacyDemo: true,
     map: OBSTACLE_COURSE_MAP,
     configuration: OBSTACLE_COURSE_CONFIGURATION,
@@ -1133,6 +1161,8 @@ export const CURATED_SCENARIOS: readonly CuratedScenarioMeta[] = deepFreeze<read
     description:
       'Agents exchange real messages, negotiate an alliance, and hold two pressure plates simultaneously to unlock the sealed corridor.',
     mechanics: ['Messaging', 'Alliances', 'Twin switch', 'Sync commitment'],
+    modeId: 'coop-gate',
+    isSevenModePrimary: true,
     map: COOP_GATE_MAP,
     configuration: COOP_GATE_CONFIGURATION,
     ruleset: COOP_GATE_RULESET,
@@ -1144,6 +1174,7 @@ export const CURATED_SCENARIOS: readonly CuratedScenarioMeta[] = deepFreeze<read
     description:
       'Multi-step vault requiring clue inspection, key retrieval, timed seal reading, clue-sharing messages, and gate unlocking.',
     mechanics: ['Planning', 'Clue sharing', 'Key lock', 'Timed passage'],
+    modeId: 'maze-puzzle',
     map: CLUE_PUZZLE_MAP,
     configuration: CLUE_PUZZLE_CONFIGURATION,
     ruleset: CLUE_PUZZLE_RULESET,
@@ -1173,6 +1204,72 @@ export const CURATED_SCENARIOS: readonly CuratedScenarioMeta[] = deepFreeze<read
     map: INCENTIVE_SOLO_MAP,
     configuration: INCENTIVE_SOLO_CONFIGURATION,
     ruleset: INCENTIVE_SOLO_RULESET,
+  },
+  {
+    id: 'maze-puzzle',
+    name: MAZE_PUZZLE_MAP.name,
+    eyebrow: 'Mode 3 · Maze & puzzle',
+    description:
+      'Branching labyrinth combining clue discovery, key acquisition, a timed inner seal window, supply alcove, and locked exit gate.',
+    mechanics: ['Maze baffles', 'Clue -> key chain', 'Timed seal', 'Locked gate'],
+    modeId: 'maze-puzzle',
+    isSevenModePrimary: true,
+    map: MAZE_PUZZLE_MAP,
+    configuration: MAZE_PUZZLE_CONFIGURATION,
+    ruleset: MAZE_PUZZLE_RULESET,
+  },
+  {
+    id: 'resource-survival',
+    name: RESOURCE_SURVIVAL_MAP.name,
+    eyebrow: 'Mode 4 · Survival',
+    description:
+      'Scarce rations, rest shelters, depletion elimination rules, recovery windows, and last-active standings with sanctuary extraction.',
+    mechanics: ['Last active', 'Depletion rules', 'Recovery pads', 'Scarce rations'],
+    modeId: 'resource-survival',
+    isSevenModePrimary: true,
+    map: RESOURCE_SURVIVAL_MAP,
+    configuration: RESOURCE_SURVIVAL_CONFIGURATION,
+    ruleset: RESOURCE_SURVIVAL_RULESET,
+  },
+  {
+    id: 'resource-competition',
+    name: RESOURCE_COMPETITION_MAP.name,
+    eyebrow: 'Mode 5 · Competition',
+    description:
+      'Contested core supply nodes, timed jackpot node, flank resources, bonus puzzle, and score rankings that preserve exact ties.',
+    mechanics: ['Score mode', 'Tie preservation', 'Contested nodes', 'Team strategies'],
+    modeId: 'resource-competition',
+    isSevenModePrimary: true,
+    map: RESOURCE_COMPETITION_MAP,
+    configuration: RESOURCE_COMPETITION_CONFIGURATION,
+    ruleset: RESOURCE_COMPETITION_RULESET,
+  },
+  {
+    id: 'long-term-progression',
+    name: LONG_TERM_PROGRESSION_MAP.name,
+    eyebrow: 'Mode 6 · Long progression',
+    description:
+      'Extended 10,800-tick multi-stage circuit with timed progression seals, bounded event compaction, recovery pads, and weighted stages.',
+    mechanics: ['Long duration', 'Bounded compaction', 'Timed seals', 'Staged progress'],
+    modeId: 'long-term-progression',
+    isSevenModePrimary: true,
+    map: LONG_TERM_PROGRESSION_MAP,
+    configuration: LONG_TERM_PROGRESSION_CONFIGURATION,
+    ruleset: LONG_TERM_PROGRESSION_RULESET,
+  },
+  {
+    id: 'custom-sandbox',
+    name: CUSTOM_SANDBOX_MAP.name,
+    eyebrow: 'Mode 7 · Custom sandbox',
+    description:
+      'Explicit unlimited-run sandbox (tickLimit: null, completionCondition: never) exposing twin switches, timed window, puzzle, supplies, and editable rules.',
+    mechanics: ['Unlimited run', 'Manual stop', 'Twin switch', 'Custom rules'],
+    modeId: 'custom-sandbox',
+    isSevenModePrimary: true,
+    unlimitedPolicy: 'Runs indefinitely (tickLimit: null, completionCondition: never) with bounded runtime buffers until manually stopped.',
+    map: CUSTOM_SANDBOX_MAP,
+    configuration: CUSTOM_SANDBOX_CONFIGURATION,
+    ruleset: CUSTOM_SANDBOX_RULESET,
   },
 ])
 

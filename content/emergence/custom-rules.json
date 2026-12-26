@@ -1,0 +1,234 @@
+{
+  "kind": "emergenceRegistry",
+  "registryVersion": 1,
+  "limits": {
+    "maxEmergentTraitsPerRun": 3,
+    "maxActivationsPerTraitPerRun": 3,
+    "maxTotalActivationsPerRun": 6,
+    "maxTotalIntensityDeltaPerRun": 0.6,
+    "maxEvidenceRefsPerRule": 32
+  },
+  "traits": [
+    {
+      "id": "forager",
+      "name": "Forager",
+      "description": "Emergent fictional trait shaped by repeated supply collection and careful pacing, trading off rivalry and improvisation.",
+      "color": "#0f766e",
+      "modifiers": [
+        {
+          "dimension": "resourceEfficiency",
+          "value": 0.65
+        },
+        {
+          "dimension": "planning",
+          "value": 0.35
+        },
+        {
+          "dimension": "persistence",
+          "value": 0.2
+        },
+        {
+          "dimension": "riskTolerance",
+          "value": -0.4
+        },
+        {
+          "dimension": "creativity",
+          "value": -0.35
+        },
+        {
+          "dimension": "competitiveness",
+          "value": -0.25
+        }
+      ]
+    },
+    {
+      "id": "vanguard",
+      "name": "Vanguard",
+      "description": "Emergent fictional trait shaped by contested scoring sprints and bold route pushes, trading off restraint and efficiency.",
+      "color": "#b91c1c",
+      "modifiers": [
+        {
+          "dimension": "riskTolerance",
+          "value": 0.6
+        },
+        {
+          "dimension": "competitiveness",
+          "value": 0.5
+        },
+        {
+          "dimension": "adaptability",
+          "value": 0.25
+        },
+        {
+          "dimension": "selfControl",
+          "value": -0.45
+        },
+        {
+          "dimension": "resourceEfficiency",
+          "value": -0.4
+        },
+        {
+          "dimension": "cooperation",
+          "value": -0.3
+        }
+      ]
+    },
+    {
+      "id": "mediator",
+      "name": "Mediator",
+      "description": "Emergent fictional trait shaped by sustained clue exchanges and stable team coordination, trading off rivalry and solo risk.",
+      "color": "#1d4ed8",
+      "modifiers": [
+        {
+          "dimension": "cooperation",
+          "value": 0.65
+        },
+        {
+          "dimension": "emotionalStability",
+          "value": 0.45
+        },
+        {
+          "dimension": "adaptability",
+          "value": 0.2
+        },
+        {
+          "dimension": "competitiveness",
+          "value": -0.55
+        },
+        {
+          "dimension": "riskTolerance",
+          "value": -0.35
+        },
+        {
+          "dimension": "persistence",
+          "value": -0.2
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "emerge-forager",
+      "traitId": "forager",
+      "name": "Forager Emergence",
+      "description": "Activates after repeated successful supply pickups and recovery rests across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": [
+          "interaction",
+          "rest"
+        ],
+        "outcomes": [
+          "success"
+        ],
+        "anyTags": [
+          "route",
+          "recovery",
+          "rest"
+        ],
+        "minReward": 0.05,
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.4,
+      "deactivationThreshold": 1.1,
+      "decayPerTick": 0.003,
+      "evidenceWindowTicks": 600,
+      "cooldownTicks": 150,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-vanguard",
+      "traitId": "vanguard",
+      "name": "Vanguard Emergence",
+      "description": "Activates after repeated competitive milestones and solo pushes across multiple ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": [
+          "milestone",
+          "actionOutcome"
+        ],
+        "outcomes": [
+          "success"
+        ],
+        "anyTags": [
+          "solo",
+          "competitive",
+          "shortcut"
+        ],
+        "minReward": 0.15,
+        "minSalience": 0.25,
+        "minConfidence": 0.3,
+        "requireCounterpart": false,
+        "evidenceWeight": 1,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 5,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 0,
+      "activationThreshold": 2.6,
+      "deactivationThreshold": 1.2,
+      "decayPerTick": 0.004,
+      "evidenceWindowTicks": 540,
+      "cooldownTicks": 150,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    },
+    {
+      "id": "emerge-mediator",
+      "traitId": "mediator",
+      "name": "Mediator Emergence",
+      "description": "Activates after repeated cooperative social exchanges with identified counterparts across distinct ticks.",
+      "enabled": true,
+      "match": {
+        "kinds": [
+          "social"
+        ],
+        "outcomes": [
+          "success",
+          "partial"
+        ],
+        "anyTags": [
+          "shared-info",
+          "cooperative",
+          "alliance"
+        ],
+        "minReward": 0.05,
+        "minSalience": 0.2,
+        "minConfidence": 0.3,
+        "requireCounterpart": true,
+        "evidenceWeight": 1,
+        "useSalienceConfidenceWeight": true
+      },
+      "minEpisodeCount": 4,
+      "minDistinctTicks": 3,
+      "minSpanTicks": 90,
+      "minDistinctCounterparts": 1,
+      "activationThreshold": 2.2,
+      "deactivationThreshold": 1,
+      "decayPerTick": 0.003,
+      "evidenceWindowTicks": 600,
+      "cooldownTicks": 120,
+      "stepDelta": 0.08,
+      "deactivationStepDelta": 0.08,
+      "maxIntensity": 0.32,
+      "maxActivationsPerRun": 3,
+      "maxDeactivationsPerRun": 3
+    }
+  ]
+}

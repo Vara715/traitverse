@@ -1,0 +1,136 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "resource-competition-rules",
+  "name": "Resource Competition Score Rules",
+  "primaryMode": "score",
+  "teams": [
+    {
+      "id": "cobalt",
+      "name": "Cobalt Squad",
+      "memberTemplateIds": [
+        "ada",
+        "mira",
+        "lin"
+      ]
+    },
+    {
+      "id": "amber",
+      "name": "Amber Squad",
+      "memberTemplateIds": [
+        "sol",
+        "koda",
+        "vex"
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "claim_core",
+      "name": "Claim contested core node",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "any",
+        "children": [
+          {
+            "op": "objectActive",
+            "objectId": "res_core_n",
+            "value": false
+          },
+          {
+            "op": "objectActive",
+            "objectId": "res_core_s",
+            "value": false
+          }
+        ]
+      },
+      "points": 40,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "claim_jackpot",
+      "name": "Claim center jackpot",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "res_jackpot",
+        "value": false
+      },
+      "points": 80,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "solve_bonus_puzzle",
+      "name": "Solve east bonus puzzle",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "puzzle_east",
+        "value": false
+      },
+      "points": 50,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Cross finish line",
+      "mode": "score",
+      "required": true,
+      "terminal": true,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 60,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": false,
+    "maxRecoveriesPerParticipant": 0,
+    "windowTicks": null,
+    "cooldownTicks": 0,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": null
+  },
+  "endConditions": {
+    "tickLimit": 2400,
+    "allowManualStop": true,
+    "completionCondition": "allActiveFinished",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

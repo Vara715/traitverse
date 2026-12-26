@@ -247,6 +247,21 @@ function recordRejection(state: MessagingState, provenance: DeliveryProvenance):
   }
 }
 
+function pruneMessageIndex(state: MessagingState): void {
+  const maxIndex = Math.max(state.config.maxMessageHistory * 2, 128)
+  if (state.messageIndex.size <= maxIndex) return
+  const historyIds = new Set(state.history.map(m => m.id))
+  const candidates = [...state.messageIndex.values()]
+    .filter(m => !historyIds.has(m.id) && !state.pendingTrackers.has(m.id))
+    .sort((a, b) => a.sentTick - b.sentTick || byLexicalId(a.id, b.id))
+  let overflow = state.messageIndex.size - maxIndex
+  for (const old of candidates) {
+    if (overflow <= 0) break
+    state.messageIndex.delete(old.id)
+    overflow -= 1
+  }
+}
+
 function recordMessageInHistory(state: MessagingState, message: SocialMessage): void {
   state.messageIndex.set(message.id, message)
   state.history.push(message)
@@ -258,6 +273,7 @@ function recordMessageInHistory(state: MessagingState, message: SocialMessage): 
       }
     }
   }
+  pruneMessageIndex(state)
 }
 
 function updateStoredMessage(state: MessagingState, updated: SocialMessage): void {

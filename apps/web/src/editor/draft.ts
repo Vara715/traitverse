@@ -5,10 +5,27 @@ import {
   OBSTACLE_COURSE_CONFIGURATION,
   RESERVE_CHARACTERS,
 } from '@traitverse/content/catalog/obstacleCourse'
+import {
+  SCENARIO_EXTENSIONS_BY_ID,
+  createDefaultExtensionsForMode,
+} from '@traitverse/content/catalog/extensions'
+import type {
+  CustomEmergenceRuleSpec,
+  LongDurationSpec,
+  ScenarioAuthoringExtensions,
+  ScenarioModeId,
+  TeamStrategySpec,
+  TimedObjectSpec,
+  ZoneRuleSpec,
+} from '@traitverse/content/catalog/extensions'
 import type {
   ActionDefinition,
+  CatalogCompletionCondition,
+  CatalogObjectiveMode,
+  CatalogTiePolicy,
   CharacterTemplate,
   Configuration,
+  CourseRecoverySpec,
   CourseRulesetSpec,
   CourseTeamSpec,
   WorldObject,
@@ -207,7 +224,11 @@ function copyStart(start: EditorStart): EditorStart {
 
 export function editorDraftFromConfiguration(
   configuration: Configuration,
-  extras?: { readonly ruleset?: CourseRulesetSpec; readonly teams?: readonly CourseTeamSpec[] },
+  extras?: {
+    readonly ruleset?: CourseRulesetSpec
+    readonly teams?: readonly CourseTeamSpec[]
+    readonly extensions?: ScenarioAuthoringExtensions
+  },
 ): EditorDraft {
   const scenario = configuration.scenario
   return {
@@ -226,6 +247,7 @@ export function editorDraftFromConfiguration(
     objectives: [...scenario.objectives],
     ...(extras?.ruleset !== undefined ? { ruleset: extras.ruleset } : {}),
     ...(extras?.teams !== undefined ? { teams: extras.teams } : {}),
+    ...(extras?.extensions !== undefined ? { extensions: extras.extensions } : {}),
   }
 }
 
@@ -333,6 +355,39 @@ function replaceObjectIdDeep(value: unknown, from: string, to: string): unknown 
 
 export function updateObjectReferences(draft: EditorDraft, from: string, to: string): EditorDraft {
   if (from === to) return draft
+  const ruleset = draft.ruleset
+    ? {
+        ...draft.ruleset,
+        objectives: draft.ruleset.objectives.map(obj => ({
+          ...obj,
+          completeWhen: replaceObjectIdDeep(obj.completeWhen, from, to) as Predicate,
+          eliminationWhen: obj.eliminationWhen ? replaceObjectIdDeep(obj.eliminationWhen, from, to) as Predicate : null,
+          progressStages: obj.progressStages.map(stage => ({
+            ...stage,
+            when: replaceObjectIdDeep(stage.when, from, to) as Predicate,
+          })),
+        })),
+        recoveryPolicy: {
+          ...draft.ruleset.recoveryPolicy,
+          recoverWhen: draft.ruleset.recoveryPolicy.recoverWhen
+            ? replaceObjectIdDeep(draft.ruleset.recoveryPolicy.recoverWhen, from, to) as Predicate
+            : null,
+        },
+      }
+    : undefined
+  const extensions = draft.extensions
+    ? {
+        ...draft.extensions,
+        timedObjects: draft.extensions.timedObjects.map(item =>
+          item.objectId === from ? { ...item, objectId: to } : item),
+        zoneRules: draft.extensions.zoneRules.map(rule => ({
+          ...rule,
+          when: replaceObjectIdDeep(rule.when, from, to) as Predicate,
+          effects: replaceObjectIdDeep(rule.effects, from, to) as readonly Effect[],
+          targetObjectId: rule.targetObjectId === from ? to : rule.targetObjectId,
+        })),
+      }
+    : undefined
   return {
     ...draft,
     objects: draft.objects.map(object => object.id === from ? { ...object, id: to } : object),
@@ -345,6 +400,8 @@ export function updateObjectReferences(draft: EditorDraft, from: string, to: str
       ...objective,
       completeWhen: replaceObjectIdDeep(objective.completeWhen, from, to) as Predicate,
     })),
+    ...(ruleset !== undefined ? { ruleset } : {}),
+    ...(extensions !== undefined ? { extensions } : {}),
   }
 }
 
@@ -949,10 +1006,348 @@ export function updateEditorSettings(draft: EditorDraft, patch: EditorDraftSetti
     tickLimit === draft.tickLimit && seed === draft.seed) {
     return draft
   }
-  return { ...draft, id, name, width, height, tickLimit, seed }
+  const ruleset = draft.ruleset && patch.tickLimit !== undefined
+    ? {
+        ...draft.ruleset,
+        endConditions: {
+          ...draft.ruleset.endConditions,
+          tickLimit,
+        },
+      }
+    : draft.ruleset
+  const extensions = draft.extensions && patch.tickLimit !== undefined
+    ? {
+        ...draft.extensions,
+        longDuration: {
+          ...draft.extensions.longDuration,
+          tickLimit,
+          unlimited: tickLimit === null,
+        },
+      }
+    : draft.extensions
+  return {
+    ...draft,
+    id,
+    name,
+    width,
+    height,
+    tickLimit,
+    seed,
+    ...(ruleset !== undefined ? { ruleset } : {}),
+    ...(extensions !== undefined ? { extensions } : {}),
+  }
 }
 
 export const updateDraftSettings = updateEditorSettings
+
+export function ensureDraftRuleset(draft: EditorDraft): CourseRulesetSpec {
+  if (draft.ruleset) return draft.ruleset
+  const existingTeams = draft.teams ?? []
+  return {
+    kind: 'ruleset',
+    rulesetVersion: 1,
+    id: `${draft.id}-rules`,
+    name: `${draft.name} Rules`,
+    primaryMode: 'completionOrder',
+    teams: existingTeams,
+    objectives: draft.objectives.length > 0
+      ? draft.objectives.map(obj => ({
+          id: obj.id,
+          name: obj.name,
+          mode: 'completionOrder',
+          required: obj.id === 'finish',
+          terminal: obj.id === 'finish',
+          completeWhen: obj.completeWhen,
+          points: obj.id === 'finish' ? 100 : 25,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        }))
+      : [
+          {
+            id: 'finish',
+            name: 'Reach finish',
+            mode: 'completionOrder',
+            required: true,
+            terminal: true,
+            completeWhen: { op: 'always' },
+            points: 100,
+            repeatable: false,
+            maxCompletionsPerParticipant: 1,
+            cooldownTicks: 0,
+            progressStages: [],
+            teamRule: null,
+            eliminationWhen: null,
+            lastActiveRule: null,
+          },
+        ],
+    recoveryPolicy: {
+      enabled: false,
+      maxRecoveriesPerParticipant: 0,
+      windowTicks: null,
+      cooldownTicks: 0,
+      preserveProgress: true,
+      preserveScore: true,
+      blocksCompletion: false,
+      recoverWhen: null,
+    },
+    endConditions: {
+      tickLimit: draft.tickLimit,
+      allowManualStop: true,
+      completionCondition: draft.tickLimit === null ? 'never' : 'allActiveFinished',
+      tiePolicy: 'competition',
+      scoreTieBreaker: 'tie',
+      progressTieBreaker: 'earlierTick',
+    },
+  }
+}
+
+export function ensureDraftExtensions(draft: EditorDraft): ScenarioAuthoringExtensions {
+  if (draft.extensions) return draft.extensions
+  const known = Object.prototype.hasOwnProperty.call(SCENARIO_EXTENSIONS_BY_ID, draft.id)
+    ? SCENARIO_EXTENSIONS_BY_ID[draft.id as ScenarioModeId]
+    : undefined
+  if (known) return known
+  return createDefaultExtensionsForMode('custom-sandbox')
+}
+
+export function setDraftRuleset(draft: EditorDraft, ruleset: CourseRulesetSpec | undefined): EditorDraft {
+  if (ruleset === undefined) {
+    const rest = { ...draft }
+    delete (rest as { ruleset?: CourseRulesetSpec }).ruleset
+    return rest
+  }
+  return {
+    ...draft,
+    tickLimit: ruleset.endConditions.tickLimit,
+    ruleset,
+    teams: ruleset.teams,
+  }
+}
+
+export function setDraftTeams(draft: EditorDraft, teams: readonly CourseTeamSpec[]): EditorDraft {
+  const nextRuleset = draft.ruleset ? { ...draft.ruleset, teams } : undefined
+  return {
+    ...draft,
+    teams,
+    ...(nextRuleset !== undefined ? { ruleset: nextRuleset } : {}),
+  }
+}
+
+export function setDraftExtensions(
+  draft: EditorDraft,
+  extensions: ScenarioAuthoringExtensions | undefined,
+): EditorDraft {
+  if (extensions === undefined) {
+    const rest = { ...draft }
+    delete (rest as { extensions?: ScenarioAuthoringExtensions }).extensions
+    return rest
+  }
+  return { ...draft, extensions }
+}
+
+export function setDraftPrimaryMode(draft: EditorDraft, mode: CatalogObjectiveMode): EditorDraft {
+  const base = ensureDraftRuleset(draft)
+  const defaultCompletion: CatalogCompletionCondition =
+    mode === 'teamObjective'
+      ? 'teamCompleted'
+      : mode === 'lastActive'
+        ? 'lastActive'
+        : base.endConditions.completionCondition === 'teamCompleted' ||
+            base.endConditions.completionCondition === 'allTeamsCompleted' ||
+            base.endConditions.completionCondition === 'lastActive'
+          ? (base.endConditions.tickLimit === null ? 'never' : 'allActiveFinished')
+          : base.endConditions.completionCondition
+  const teams = mode === 'teamObjective' && base.teams.length === 0 && draft.characters.length >= 2
+    ? [
+        { id: 'cobalt', name: 'Cobalt Squad', memberTemplateIds: draft.characters.filter((_, i) => i % 2 === 0).map(c => c.id) },
+        { id: 'amber', name: 'Amber Squad', memberTemplateIds: draft.characters.filter((_, i) => i % 2 === 1).map(c => c.id) },
+      ].filter(team => team.memberTemplateIds.length > 0)
+    : base.teams
+  const objectives = base.objectives.map((obj, idx) => {
+    const isPrimary = obj.id === 'finish' || idx === base.objectives.length - 1
+    if (!isPrimary) return obj
+    if (mode === 'teamObjective') {
+      return {
+        ...obj,
+        mode: 'teamObjective' as const,
+        teamRule: obj.teamRule ?? { aggregation: 'allMembers' as const, quorumCount: null, requireActiveOnly: false },
+      }
+    }
+    if (mode === 'lastActive') {
+      return {
+        ...obj,
+        mode: 'lastActive' as const,
+        eliminationWhen: obj.eliminationWhen ?? { op: 'compareStat' as const, stat: 'energy' as const, cmp: 'eq' as const, value: 0 },
+        lastActiveRule: obj.lastActiveRule ?? { minSurvivors: 1, winOnZeroActive: 'draw' as const },
+      }
+    }
+    return { ...obj, mode }
+  })
+  const nextRuleset: CourseRulesetSpec = {
+    ...base,
+    primaryMode: mode,
+    teams,
+    objectives,
+    endConditions: {
+      ...base.endConditions,
+      completionCondition: defaultCompletion,
+    },
+  }
+  return { ...draft, ruleset: nextRuleset, teams }
+}
+
+export function updateDraftEndConditions(
+  draft: EditorDraft,
+  patch: Partial<{
+    readonly tickLimit: number | null
+    readonly allowManualStop: boolean
+    readonly completionCondition: CatalogCompletionCondition
+    readonly tiePolicy: CatalogTiePolicy
+    readonly scoreTieBreaker: 'tie' | 'earlierLastScoreTick' | 'higherProgress'
+    readonly progressTieBreaker: 'tie' | 'earlierTick'
+  }>,
+): EditorDraft {
+  const base = ensureDraftRuleset(draft)
+  const tickLimit = patch.tickLimit !== undefined ? patch.tickLimit : base.endConditions.tickLimit
+  const nextRuleset: CourseRulesetSpec = {
+    ...base,
+    endConditions: {
+      ...base.endConditions,
+      ...patch,
+      tickLimit,
+    },
+  }
+  const nextExtensions = draft.extensions
+    ? {
+        ...draft.extensions,
+        longDuration: {
+          ...draft.extensions.longDuration,
+          tickLimit,
+          unlimited: tickLimit === null,
+          allowManualStop: nextRuleset.endConditions.allowManualStop,
+        },
+      }
+    : undefined
+  return {
+    ...draft,
+    tickLimit,
+    ruleset: nextRuleset,
+    ...(nextExtensions !== undefined ? { extensions: nextExtensions } : {}),
+  }
+}
+
+export function updateDraftRecoveryPolicy(
+  draft: EditorDraft,
+  patch: Partial<CourseRecoverySpec>,
+): EditorDraft {
+  const base = ensureDraftRuleset(draft)
+  const fallbackRest = draft.objects.find(o => o.kind === 'rest')?.id ?? null
+  const nextPolicy: CourseRecoverySpec = {
+    ...base.recoveryPolicy,
+    ...patch,
+    ...(patch.enabled === true && base.recoveryPolicy.recoverWhen === null && patch.recoverWhen === undefined && fallbackRest !== null
+      ? { recoverWhen: { op: 'atObject' as const, objectId: fallbackRest } }
+      : {}),
+  }
+  return {
+    ...draft,
+    ruleset: {
+      ...base,
+      recoveryPolicy: nextPolicy,
+    },
+  }
+}
+
+export function upsertDraftTimedObject(draft: EditorDraft, item: TimedObjectSpec): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const exists = ext.timedObjects.some(entry => entry.objectId === item.objectId)
+  const timedObjects = exists
+    ? ext.timedObjects.map(entry => (entry.objectId === item.objectId ? item : entry))
+    : [...ext.timedObjects, item]
+  return { ...draft, extensions: { ...ext, timedObjects } }
+}
+
+export function removeDraftTimedObject(draft: EditorDraft, objectId: string): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const timedObjects = ext.timedObjects.filter(entry => entry.objectId !== objectId)
+  if (timedObjects.length === ext.timedObjects.length) return draft
+  return { ...draft, extensions: { ...ext, timedObjects } }
+}
+
+export function upsertDraftZoneRule(draft: EditorDraft, rule: ZoneRuleSpec): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const exists = ext.zoneRules.some(entry => entry.id === rule.id)
+  const zoneRules = exists
+    ? ext.zoneRules.map(entry => (entry.id === rule.id ? rule : entry))
+    : [...ext.zoneRules, rule]
+  return { ...draft, extensions: { ...ext, zoneRules } }
+}
+
+export function removeDraftZoneRule(draft: EditorDraft, ruleId: string): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const zoneRules = ext.zoneRules.filter(entry => entry.id !== ruleId)
+  if (zoneRules.length === ext.zoneRules.length) return draft
+  return { ...draft, extensions: { ...ext, zoneRules } }
+}
+
+export function upsertDraftTeamStrategy(draft: EditorDraft, strategy: TeamStrategySpec): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const exists = ext.teamStrategies.some(entry => entry.id === strategy.id)
+  const teamStrategies = exists
+    ? ext.teamStrategies.map(entry => (entry.id === strategy.id ? strategy : entry))
+    : [...ext.teamStrategies, strategy]
+  return { ...draft, extensions: { ...ext, teamStrategies } }
+}
+
+export function removeDraftTeamStrategy(draft: EditorDraft, strategyId: string): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const teamStrategies = ext.teamStrategies.filter(entry => entry.id !== strategyId)
+  if (teamStrategies.length === ext.teamStrategies.length) return draft
+  return { ...draft, extensions: { ...ext, teamStrategies } }
+}
+
+export function upsertDraftEmergenceRule(draft: EditorDraft, rule: CustomEmergenceRuleSpec): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const exists = ext.customEmergenceRules.some(entry => entry.id === rule.id)
+  const customEmergenceRules = exists
+    ? ext.customEmergenceRules.map(entry => (entry.id === rule.id ? rule : entry))
+    : [...ext.customEmergenceRules, rule]
+  return { ...draft, extensions: { ...ext, customEmergenceRules } }
+}
+
+export function removeDraftEmergenceRule(draft: EditorDraft, ruleId: string): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const customEmergenceRules = ext.customEmergenceRules.filter(entry => entry.id !== ruleId)
+  if (customEmergenceRules.length === ext.customEmergenceRules.length) return draft
+  return { ...draft, extensions: { ...ext, customEmergenceRules } }
+}
+
+export function updateDraftLongDuration(draft: EditorDraft, patch: Partial<LongDurationSpec>): EditorDraft {
+  const ext = ensureDraftExtensions(draft)
+  const nextLd: LongDurationSpec = { ...ext.longDuration, ...patch }
+  const nextTickLimit = nextLd.unlimited ? null : nextLd.tickLimit
+  const nextRuleset = draft.ruleset
+    ? {
+        ...draft.ruleset,
+        endConditions: {
+          ...draft.ruleset.endConditions,
+          tickLimit: nextTickLimit,
+          allowManualStop: nextLd.allowManualStop,
+        },
+      }
+    : undefined
+  return {
+    ...draft,
+    tickLimit: nextTickLimit,
+    extensions: { ...ext, longDuration: { ...nextLd, tickLimit: nextTickLimit } },
+    ...(nextRuleset !== undefined ? { ruleset: nextRuleset } : {}),
+  }
+}
 
 export function draftParticipantLimit(draft: EditorDraft): number {
   return Math.min(10, Math.max(2, draft.characters.length))

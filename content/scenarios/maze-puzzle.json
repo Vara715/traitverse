@@ -1,0 +1,1030 @@
+{
+  "kind": "configuration",
+  "configVersion": 1,
+  "seed": 20261220,
+  "traits": [
+    {
+      "id": "ego",
+      "name": "Ego",
+      "description": "Drives bold route choices and competitive commitment under pressure.",
+      "color": "#d55e00",
+      "modifiers": [
+        {
+          "dimension": "competitiveness",
+          "value": 0.6
+        },
+        {
+          "dimension": "riskTolerance",
+          "value": 0.35
+        }
+      ]
+    },
+    {
+      "id": "discipline",
+      "name": "Discipline",
+      "description": "Favors structured planning, checkpoint compliance, and impulse control.",
+      "color": "#0072b2",
+      "modifiers": [
+        {
+          "dimension": "planning",
+          "value": 0.65
+        },
+        {
+          "dimension": "selfControl",
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "id": "talent",
+      "name": "Talent",
+      "description": "Accelerates adaptation and pattern solving on unfamiliar obstacles.",
+      "color": "#cc79a7",
+      "modifiers": [
+        {
+          "dimension": "learningRate",
+          "value": 0.55
+        },
+        {
+          "dimension": "adaptability",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "hard_work",
+      "name": "Hard Work",
+      "description": "Sustains persistence and efficient pacing over longer routes.",
+      "color": "#009e73",
+      "modifiers": [
+        {
+          "dimension": "persistence",
+          "value": 0.65
+        },
+        {
+          "dimension": "resourceEfficiency",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "obsession",
+      "name": "Obsession",
+      "description": "Locks onto a single line and explores unconventional shortcuts.",
+      "color": "#6241ae",
+      "modifiers": [
+        {
+          "dimension": "creativity",
+          "value": 0.35
+        },
+        {
+          "dimension": "curiosity",
+          "value": 0.5
+        },
+        {
+          "dimension": "emotionalStability",
+          "value": -0.25
+        }
+      ]
+    },
+    {
+      "id": "motivation",
+      "name": "Motivation",
+      "description": "Supports morale recovery and cooperative team coordination.",
+      "color": "#e69f00",
+      "modifiers": [
+        {
+          "dimension": "emotionalStability",
+          "value": 0.45
+        },
+        {
+          "dimension": "cooperation",
+          "value": 0.35
+        }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "ada",
+      "name": "Ada",
+      "color": "#0072b2",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.35
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.65
+        }
+      ]
+    },
+    {
+      "id": "sol",
+      "name": "Sol",
+      "color": "#d55e00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.75
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.45
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.7
+        }
+      ]
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "color": "#009e73",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.3
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.75
+        }
+      ]
+    },
+    {
+      "id": "koda",
+      "name": "Koda",
+      "color": "#cc79a7",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.55
+        }
+      ]
+    },
+    {
+      "id": "lin",
+      "name": "Lin",
+      "color": "#6241ae",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.6
+        }
+      ]
+    },
+    {
+      "id": "vex",
+      "name": "Vex",
+      "color": "#e69f00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.5
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "name": "Walk",
+      "handler": "move",
+      "durationTicks": 1,
+      "energyCost": 0.004,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "wait",
+      "name": "Wait",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "read_maze_clue",
+      "name": "Inspect Maze Clue",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "clue_board"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "clue_board",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "clue_fact",
+            "value": false
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "clue_fact",
+          "value": true
+        },
+        {
+          "op": "changeStat",
+          "stat": "confidence",
+          "delta": 0.15
+        }
+      ]
+    },
+    {
+      "id": "claim_maze_key",
+      "name": "Claim Labyrinth Key",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "key_pedestal"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "key_pedestal",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "key_item",
+            "value": false
+          },
+          {
+            "op": "objectActive",
+            "objectId": "clue_fact",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "key_pedestal",
+          "value": false
+        },
+        {
+          "op": "setObjectActive",
+          "objectId": "key_item",
+          "value": true
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.1
+        }
+      ]
+    },
+    {
+      "id": "unlock_maze_gate",
+      "name": "Unlock Labyrinth Gate",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "key_lock"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "maze_gate",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "key_item",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "key_item",
+          "value": false
+        },
+        {
+          "op": "setObjectActive",
+          "objectId": "maze_gate",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "confidence",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "timed-passage--60--36--inner_seal",
+      "name": "Activate Timed Inner Seal",
+      "handler": "interact",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "timed_seal"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "timed_seal",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "seal_token",
+            "value": false
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "seal_token",
+          "value": true
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.15
+        }
+      ]
+    },
+    {
+      "id": "collect_mid_supply",
+      "name": "Collect Labyrinth Supply",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "supply_mid"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "supply_mid",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "supply_mid",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.3
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.1
+        }
+      ]
+    },
+    {
+      "id": "rest_maze_alcove",
+      "name": "Rest at Maze Alcove",
+      "handler": "rest",
+      "durationTicks": 6,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "rest_alcove"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "rest_alcove",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.3
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "social_request",
+      "name": "Request Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_offer",
+      "name": "Offer Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_share_clue",
+      "name": "Share Clue",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.002,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_acknowledge",
+      "name": "Acknowledge Message",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    }
+  ],
+  "scenario": {
+    "id": "maze-puzzle",
+    "name": "Labyrinth Key & Timed Gate",
+    "width": 120,
+    "height": 72,
+    "tickLimit": 2400,
+    "starts": [
+      {
+        "templateId": "ada",
+        "position": {
+          "x": 10,
+          "y": 11
+        }
+      },
+      {
+        "templateId": "sol",
+        "position": {
+          "x": 10,
+          "y": 21
+        }
+      },
+      {
+        "templateId": "mira",
+        "position": {
+          "x": 10,
+          "y": 31
+        }
+      },
+      {
+        "templateId": "koda",
+        "position": {
+          "x": 10,
+          "y": 41
+        }
+      },
+      {
+        "templateId": "lin",
+        "position": {
+          "x": 10,
+          "y": 51
+        }
+      },
+      {
+        "templateId": "vex",
+        "position": {
+          "x": 10,
+          "y": 61
+        }
+      }
+    ],
+    "objects": [
+      {
+        "id": "wall_north",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 70
+        },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_west",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 2
+        },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_east",
+        "kind": "wall",
+        "position": {
+          "x": 118,
+          "y": 2
+        },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m1",
+        "kind": "wall",
+        "position": {
+          "x": 24,
+          "y": 2
+        },
+        "width": 3,
+        "height": 24,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m2",
+        "kind": "wall",
+        "position": {
+          "x": 24,
+          "y": 46
+        },
+        "width": 3,
+        "height": 24,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m3",
+        "kind": "wall",
+        "position": {
+          "x": 42,
+          "y": 16
+        },
+        "width": 3,
+        "height": 20,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m4",
+        "kind": "wall",
+        "position": {
+          "x": 42,
+          "y": 48
+        },
+        "width": 3,
+        "height": 22,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m5",
+        "kind": "wall",
+        "position": {
+          "x": 58,
+          "y": 2
+        },
+        "width": 3,
+        "height": 18,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_m6",
+        "kind": "wall",
+        "position": {
+          "x": 58,
+          "y": 34
+        },
+        "width": 3,
+        "height": 22,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_vault_n",
+        "kind": "wall",
+        "position": {
+          "x": 78,
+          "y": 2
+        },
+        "width": 3,
+        "height": 26,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "maze_gate",
+        "kind": "gate",
+        "position": {
+          "x": 78,
+          "y": 28
+        },
+        "width": 3,
+        "height": 16,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_vault_s",
+        "kind": "wall",
+        "position": {
+          "x": 78,
+          "y": 44
+        },
+        "width": 3,
+        "height": 26,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "rest_alcove",
+        "kind": "rest",
+        "position": {
+          "x": 14,
+          "y": 33
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "rest_maze_alcove"
+        ]
+      },
+      {
+        "id": "clue_board",
+        "kind": "puzzle",
+        "position": {
+          "x": 31,
+          "y": 6
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "read_maze_clue"
+        ]
+      },
+      {
+        "id": "clue_fact",
+        "kind": "checkpoint",
+        "position": {
+          "x": 33,
+          "y": 14
+        },
+        "width": 2,
+        "height": 2,
+        "active": false,
+        "actionIds": []
+      },
+      {
+        "id": "key_pedestal",
+        "kind": "resource",
+        "position": {
+          "x": 31,
+          "y": 56
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "claim_maze_key"
+        ]
+      },
+      {
+        "id": "key_item",
+        "kind": "checkpoint",
+        "position": {
+          "x": 33,
+          "y": 64
+        },
+        "width": 2,
+        "height": 2,
+        "active": false,
+        "actionIds": []
+      },
+      {
+        "id": "timed_seal",
+        "kind": "puzzle",
+        "position": {
+          "x": 48,
+          "y": 8
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "timed-passage--60--36--inner_seal"
+        ]
+      },
+      {
+        "id": "seal_token",
+        "kind": "checkpoint",
+        "position": {
+          "x": 50,
+          "y": 16
+        },
+        "width": 2,
+        "height": 2,
+        "active": false,
+        "actionIds": []
+      },
+      {
+        "id": "supply_mid",
+        "kind": "resource",
+        "position": {
+          "x": 49,
+          "y": 56
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "collect_mid_supply"
+        ]
+      },
+      {
+        "id": "cp_mid",
+        "kind": "checkpoint",
+        "position": {
+          "x": 64,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "key_lock",
+        "kind": "switch",
+        "position": {
+          "x": 69,
+          "y": 33
+        },
+        "width": 6,
+        "height": 6,
+        "active": false,
+        "actionIds": [
+          "unlock_maze_gate"
+        ]
+      },
+      {
+        "id": "cp_vault",
+        "kind": "checkpoint",
+        "position": {
+          "x": 86,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "goal_finish",
+        "kind": "goal",
+        "position": {
+          "x": 106,
+          "y": 2
+        },
+        "width": 12,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "inspect_maze_clue",
+        "name": "Inspect the labyrinth clue board",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "clue_fact",
+          "value": true
+        }
+      },
+      {
+        "id": "claim_maze_key",
+        "name": "Claim the labyrinth key",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "key_item",
+          "value": true
+        }
+      },
+      {
+        "id": "solve_inner_seal",
+        "name": "Activate the timed inner seal",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "seal_token",
+          "value": true
+        }
+      },
+      {
+        "id": "open_maze_gate",
+        "name": "Unlock the sealed labyrinth gate",
+        "completeWhen": {
+          "op": "objectActive",
+          "objectId": "maze_gate",
+          "value": false
+        }
+      },
+      {
+        "id": "finish",
+        "name": "Exit the Labyrinth goal",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        }
+      }
+    ]
+  }
+}

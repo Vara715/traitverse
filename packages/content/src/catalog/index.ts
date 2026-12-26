@@ -82,3 +82,42 @@ export {
   createCuratedBundle,
   getCuratedScenario,
 } from './curatedCatalog'
+export {
+  CUSTOM_SANDBOX_CONFIGURATION,
+  CUSTOM_SANDBOX_MAP,
+  CUSTOM_SANDBOX_RULESET,
+  LONG_TERM_PROGRESSION_CONFIGURATION,
+  LONG_TERM_PROGRESSION_MAP,
+  LONG_TERM_PROGRESSION_RULESET,
+  MAZE_PUZZLE_CONFIGURATION,
+  MAZE_PUZZLE_MAP,
+  MAZE_PUZZLE_RULESET,
+  RESOURCE_COMPETITION_CONFIGURATION,
+  RESOURCE_COMPETITION_MAP,
+  RESOURCE_COMPETITION_RULESET,
+  RESOURCE_SURVIVAL_CONFIGURATION,
+  RESOURCE_SURVIVAL_MAP,
+  RESOURCE_SURVIVAL_RULESET,
+} from './extendedScenarios'
+export type {
+  CustomEmergencePack,
+  CustomEmergenceRuleSpec,
+  ExtensionSocialStrategyId,
+  ExtensionTimedObjectKind,
+  LongDurationSpec,
+  ModeMetadata,
+  ScenarioAuthoringExtensions,
+  ScenarioModeId,
+  TeamStrategySpec,
+  TimedObjectSpec,
+  ZoneRuleSpec,
+} from './extensions'
+export {
+  DEFAULT_CUSTOM_EMERGENCE_PACK,
+  EXTENSIONS_VERSION,
+  MODE_METADATA,
+  SCENARIO_EXTENSIONS_BY_ID,
+  SEVEN_MODE_IDS,
+  createDefaultExtensionsForMode,
+  validateScenarioExtensions,
+} from './extensions'

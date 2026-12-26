@@ -25,15 +25,21 @@ import {
   evaluateZoneInteractions,
   indexObjectsByContentId,
   isBlockingObject,
+  isTimedObjectOpen,
+  nextTimedObjectOpenTick,
   occupiesTeamSwitch,
   overlapsObject,
   passageIsOpen,
   passageWindow,
   puzzleGuardFailure,
   teamSwitchPrefix,
+  timedObjectPhase,
+  timedObjectWindowAt,
   timedPassageId,
+  validateActionDefinitionAuthoring,
   validateDeclarativePredicate,
   validateInteractionRule,
+  validateTimedObjectSpec,
 } from './index'
 import type { ActorState, InteractionRule, InteractionWorldState, WorldObjectState } from './index'
 import {
@@ -501,5 +507,42 @@ describe('puzzle interactions, timed passages, and team switches', () => {
     expect(state.find(o => o.contentId === 'key_one')?.active).toBe(false)
     expect(state.find(o => o.contentId === 'lever')?.active).toBe(true)
     expect(state.find(o => o.contentId === 'supply')?.active).toBe(false)
+  })
+
+  it('validates timed object schedules, phase offsets, and action authoring invariants', () => {
+    const spec = {
+      objectId: 'phase_gate',
+      actionId: 'timed-passage--60--20--phase_gate',
+      kind: 'passage' as const,
+      periodTicks: 60,
+      openTicks: 20,
+      phaseOffsetTicks: 15,
+      respawnCooldownTicks: 0,
+    }
+    expect(validateTimedObjectSpec(spec, new Set(['phase_gate']), new Set(['timed-passage--60--20--phase_gate'])).ok).toBe(true)
+    expect(validateTimedObjectSpec({ ...spec, phaseOffsetTicks: 60 }).ok).toBe(false)
+    expect(validateTimedObjectSpec({ ...spec, openTicks: 61 }).ok).toBe(false)
+
+    // With offset 15: tick 0 -> phase 15 (open), tick 5 -> phase 20 (closed), tick 45 -> phase 0 (open).
+    expect(timedObjectPhase(spec, 0)).toBe(15)
+    expect(isTimedObjectOpen(spec, 0)).toBe(true)
+    expect(isTimedObjectOpen(spec, 5)).toBe(false)
+    expect(nextTimedObjectOpenTick(spec, 5)).toBe(45)
+    expect(timedObjectWindowAt(spec, 5)?.cycleIndex).toBe(0)
+    expect(isTimedObjectOpen(spec, 45)).toBe(true)
+
+    const validAction = timedPassage({ id: 'phase_gate', targetId: 'phase_gate', periodTicks: 60, openTicks: 20, tokenId: 'token_a' }).definition
+    expect(validateActionDefinitionAuthoring(validAction, new Set(['phase_gate', 'token_a'])).ok).toBe(true)
+    expect(validateActionDefinitionAuthoring({ ...validAction, id: 'timed-passage--60--0--phase_gate' }).ok).toBe(false)
+    expect(validateActionDefinitionAuthoring(validAction, new Set(['phase_gate'])).ok).toBe(false)
+
+    const swAction = teamSwitch('vault', 'vault_gate').definition
+    expect(validateActionDefinitionAuthoring(swAction, new Set(['vault_gate']), [
+      { contentId: 'plate_a', kind: 'switch', actionIds: [swAction.id] },
+      { contentId: 'plate_b', kind: 'switch', actionIds: [swAction.id] },
+    ]).ok).toBe(true)
+    expect(validateActionDefinitionAuthoring(swAction, new Set(['vault_gate']), [
+      { contentId: 'plate_a', kind: 'switch', actionIds: [swAction.id] },
+    ]).ok).toBe(false)
   })
 })

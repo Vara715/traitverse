@@ -1,0 +1,109 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "coop-gate-rules",
+  "name": "Cooperative Gate Arena Rules",
+  "primaryMode": "teamObjective",
+  "teams": [
+    {
+      "id": "cobalt",
+      "name": "Cobalt Squad",
+      "memberTemplateIds": [
+        "ada",
+        "mira",
+        "lin"
+      ]
+    },
+    {
+      "id": "amber",
+      "name": "Amber Squad",
+      "memberTemplateIds": [
+        "sol",
+        "koda",
+        "vex"
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "open_coop_gate",
+      "name": "Open the cooperative gate together",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "coop_gate",
+        "value": false
+      },
+      "points": 25,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "reach_east",
+      "name": "Enter the east corridor",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "cp_east"
+      },
+      "points": 25,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Cross the Cooperative Gate goal",
+      "mode": "teamObjective",
+      "required": true,
+      "terminal": true,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 100,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": {
+        "aggregation": "allMembers",
+        "quorumCount": null,
+        "requireActiveOnly": false
+      },
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": false,
+    "maxRecoveriesPerParticipant": 0,
+    "windowTicks": null,
+    "cooldownTicks": 0,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": null
+  },
+  "endConditions": {
+    "tickLimit": 1800,
+    "allowManualStop": true,
+    "completionCondition": "allActiveFinished",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

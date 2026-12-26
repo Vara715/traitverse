@@ -1,0 +1,551 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "resource-survival",
+  "name": "Resource-Management Survival",
+  "description": "Scarce rations, rest shelters, a supply purifier, depletion elimination rules, and recovery pads feeding into last-active standings and sanctuary extraction.",
+  "width": 96,
+  "height": 64,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Slot 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 10
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Slot 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 18
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Slot 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 26
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Slot 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 34
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Slot 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 42
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Slot 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 50
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 14
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 22
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 38
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 96,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 62
+      },
+      "width": 96,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 60,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 94,
+        "y": 2
+      },
+      "width": 2,
+      "height": 60,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_nw",
+      "kind": "wall",
+      "position": {
+        "x": 28,
+        "y": 16
+      },
+      "width": 3,
+      "height": 14,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_sw",
+      "kind": "wall",
+      "position": {
+        "x": 28,
+        "y": 36
+      },
+      "width": 3,
+      "height": 14,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_mid_n",
+      "kind": "wall",
+      "position": {
+        "x": 52,
+        "y": 2
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_mid_s",
+      "kind": "wall",
+      "position": {
+        "x": 52,
+        "y": 46
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_shelter",
+      "kind": "wall",
+      "position": {
+        "x": 70,
+        "y": 22
+      },
+      "width": 3,
+      "height": 20,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "rest_west",
+      "kind": "rest",
+      "position": {
+        "x": 16,
+        "y": 29
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_west_camp"
+      ]
+    },
+    {
+      "id": "ration_nw",
+      "kind": "resource",
+      "position": {
+        "x": 20,
+        "y": 8
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_ration_nw"
+      ]
+    },
+    {
+      "id": "ration_sw",
+      "kind": "resource",
+      "position": {
+        "x": 20,
+        "y": 50
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_ration_sw"
+      ]
+    },
+    {
+      "id": "puzzle_water",
+      "kind": "puzzle",
+      "position": {
+        "x": 38,
+        "y": 12
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "solve_purifier"
+      ]
+    },
+    {
+      "id": "ration_center",
+      "kind": "resource",
+      "position": {
+        "x": 40,
+        "y": 30
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_ration_center"
+      ]
+    },
+    {
+      "id": "cp_forage",
+      "kind": "checkpoint",
+      "position": {
+        "x": 46,
+        "y": 2
+      },
+      "width": 3,
+      "height": 60,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "ration_east",
+      "kind": "resource",
+      "position": {
+        "x": 60,
+        "y": 12
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_ration_east"
+      ]
+    },
+    {
+      "id": "rest_shelter",
+      "kind": "rest",
+      "position": {
+        "x": 58,
+        "y": 44
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_east_shelter"
+      ]
+    },
+    {
+      "id": "cp_shelter",
+      "kind": "checkpoint",
+      "position": {
+        "x": 76,
+        "y": 2
+      },
+      "width": 3,
+      "height": 60,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 84,
+        "y": 2
+      },
+      "width": 10,
+      "height": 60,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_forage",
+    "cp_shelter"
+  ],
+  "laneCheckpointIds": [
+    "cp_forage"
+  ],
+  "convergenceCheckpointId": "cp_shelter",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "center_forage_line",
+      "name": "Center Forage Line",
+      "description": "Rest at camp, collect the center ration, and push through the central shelter gap.",
+      "difficulty": "medium",
+      "estimatedLength": 88,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_forage",
+        "cp_shelter"
+      ],
+      "objectIds": [
+        "rest_west",
+        "ration_center",
+        "cp_forage",
+        "cp_shelter",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 34
+        },
+        {
+          "x": 19,
+          "y": 32
+        },
+        {
+          "x": 42,
+          "y": 32
+        },
+        {
+          "x": 62,
+          "y": 32
+        },
+        {
+          "x": 66,
+          "y": 14
+        },
+        {
+          "x": 77.5,
+          "y": 14
+        },
+        {
+          "x": 89,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "id": "north_ration_flank",
+      "name": "North Ration Flank",
+      "description": "Forage the north-west ration and supply purifier before looping to sanctuary.",
+      "difficulty": "hard",
+      "estimatedLength": 96,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_forage",
+        "cp_shelter"
+      ],
+      "objectIds": [
+        "ration_nw",
+        "puzzle_water",
+        "ration_east",
+        "cp_forage",
+        "cp_shelter",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 22,
+          "y": 10
+        },
+        {
+          "x": 38,
+          "y": 10
+        },
+        {
+          "x": 47.5,
+          "y": 22
+        },
+        {
+          "x": 62,
+          "y": 22
+        },
+        {
+          "x": 66,
+          "y": 14
+        },
+        {
+          "x": 77.5,
+          "y": 14
+        },
+        {
+          "x": 89,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "id": "south_shelter_flank",
+      "name": "South Shelter Flank",
+      "description": "Secure the south-west ration and recover at the east shelter pad before extraction.",
+      "difficulty": "easy",
+      "estimatedLength": 98,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_forage",
+        "cp_shelter"
+      ],
+      "objectIds": [
+        "ration_sw",
+        "rest_shelter",
+        "cp_forage",
+        "cp_shelter",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 50
+        },
+        {
+          "x": 22,
+          "y": 55
+        },
+        {
+          "x": 47.5,
+          "y": 55
+        },
+        {
+          "x": 47.5,
+          "y": 40
+        },
+        {
+          "x": 61,
+          "y": 40
+        },
+        {
+          "x": 66,
+          "y": 52
+        },
+        {
+          "x": 77.5,
+          "y": 52
+        },
+        {
+          "x": 89,
+          "y": 52
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 3600,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "lastActive"
+  }
+}

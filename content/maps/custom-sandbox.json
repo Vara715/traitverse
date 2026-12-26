@@ -1,0 +1,483 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "custom-sandbox",
+  "name": "Custom Sandbox Arena",
+  "description": "Explicit unlimited-run sandbox (tickLimit: null, completionCondition: never) combining twin switch plates, timed window, puzzle, supplies, recovery pad, and editable rules.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 11
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 21
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 31
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 41
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 51
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 61
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 16
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 26
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 56
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 70
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 118,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_div_n",
+      "kind": "wall",
+      "position": {
+        "x": 52,
+        "y": 2
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "sandbox_gate",
+      "kind": "gate",
+      "position": {
+        "x": 52,
+        "y": 24
+      },
+      "width": 3,
+      "height": 16,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_div_s",
+      "kind": "wall",
+      "position": {
+        "x": 52,
+        "y": 48
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "timed_window",
+      "kind": "puzzle",
+      "position": {
+        "x": 22,
+        "y": 8
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "timed-passage--90--45--sandbox_window"
+      ]
+    },
+    {
+      "id": "window_token",
+      "kind": "checkpoint",
+      "position": {
+        "x": 24,
+        "y": 4
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "plate_north",
+      "kind": "switch",
+      "position": {
+        "x": 32,
+        "y": 16
+      },
+      "width": 5,
+      "height": 5,
+      "active": false,
+      "actionIds": [
+        "team-switch--sandbox_gate"
+      ]
+    },
+    {
+      "id": "plate_south",
+      "kind": "switch",
+      "position": {
+        "x": 32,
+        "y": 44
+      },
+      "width": 5,
+      "height": 5,
+      "active": false,
+      "actionIds": [
+        "team-switch--sandbox_gate"
+      ]
+    },
+    {
+      "id": "sandbox_rest",
+      "kind": "rest",
+      "position": {
+        "x": 22,
+        "y": 56
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_sandbox_pad"
+      ]
+    },
+    {
+      "id": "cp_west",
+      "kind": "checkpoint",
+      "position": {
+        "x": 40,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "sandbox_puzzle",
+      "kind": "puzzle",
+      "position": {
+        "x": 68,
+        "y": 12
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "solve_sandbox_puzzle"
+      ]
+    },
+    {
+      "id": "sandbox_supply_a",
+      "kind": "resource",
+      "position": {
+        "x": 68,
+        "y": 32
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_sandbox_supply_a"
+      ]
+    },
+    {
+      "id": "sandbox_supply_b",
+      "kind": "resource",
+      "position": {
+        "x": 68,
+        "y": 54
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_sandbox_supply_b"
+      ]
+    },
+    {
+      "id": "cp_east",
+      "kind": "checkpoint",
+      "position": {
+        "x": 84,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 108,
+        "y": 2
+      },
+      "width": 10,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_west",
+    "cp_east"
+  ],
+  "laneCheckpointIds": [
+    "cp_west"
+  ],
+  "convergenceCheckpointId": "cp_east",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "sandbox_twin_gate",
+      "name": "Twin-Plate Center Gate",
+      "description": "Open the center twin-plate gate together to access east sandbox features directly.",
+      "difficulty": "medium",
+      "estimatedLength": 106,
+      "requiresSwitchId": "plate_north",
+      "checkpointIds": [
+        "cp_west",
+        "cp_east"
+      ],
+      "objectIds": [
+        "plate_north",
+        "plate_south",
+        "sandbox_gate",
+        "sandbox_supply_a",
+        "cp_west",
+        "cp_east",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 21
+        },
+        {
+          "x": 34.5,
+          "y": 18.5
+        },
+        {
+          "x": 41.5,
+          "y": 32
+        },
+        {
+          "x": 53.5,
+          "y": 32
+        },
+        {
+          "x": 70,
+          "y": 34
+        },
+        {
+          "x": 85.5,
+          "y": 34
+        },
+        {
+          "x": 113,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "id": "sandbox_south_bypass",
+      "name": "Open South Bypass",
+      "description": "Solo-accessible corridor around the south side of the gate divider.",
+      "difficulty": "easy",
+      "estimatedLength": 112,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_west",
+        "cp_east"
+      ],
+      "objectIds": [
+        "sandbox_rest",
+        "sandbox_supply_b",
+        "cp_west",
+        "cp_east",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 51
+        },
+        {
+          "x": 25,
+          "y": 44
+        },
+        {
+          "x": 41.5,
+          "y": 44
+        },
+        {
+          "x": 53.5,
+          "y": 44
+        },
+        {
+          "x": 70,
+          "y": 44
+        },
+        {
+          "x": 85.5,
+          "y": 44
+        },
+        {
+          "x": 113,
+          "y": 44
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": null,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "never"
+  }
+}

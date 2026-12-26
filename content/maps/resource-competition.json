@@ -1,0 +1,563 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "resource-competition",
+  "name": "Resource Competition Arena",
+  "description": "Symmetric arena with contested central supply nodes, timed jackpot node, flank resources, bonus puzzle, and score rankings that preserve exact ties.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 11
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 21
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 31
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 41
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 51
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 61
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 16
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 26
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 56
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 70
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 118,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_n_div",
+      "kind": "wall",
+      "position": {
+        "x": 36,
+        "y": 18
+      },
+      "width": 22,
+      "height": 3,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s_div",
+      "kind": "wall",
+      "position": {
+        "x": 36,
+        "y": 51
+      },
+      "width": 22,
+      "height": 3,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_center_n",
+      "kind": "wall",
+      "position": {
+        "x": 56,
+        "y": 21
+      },
+      "width": 3,
+      "height": 9,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_center_s",
+      "kind": "wall",
+      "position": {
+        "x": 56,
+        "y": 42
+      },
+      "width": 3,
+      "height": 9,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_e_baffle",
+      "kind": "wall",
+      "position": {
+        "x": 84,
+        "y": 24
+      },
+      "width": 3,
+      "height": 24,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "rest_west",
+      "kind": "rest",
+      "position": {
+        "x": 20,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_west_hub"
+      ]
+    },
+    {
+      "id": "res_alpha",
+      "kind": "resource",
+      "position": {
+        "x": 42,
+        "y": 8
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_alpha"
+      ]
+    },
+    {
+      "id": "res_beta",
+      "kind": "resource",
+      "position": {
+        "x": 64,
+        "y": 8
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_beta"
+      ]
+    },
+    {
+      "id": "res_core_n",
+      "kind": "resource",
+      "position": {
+        "x": 46,
+        "y": 26
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_core_n"
+      ]
+    },
+    {
+      "id": "res_core_s",
+      "kind": "resource",
+      "position": {
+        "x": 46,
+        "y": 42
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_core_s"
+      ]
+    },
+    {
+      "id": "res_gamma",
+      "kind": "resource",
+      "position": {
+        "x": 42,
+        "y": 60
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_gamma"
+      ]
+    },
+    {
+      "id": "res_delta",
+      "kind": "resource",
+      "position": {
+        "x": 64,
+        "y": 60
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_delta"
+      ]
+    },
+    {
+      "id": "res_jackpot",
+      "kind": "resource",
+      "position": {
+        "x": 68,
+        "y": 34
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_jackpot"
+      ]
+    },
+    {
+      "id": "puzzle_east",
+      "kind": "puzzle",
+      "position": {
+        "x": 70,
+        "y": 12
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "solve_east_puzzle"
+      ]
+    },
+    {
+      "id": "cp_mid",
+      "kind": "checkpoint",
+      "position": {
+        "x": 78,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "cp_final",
+      "kind": "checkpoint",
+      "position": {
+        "x": 96,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 108,
+        "y": 2
+      },
+      "width": 10,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_mid",
+    "cp_final"
+  ],
+  "laneCheckpointIds": [
+    "cp_mid"
+  ],
+  "convergenceCheckpointId": "cp_final",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "center_jackpot_rush",
+      "name": "Center Jackpot Rush",
+      "description": "Contest the core nodes, pass through the center window to claim the jackpot, and sprint north around the east baffle.",
+      "difficulty": "hard",
+      "estimatedLength": 112,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_mid",
+        "cp_final"
+      ],
+      "objectIds": [
+        "res_core_n",
+        "res_jackpot",
+        "cp_mid",
+        "cp_final",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 31
+        },
+        {
+          "x": 30,
+          "y": 36
+        },
+        {
+          "x": 48,
+          "y": 36
+        },
+        {
+          "x": 70,
+          "y": 36
+        },
+        {
+          "x": 79.5,
+          "y": 16
+        },
+        {
+          "x": 97.5,
+          "y": 16
+        },
+        {
+          "x": 113,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "north_node_sweep",
+      "name": "North Node Sweep",
+      "description": "Chain both north flank nodes and the bonus puzzle before merging to finish.",
+      "difficulty": "medium",
+      "estimatedLength": 108,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_mid",
+        "cp_final"
+      ],
+      "objectIds": [
+        "res_alpha",
+        "res_beta",
+        "puzzle_east",
+        "cp_mid",
+        "cp_final",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 11
+        },
+        {
+          "x": 44,
+          "y": 10
+        },
+        {
+          "x": 66,
+          "y": 10
+        },
+        {
+          "x": 79.5,
+          "y": 14
+        },
+        {
+          "x": 97.5,
+          "y": 14
+        },
+        {
+          "x": 113,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "id": "south_node_sweep",
+      "name": "South Node Sweep",
+      "description": "Secure both south flank supply nodes before cutting around the southern side of the east baffle.",
+      "difficulty": "easy",
+      "estimatedLength": 108,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_mid",
+        "cp_final"
+      ],
+      "objectIds": [
+        "res_gamma",
+        "res_delta",
+        "cp_mid",
+        "cp_final",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 61
+        },
+        {
+          "x": 44,
+          "y": 62
+        },
+        {
+          "x": 66,
+          "y": 62
+        },
+        {
+          "x": 79.5,
+          "y": 58
+        },
+        {
+          "x": 97.5,
+          "y": 58
+        },
+        {
+          "x": 113,
+          "y": 58
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 2400,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}

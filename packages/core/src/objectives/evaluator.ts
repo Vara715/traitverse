@@ -1,6 +1,7 @@
 import type { AgentId, RunId } from '@traitverse/schema/shared'
 import { evaluatePredicate, indexObjectsByContentId, resolveBudget } from '../interactions/predicate'
 import type { ActorState, InteractionWorldState } from '../interactions/types'
+import { compactObjectiveEventLog } from './longDuration'
 import { deriveRankings, toSchemaEvents } from './rankings'
 import { validateObjectiveRuleset } from './validation'
 import type {
@@ -65,6 +66,7 @@ export function createObjectiveState(
   runId: RunId,
   ruleset: ObjectiveRuleset,
   roster: readonly ParticipantRosterEntry[],
+  options?: { readonly maxRecordedEvents?: number | undefined },
 ): ObjectiveRuntimeState {
   const teamByMember = new Map<AgentId, string>()
   for (const team of ruleset.teams) {
@@ -99,7 +101,27 @@ export function createObjectiveState(
     participants,
     completedTeamObjectives: new Set<string>(),
     recordedEvents: [],
+    ...(options?.maxRecordedEvents !== undefined ? { maxRecordedEvents: options.maxRecordedEvents } : {}),
+    compactedEventsDropped: 0,
   }
+}
+
+function appendRecordedEvents(
+  state: ObjectiveRuntimeState,
+  emitted: readonly ObjectiveEvent[],
+  overrideCap?: number,
+): { readonly recordedEvents: readonly ObjectiveEvent[]; readonly compactedEventsDropped: number } {
+  const prevDropped = state.compactedEventsDropped ?? 0
+  if (emitted.length === 0) {
+    return { recordedEvents: state.recordedEvents, compactedEventsDropped: prevDropped }
+  }
+  const combined = [...state.recordedEvents, ...emitted]
+  const cap = overrideCap ?? state.maxRecordedEvents
+  if (cap !== undefined && combined.length > cap) {
+    const compacted = compactObjectiveEventLog(combined, cap)
+    return { recordedEvents: compacted.events, compactedEventsDropped: prevDropped + compacted.droppedCount }
+  }
+  return { recordedEvents: combined, compactedEventsDropped: prevDropped }
 }
 
 function getRequiredObjectiveIds(ruleset: ObjectiveRuleset): readonly string[] {
@@ -264,7 +286,7 @@ export function evaluateObjectivesTick(
         }
       }
     }
-    const recordedEvents = [...state.recordedEvents, ...emitted]
+    const { recordedEvents, compactedEventsDropped } = appendRecordedEvents(state, emitted, options?.maxRecordedEvents)
     const nextState: ObjectiveRuntimeState = {
       runId: state.runId,
       lastTick: world.tick,
@@ -275,6 +297,10 @@ export function evaluateObjectivesTick(
       participants: draftParticipants,
       completedTeamObjectives: draftCompletedTeam,
       recordedEvents,
+      ...(state.maxRecordedEvents !== undefined || options?.maxRecordedEvents !== undefined
+        ? { maxRecordedEvents: options?.maxRecordedEvents ?? state.maxRecordedEvents }
+        : {}),
+      compactedEventsDropped,
     }
     return {
       state: nextState,
@@ -661,7 +687,7 @@ export function evaluateObjectivesTick(
     return finalizeEnded('tickLimit')
   }
 
-  const recordedEvents = [...state.recordedEvents, ...emitted]
+  const { recordedEvents, compactedEventsDropped } = appendRecordedEvents(state, emitted, options?.maxRecordedEvents)
   const nextState: ObjectiveRuntimeState = {
     runId: state.runId,
     lastTick: world.tick,
@@ -672,6 +698,10 @@ export function evaluateObjectivesTick(
     participants: draftParticipants,
     completedTeamObjectives: draftCompletedTeam,
     recordedEvents,
+    ...(state.maxRecordedEvents !== undefined || options?.maxRecordedEvents !== undefined
+      ? { maxRecordedEvents: options?.maxRecordedEvents ?? state.maxRecordedEvents }
+      : {}),
+    compactedEventsDropped,
   }
 
   return {

@@ -1,13 +1,25 @@
 import type {
   ActionDefinition,
+  CatalogCompletionCondition,
+  CatalogObjectiveMode,
+  CatalogTiePolicy,
   CharacterTemplate,
   Configuration,
+  CourseRecoverySpec,
   CourseRulesetSpec,
   CourseTeamSpec,
   Objective,
   TraitDefinition,
   WorldObject,
 } from '@traitverse/content/catalog/types'
+import type {
+  CustomEmergenceRuleSpec,
+  LongDurationSpec,
+  ScenarioAuthoringExtensions,
+  TeamStrategySpec,
+  TimedObjectSpec,
+  ZoneRuleSpec,
+} from '@traitverse/content/catalog/extensions'
 import type { ValidationIssue, ValidationOptions, ValidationResult } from '@traitverse/content/validation/index'
 import type { Point } from '@traitverse/content/validation/index'
 
@@ -59,6 +71,7 @@ export interface EditorDraft {
   readonly objectives: readonly Objective[]
   readonly ruleset?: CourseRulesetSpec
   readonly teams?: readonly CourseTeamSpec[]
+  readonly extensions?: ScenarioAuthoringExtensions
 }
 
 export type EditorSelection =
@@ -135,6 +148,28 @@ export type EditorAction =
   | { readonly type: 'update-settings'; readonly patch: EditorDraftSettingsPatch }
   | { readonly type: 'link-switch'; readonly switchId: string; readonly gateId: string | null }
   | { readonly type: 'set-finish-goal'; readonly goalId: string }
+  | { readonly type: 'update-ruleset'; readonly ruleset: CourseRulesetSpec | undefined }
+  | { readonly type: 'update-teams'; readonly teams: readonly CourseTeamSpec[] }
+  | { readonly type: 'update-extensions'; readonly extensions: ScenarioAuthoringExtensions | undefined }
+  | { readonly type: 'set-primary-mode'; readonly mode: CatalogObjectiveMode }
+  | { readonly type: 'update-end-conditions'; readonly patch: Partial<{
+      readonly tickLimit: number | null
+      readonly allowManualStop: boolean
+      readonly completionCondition: CatalogCompletionCondition
+      readonly tiePolicy: CatalogTiePolicy
+      readonly scoreTieBreaker: 'tie' | 'earlierLastScoreTick' | 'higherProgress'
+      readonly progressTieBreaker: 'tie' | 'earlierTick'
+    }> }
+  | { readonly type: 'update-recovery-policy'; readonly patch: Partial<CourseRecoverySpec> }
+  | { readonly type: 'upsert-timed-object'; readonly item: TimedObjectSpec }
+  | { readonly type: 'remove-timed-object'; readonly objectId: string }
+  | { readonly type: 'upsert-zone-rule'; readonly rule: ZoneRuleSpec }
+  | { readonly type: 'remove-zone-rule'; readonly ruleId: string }
+  | { readonly type: 'upsert-team-strategy'; readonly strategy: TeamStrategySpec }
+  | { readonly type: 'remove-team-strategy'; readonly strategyId: string }
+  | { readonly type: 'upsert-emergence-rule'; readonly rule: CustomEmergenceRuleSpec }
+  | { readonly type: 'remove-emergence-rule'; readonly ruleId: string }
+  | { readonly type: 'update-long-duration'; readonly patch: Partial<LongDurationSpec> }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' }
   | { readonly type: 'start-test-play'; readonly options?: ValidationOptions }

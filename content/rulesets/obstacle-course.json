@@ -1,0 +1,176 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "obstacle-course-completionorder",
+  "name": "Tri-Lane Obstacle Course (completionOrder)",
+  "primaryMode": "completionOrder",
+  "objectives": [
+    {
+      "id": "course_progress",
+      "name": "Advance through course checkpoints",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 20,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [
+        {
+          "id": "lane_cp",
+          "label": "Lane Checkpoint",
+          "weight": 40,
+          "when": {
+            "op": "any",
+            "children": [
+              {
+                "op": "atObject",
+                "objectId": "cp_north"
+              },
+              {
+                "op": "atObject",
+                "objectId": "cp_center"
+              },
+              {
+                "op": "atObject",
+                "objectId": "cp_south"
+              }
+            ]
+          }
+        },
+        {
+          "id": "merge_cp",
+          "label": "Convergence Checkpoint",
+          "weight": 30,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_merge"
+          }
+        },
+        {
+          "id": "goal",
+          "label": "Finish Goal",
+          "weight": 30,
+          "when": {
+            "op": "atObject",
+            "objectId": "goal_finish"
+          }
+        }
+      ],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "unlock_north_gate",
+      "name": "Unlock the north shortcut gate",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "all",
+        "children": [
+          {
+            "op": "objectActive",
+            "objectId": "switch_north",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "gate_north",
+            "value": false
+          }
+        ]
+      },
+      "points": 30,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "solve_puzzle",
+      "name": "Solve the center puzzle",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "puzzle_center",
+        "value": false
+      },
+      "points": 40,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Cross the obstacle course goal",
+      "mode": "completionOrder",
+      "required": true,
+      "terminal": true,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 100,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "teams": [
+    {
+      "id": "cobalt",
+      "name": "Cobalt Squad",
+      "memberTemplateIds": [
+        "ada",
+        "mira",
+        "lin"
+      ]
+    },
+    {
+      "id": "amber",
+      "name": "Amber Squad",
+      "memberTemplateIds": [
+        "sol",
+        "koda",
+        "vex"
+      ]
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": false,
+    "maxRecoveriesPerParticipant": 0,
+    "windowTicks": null,
+    "cooldownTicks": 0,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": null
+  },
+  "endConditions": {
+    "tickLimit": 1800,
+    "allowManualStop": true,
+    "completionCondition": "allActiveFinished",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

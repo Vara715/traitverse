@@ -1,0 +1,1139 @@
+{
+  "kind": "configuration",
+  "configVersion": 1,
+  "seed": 20261220,
+  "traits": [
+    {
+      "id": "ego",
+      "name": "Ego",
+      "description": "Drives bold route choices and competitive commitment under pressure.",
+      "color": "#d55e00",
+      "modifiers": [
+        {
+          "dimension": "competitiveness",
+          "value": 0.6
+        },
+        {
+          "dimension": "riskTolerance",
+          "value": 0.35
+        }
+      ]
+    },
+    {
+      "id": "discipline",
+      "name": "Discipline",
+      "description": "Favors structured planning, checkpoint compliance, and impulse control.",
+      "color": "#0072b2",
+      "modifiers": [
+        {
+          "dimension": "planning",
+          "value": 0.65
+        },
+        {
+          "dimension": "selfControl",
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "id": "talent",
+      "name": "Talent",
+      "description": "Accelerates adaptation and pattern solving on unfamiliar obstacles.",
+      "color": "#cc79a7",
+      "modifiers": [
+        {
+          "dimension": "learningRate",
+          "value": 0.55
+        },
+        {
+          "dimension": "adaptability",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "hard_work",
+      "name": "Hard Work",
+      "description": "Sustains persistence and efficient pacing over longer routes.",
+      "color": "#009e73",
+      "modifiers": [
+        {
+          "dimension": "persistence",
+          "value": 0.65
+        },
+        {
+          "dimension": "resourceEfficiency",
+          "value": 0.45
+        }
+      ]
+    },
+    {
+      "id": "obsession",
+      "name": "Obsession",
+      "description": "Locks onto a single line and explores unconventional shortcuts.",
+      "color": "#6241ae",
+      "modifiers": [
+        {
+          "dimension": "creativity",
+          "value": 0.35
+        },
+        {
+          "dimension": "curiosity",
+          "value": 0.5
+        },
+        {
+          "dimension": "emotionalStability",
+          "value": -0.25
+        }
+      ]
+    },
+    {
+      "id": "motivation",
+      "name": "Motivation",
+      "description": "Supports morale recovery and cooperative team coordination.",
+      "color": "#e69f00",
+      "modifiers": [
+        {
+          "dimension": "emotionalStability",
+          "value": 0.45
+        },
+        {
+          "dimension": "cooperation",
+          "value": 0.35
+        }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "id": "ada",
+      "name": "Ada",
+      "color": "#0072b2",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.35
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.65
+        }
+      ]
+    },
+    {
+      "id": "sol",
+      "name": "Sol",
+      "color": "#d55e00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.75
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.45
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.7
+        }
+      ]
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "color": "#009e73",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.85
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.3
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.75
+        }
+      ]
+    },
+    {
+      "id": "koda",
+      "name": "Koda",
+      "color": "#cc79a7",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.55
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.55
+        }
+      ]
+    },
+    {
+      "id": "lin",
+      "name": "Lin",
+      "color": "#6241ae",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.5
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.6
+        }
+      ]
+    },
+    {
+      "id": "vex",
+      "name": "Vex",
+      "color": "#e69f00",
+      "traits": [
+        {
+          "traitId": "ego",
+          "intensity": 0.7
+        },
+        {
+          "traitId": "discipline",
+          "intensity": 0.4
+        },
+        {
+          "traitId": "talent",
+          "intensity": 0.65
+        },
+        {
+          "traitId": "hard_work",
+          "intensity": 0.6
+        },
+        {
+          "traitId": "obsession",
+          "intensity": 0.8
+        },
+        {
+          "traitId": "motivation",
+          "intensity": 0.5
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "name": "Walk",
+      "handler": "move",
+      "durationTicks": 1,
+      "energyCost": 0.003,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "wait",
+      "name": "Wait",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "timed-passage--120--60--phase_one_seal",
+      "name": "Attune Phase One Seal",
+      "handler": "interact",
+      "durationTicks": 2,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "phase_one_seal"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "phase_one_seal",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "phase_one_done",
+            "value": false
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "phase_one_done",
+          "value": true
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.15
+        }
+      ]
+    },
+    {
+      "id": "timed-passage--180--90--phase_two_seal",
+      "name": "Attune Phase Two Seal",
+      "handler": "interact",
+      "durationTicks": 2,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "phase_two_seal"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "phase_two_seal",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "phase_two_done",
+            "value": false
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "phase_two_done",
+          "value": true
+        },
+        {
+          "op": "changeStat",
+          "stat": "confidence",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "collect_res_stage_1",
+      "name": "Collect Stage 1 Supply",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "res_stage_1"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "res_stage_1",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "res_stage_1",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.25
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.1
+        }
+      ]
+    },
+    {
+      "id": "collect_res_stage_2",
+      "name": "Collect Stage 2 Supply",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "res_stage_2"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "res_stage_2",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "res_stage_2",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.25
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.1
+        }
+      ]
+    },
+    {
+      "id": "collect_res_stage_3",
+      "name": "Collect Stage 3 Supply",
+      "handler": "interact",
+      "durationTicks": 3,
+      "energyCost": 0.01,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "res_stage_3"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "res_stage_3",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "res_stage_3",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.25
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.1
+        }
+      ]
+    },
+    {
+      "id": "solve_stage_2_trial",
+      "name": "Solve Stage 2 Trial",
+      "handler": "interact",
+      "durationTicks": 8,
+      "energyCost": 0.03,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "puzzle_stage_2"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "puzzle_stage_2",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "setObjectActive",
+          "objectId": "puzzle_stage_2",
+          "value": false
+        },
+        {
+          "op": "changeStat",
+          "stat": "confidence",
+          "delta": 0.2
+        },
+        {
+          "op": "changeStat",
+          "stat": "morale",
+          "delta": 0.15
+        }
+      ]
+    },
+    {
+      "id": "rest_stage_1_pad",
+      "name": "Recover at Stage 1 Pad",
+      "handler": "rest",
+      "durationTicks": 8,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "rest_stage_1"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "rest_stage_1",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.4
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "rest_stage_2_pad",
+      "name": "Recover at Stage 2 Pad",
+      "handler": "rest",
+      "durationTicks": 8,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "rest_stage_2"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "rest_stage_2",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.4
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "rest_stage_3_pad",
+      "name": "Recover at Stage 3 Pad",
+      "handler": "rest",
+      "durationTicks": 8,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "all",
+        "children": [
+          {
+            "op": "atObject",
+            "objectId": "rest_stage_3"
+          },
+          {
+            "op": "objectActive",
+            "objectId": "rest_stage_3",
+            "value": true
+          }
+        ]
+      },
+      "effects": [
+        {
+          "op": "changeStat",
+          "stat": "energy",
+          "delta": 0.4
+        },
+        {
+          "op": "changeStat",
+          "stat": "focus",
+          "delta": 0.2
+        }
+      ]
+    },
+    {
+      "id": "social_request",
+      "name": "Request Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_offer",
+      "name": "Offer Help",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.005,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_share_clue",
+      "name": "Share Clue",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0.002,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    },
+    {
+      "id": "social_acknowledge",
+      "name": "Acknowledge Message",
+      "handler": "wait",
+      "durationTicks": 1,
+      "energyCost": 0,
+      "interruptible": true,
+      "precondition": {
+        "op": "always"
+      },
+      "effects": []
+    }
+  ],
+  "scenario": {
+    "id": "long-term-progression",
+    "name": "Long-Term Progression Circuit",
+    "width": 120,
+    "height": 72,
+    "tickLimit": 10800,
+    "starts": [
+      {
+        "templateId": "ada",
+        "position": {
+          "x": 10,
+          "y": 11
+        }
+      },
+      {
+        "templateId": "sol",
+        "position": {
+          "x": 10,
+          "y": 21
+        }
+      },
+      {
+        "templateId": "mira",
+        "position": {
+          "x": 10,
+          "y": 31
+        }
+      },
+      {
+        "templateId": "koda",
+        "position": {
+          "x": 10,
+          "y": 41
+        }
+      },
+      {
+        "templateId": "lin",
+        "position": {
+          "x": 10,
+          "y": 51
+        }
+      },
+      {
+        "templateId": "vex",
+        "position": {
+          "x": 10,
+          "y": 61
+        }
+      }
+    ],
+    "objects": [
+      {
+        "id": "wall_north",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_south",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 70
+        },
+        "width": 120,
+        "height": 2,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_west",
+        "kind": "wall",
+        "position": {
+          "x": 0,
+          "y": 2
+        },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_east",
+        "kind": "wall",
+        "position": {
+          "x": 118,
+          "y": 2
+        },
+        "width": 2,
+        "height": 68,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_s1_n",
+        "kind": "wall",
+        "position": {
+          "x": 28,
+          "y": 2
+        },
+        "width": 3,
+        "height": 24,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_s1_s",
+        "kind": "wall",
+        "position": {
+          "x": 28,
+          "y": 46
+        },
+        "width": 3,
+        "height": 24,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_s2_mid",
+        "kind": "wall",
+        "position": {
+          "x": 52,
+          "y": 22
+        },
+        "width": 3,
+        "height": 28,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_s3_n",
+        "kind": "wall",
+        "position": {
+          "x": 76,
+          "y": 2
+        },
+        "width": 3,
+        "height": 22,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "wall_s3_s",
+        "kind": "wall",
+        "position": {
+          "x": 76,
+          "y": 48
+        },
+        "width": 3,
+        "height": 22,
+        "active": true,
+        "actionIds": []
+      },
+      {
+        "id": "phase_one_seal",
+        "kind": "puzzle",
+        "position": {
+          "x": 18,
+          "y": 12
+        },
+        "width": 5,
+        "height": 5,
+        "active": true,
+        "actionIds": [
+          "timed-passage--120--60--phase_one_seal"
+        ]
+      },
+      {
+        "id": "phase_one_done",
+        "kind": "checkpoint",
+        "position": {
+          "x": 20,
+          "y": 6
+        },
+        "width": 2,
+        "height": 2,
+        "active": false,
+        "actionIds": []
+      },
+      {
+        "id": "res_stage_1",
+        "kind": "resource",
+        "position": {
+          "x": 20,
+          "y": 52
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "collect_res_stage_1"
+        ]
+      },
+      {
+        "id": "cp_stage_1",
+        "kind": "checkpoint",
+        "position": {
+          "x": 34,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "rest_stage_1",
+        "kind": "rest",
+        "position": {
+          "x": 40,
+          "y": 33
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "rest_stage_1_pad"
+        ]
+      },
+      {
+        "id": "puzzle_stage_2",
+        "kind": "puzzle",
+        "position": {
+          "x": 42,
+          "y": 10
+        },
+        "width": 5,
+        "height": 5,
+        "active": true,
+        "actionIds": [
+          "solve_stage_2_trial"
+        ]
+      },
+      {
+        "id": "phase_two_seal",
+        "kind": "puzzle",
+        "position": {
+          "x": 42,
+          "y": 56
+        },
+        "width": 5,
+        "height": 5,
+        "active": true,
+        "actionIds": [
+          "timed-passage--180--90--phase_two_seal"
+        ]
+      },
+      {
+        "id": "phase_two_done",
+        "kind": "checkpoint",
+        "position": {
+          "x": 44,
+          "y": 64
+        },
+        "width": 2,
+        "height": 2,
+        "active": false,
+        "actionIds": []
+      },
+      {
+        "id": "cp_stage_2",
+        "kind": "checkpoint",
+        "position": {
+          "x": 58,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "res_stage_2",
+        "kind": "resource",
+        "position": {
+          "x": 64,
+          "y": 14
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "collect_res_stage_2"
+        ]
+      },
+      {
+        "id": "rest_stage_2",
+        "kind": "rest",
+        "position": {
+          "x": 64,
+          "y": 33
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "rest_stage_2_pad"
+        ]
+      },
+      {
+        "id": "res_stage_3",
+        "kind": "resource",
+        "position": {
+          "x": 64,
+          "y": 54
+        },
+        "width": 4,
+        "height": 4,
+        "active": true,
+        "actionIds": [
+          "collect_res_stage_3"
+        ]
+      },
+      {
+        "id": "cp_stage_3",
+        "kind": "checkpoint",
+        "position": {
+          "x": 82,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "rest_stage_3",
+        "kind": "rest",
+        "position": {
+          "x": 88,
+          "y": 33
+        },
+        "width": 6,
+        "height": 6,
+        "active": true,
+        "actionIds": [
+          "rest_stage_3_pad"
+        ]
+      },
+      {
+        "id": "cp_merge",
+        "kind": "checkpoint",
+        "position": {
+          "x": 96,
+          "y": 2
+        },
+        "width": 3,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      },
+      {
+        "id": "goal_finish",
+        "kind": "goal",
+        "position": {
+          "x": 108,
+          "y": 2
+        },
+        "width": 10,
+        "height": 68,
+        "active": true,
+        "actionIds": [
+          "walk"
+        ]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "stage_1",
+        "name": "Clear Stage 1 checkpoint",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "cp_stage_1"
+        }
+      },
+      {
+        "id": "stage_2",
+        "name": "Clear Stage 2 checkpoint",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "cp_stage_2"
+        }
+      },
+      {
+        "id": "stage_3",
+        "name": "Clear Stage 3 checkpoint",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "cp_stage_3"
+        }
+      },
+      {
+        "id": "phase_seals",
+        "name": "Attune both timed progression seals",
+        "completeWhen": {
+          "op": "all",
+          "children": [
+            {
+              "op": "objectActive",
+              "objectId": "phase_one_done",
+              "value": true
+            },
+            {
+              "op": "objectActive",
+              "objectId": "phase_two_done",
+              "value": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "finish",
+        "name": "Complete the Long-Term Progression Circuit",
+        "completeWhen": {
+          "op": "atObject",
+          "objectId": "goal_finish"
+        }
+      }
+    ]
+  }
+}

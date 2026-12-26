@@ -1,0 +1,113 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "custom-sandbox-rules",
+  "name": "Custom Sandbox Rules (Unlimited)",
+  "primaryMode": "score",
+  "teams": [
+    {
+      "id": "cobalt",
+      "name": "Cobalt Squad",
+      "memberTemplateIds": [
+        "ada",
+        "mira",
+        "lin"
+      ]
+    },
+    {
+      "id": "amber",
+      "name": "Amber Squad",
+      "memberTemplateIds": [
+        "sol",
+        "koda",
+        "vex"
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "sandbox_gate_open",
+      "name": "Open twin-plate gate",
+      "mode": "teamObjective",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "sandbox_gate",
+        "value": false
+      },
+      "points": 50,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": {
+        "aggregation": "anyMember",
+        "quorumCount": null,
+        "requireActiveOnly": false
+      },
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "sandbox_puzzle_solved",
+      "name": "Solve sandbox puzzle",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "objectActive",
+        "objectId": "sandbox_puzzle",
+        "value": false
+      },
+      "points": 40,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Sandbox goal crossing (optional)",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 60,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": true,
+    "maxRecoveriesPerParticipant": 3,
+    "windowTicks": 180,
+    "cooldownTicks": 15,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": {
+      "op": "atObject",
+      "objectId": "sandbox_rest"
+    }
+  },
+  "endConditions": {
+    "tickLimit": null,
+    "allowManualStop": true,
+    "completionCondition": "never",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}
