@@ -1,6 +1,6 @@
+import { resolveServiceWorkerUrls } from './basePath'
 import {
   DEFAULT_SERVICE_WORKER_SCOPE,
-  DEFAULT_SERVICE_WORKER_URL,
   MAX_PRECACHE_URLS,
   OFFLINE_CACHE_NAME,
 } from './constants'
@@ -25,6 +25,7 @@ export interface OfflineStatus {
 }
 
 export interface RegisterOfflineOptions {
+  readonly basePath?: string | undefined
   readonly scriptUrl?: string | undefined
   readonly scope?: string | undefined
   readonly onStatusChange?: ((status: OfflineStatus) => void) | undefined
@@ -178,11 +179,31 @@ export interface OfflineRegistrationHandle {
  * Register the Traitverse offline service worker, warm already-loaded runtime
  * assets (including worker bundles), and return a recoverable status handle.
  */
+function readConfiguredBasePath(): string {
+  const configured = typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.BASE_URL
+    : undefined
+  return typeof configured === 'string' && configured.length > 0
+    ? configured
+    : DEFAULT_SERVICE_WORKER_SCOPE
+}
+
+function readPageOrigin(): string | undefined {
+  if (typeof location !== 'undefined' && typeof location.origin === 'string' && location.origin !== 'null') {
+    return location.origin
+  }
+  return undefined
+}
+
 export async function registerOfflineServiceWorker(
   options?: RegisterOfflineOptions,
 ): Promise<OfflineRegistrationHandle> {
-  const scriptUrl = options?.scriptUrl ?? DEFAULT_SERVICE_WORKER_URL
-  const scope = options?.scope ?? DEFAULT_SERVICE_WORKER_SCOPE
+  const resolvedDefaults = resolveServiceWorkerUrls(
+    options?.basePath ?? readConfiguredBasePath(),
+    readPageOrigin(),
+  )
+  const scriptUrl = options?.scriptUrl ?? resolvedDefaults.scriptUrl
+  const scope = options?.scope ?? resolvedDefaults.scope
   const timeoutMs = options?.messageTimeoutMs ?? 3000
   const container = getServiceWorkerContainer(options?.serviceWorker)
 
