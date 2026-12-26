@@ -7,8 +7,11 @@ import {
   OFFLINE_CACHE_PREFIX,
   extractBundleAssetUrls,
   extractHtmlAssetUrls,
+  normalizeHostingBasePath,
   normalizeSameOriginUrl,
   registerOfflineServiceWorker,
+  resolveOfflineAssetUrl,
+  resolveServiceWorkerUrls,
 } from './index'
 
 const ORIGIN = 'https://traitverse.local'
@@ -301,5 +304,86 @@ describe('offline asset discovery and service worker', () => {
     expect(failed.status.phase).toBe('error')
     expect(failed.status.error).toContain('Blocked by browser policy')
     failed.dispose()
+  })
+
+  it('normalizes hosting base paths and resolves subpath worker and offline asset URLs', async () => {
+    expect(normalizeHostingBasePath()).toBe('/')
+    expect(normalizeHostingBasePath('')).toBe('/')
+    expect(normalizeHostingBasePath('/')).toBe('/')
+    expect(normalizeHostingBasePath('.')).toBe('./')
+    expect(normalizeHostingBasePath('./')).toBe('./')
+    expect(normalizeHostingBasePath('/traitverse')).toBe('/traitverse/')
+    expect(normalizeHostingBasePath('traitverse/')).toBe('/traitverse/')
+    expect(normalizeHostingBasePath('org/traitverse')).toBe('/org/traitverse/')
+    expect(normalizeHostingBasePath('https://cdn.example.org/traitverse')).toBe('https://cdn.example.org/traitverse/')
+
+    expect(() => normalizeHostingBasePath('//evil.example/traitverse/')).toThrow()
+    expect(() => normalizeHostingBasePath('/traitverse/../other/')).toThrow()
+    expect(() => normalizeHostingBasePath('/traitverse/?debug=1')).toThrow()
+    expect(() => normalizeHostingBasePath('/traitverse/#top')).toThrow()
+    expect(() => normalizeHostingBasePath(['https://', 'user', ':', 'pass', '@example.org/traitverse/'].join(''))).toThrow()
+    expect(() => normalizeHostingBasePath('javascript:alert(1)')).toThrow()
+    expect(() => normalizeHostingBasePath('./subpath/')).toThrow()
+
+    expect(resolveOfflineAssetUrl('sw.js', '/')).toBe('/sw.js')
+    expect(resolveOfflineAssetUrl('/sw.js', '/traitverse/')).toBe('/traitverse/sw.js')
+    expect(resolveOfflineAssetUrl('./sw.js', './')).toBe('./sw.js')
+    expect(resolveServiceWorkerUrls('/traitverse/')).toEqual({
+      scriptUrl: '/traitverse/sw.js',
+      scope: '/traitverse/',
+    })
+    expect(resolveServiceWorkerUrls('https://cdn.example.org/traitverse/', 'https://app.example.org')).toEqual({
+      scriptUrl: './sw.js',
+      scope: './',
+    })
+
+    const subScope = `${ORIGIN}/traitverse/`
+    const subHtml = [
+      '<link rel="stylesheet" crossorigin href="/traitverse/assets/index-ABC.css">',
+      '<script type="module" crossorigin src="/traitverse/assets/index-ABC.js"></script>',
+      '<script type="module" crossorigin src="/other-app/assets/ignored.js"></script>',
+    ].join('\n')
+    expect(extractHtmlAssetUrls(subHtml, `${subScope}index.html`, subScope)).toEqual([
+      `${subScope}assets/index-ABC.js`,
+      `${subScope}assets/index-ABC.css`,
+    ])
+
+    const subBundle = [
+      'new Worker(new URL("/traitverse/assets/simulation.worker-111.js", import.meta.url), { type: "module" })',
+      'new Worker(new URL("./experiment.worker-222.js", import.meta.url), { type: "module" })',
+      'import("./ArenaWorkspace-333.js")',
+      'const deps = ["/traitverse/assets/lazy-444.js", "/other-app/assets/secret-555.js"]',
+    ].join('\n')
+    expect(extractBundleAssetUrls(subBundle, `${subScope}assets/index-ABC.js`, subScope)).toEqual([
+      `${subScope}assets/simulation.worker-111.js`,
+      `${subScope}assets/experiment.worker-222.js`,
+      `${subScope}assets/ArenaWorkspace-333.js`,
+      `${subScope}assets/lazy-444.js`,
+    ])
+    expect(normalizeSameOriginUrl('/traitverse2/assets/a.js', subScope, subScope)).toBeNull()
+    expect(normalizeSameOriginUrl('/traitverse/sw.js', subScope, subScope)).toBeNull()
+
+    const registered: Array<{ scriptUrl: string; scope: string | undefined }> = []
+    const mockContainer = {
+      controller: null,
+      async register(scriptUrl: string | URL, options?: RegistrationOptions) {
+        registered.push({ scriptUrl: String(scriptUrl), scope: options?.scope })
+        return {
+          scope: `${ORIGIN}/traitverse/`,
+          active: null,
+          waiting: null,
+          installing: null,
+          addEventListener() {},
+          removeEventListener() {},
+        } as unknown as ServiceWorkerRegistration
+      },
+    } as unknown as ServiceWorkerContainer
+    const handle = await registerOfflineServiceWorker({
+      basePath: '/traitverse/',
+      serviceWorker: mockContainer,
+      loadedResourceUrls: [],
+    })
+    expect(registered).toEqual([{ scriptUrl: '/traitverse/sw.js', scope: '/traitverse/' }])
+    handle.dispose()
   })
 })

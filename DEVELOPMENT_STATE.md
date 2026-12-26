@@ -1,5 +1,11 @@
 # Development state
 
+## Static hosting, docs, licensing & release notes · 2026-12-26
+
+**Hold phases 2–4 (awaiting verifier build/test of base-path changes; external publication not authorized).** Configured build-time hosting base paths (`VITE_BASE_PATH`) via `apps/web/src/offline/basePath.ts` and `apps/web/vite.config.ts` (explicit `worker.format: 'es'`), updated `apps/web/src/offline/discovery.ts` and `apps/web/src/offline/register.ts` for scope-aware asset discovery and subpath service-worker registration (`<base>sw.js` at scope `<base>`, with same-origin `./sw.js` fallback for split-origin CDNs), and added unit coverage in `apps/web/src/offline/offline.test.ts`. Authored MIT `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CONTRIBUTING.md`, `docs/deployment/static-hosting.md`, and `docs/releases/mvp-notes.md`, and updated `README.md`, `docs/ARCHITECTURE.md`, and `HANDOFF.md`.
+
+Because this fresh worktree has no `node_modules` and package installation is reserved for the verifier, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:e2e`, subpath build verification, and `pnpm licenses list` were not executed here. The 2026-12-26 MVP acceptance baseline immediately below remains the latest full verified runtime run. Note that `apps/web/public/sw.js` was outside this task's write scope, so its 2,048-character raw-URL limit and static `mapDeps` regex remain documented limitations.
+
 ## MVP acceptance · 2026-12-26
 
 **Hold phases 2–4.** The checkout now has installed dependencies and production output on Linux x64 with Node v26.14.0, pnpm 10.28.0 and Chromium 141.0.7390.37. `pnpm lint`, `pnpm typecheck` and `pnpm build` passed; the build produced six assets and the production bundle scan checked all six. `pnpm test` passed 40 files / 269 tests. All 20 dependency-free Node cases and source syntax checks passed. The native harness measured 3,960.16 and 4,343.16 iterations/s with both observation hashes matching.
