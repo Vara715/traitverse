@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal capability for the local main Traitverse window: no plugins, no filesystem/shell/http/dialog/opener permissions, and no remote URLs granted IPC access.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": []
+}
