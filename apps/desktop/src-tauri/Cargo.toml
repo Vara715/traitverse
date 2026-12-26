@@ -1,0 +1,20 @@
+[package]
+name = "traitverse-desktop"
+version = "0.1.0"
+description = "Minimal Tauri 2 desktop shell wrapping the shared Traitverse web bundle"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "traitverse_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# `unstable` enables WebviewWindowBuilder::on_new_window and on_download hooks
+# for blocking popups/remote windows and constraining file downloads to safe
+# local exports. Zero Tauri plugins and zero custom IPC commands are registered.
+tauri = { version = "2", features = ["unstable"] }
