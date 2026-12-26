@@ -1,21 +1,12 @@
+import { RunOptionsSchema } from './runOptions'
 import { z } from 'zod'
 import { bounded, deepFreeze, parseBoundary } from '@traitverse/schema/boundary'
 import { EffectSchema, PredicateSchema, visitPredicate } from '@traitverse/schema/rules'
 import { CONFIG_VERSION, ColorSchema, ContentIdSchema, ExtentSchema, LIMITS, NameSchema, PointSchema,
-  SeedSchema, SignedSchema, TickSchema, UnitSchema, integer, issue, uniqueIds } from '@traitverse/schema/shared'
+  SeedSchema, TickSchema, UnitSchema, integer, issue, uniqueIds } from '@traitverse/schema/shared'
 
-const dimension = z.enum(['persistence', 'adaptability', 'riskTolerance', 'creativity', 'planning', 'cooperation',
-  'competitiveness', 'selfControl', 'curiosity', 'learningRate', 'emotionalStability', 'resourceEfficiency'])
-
-// Compose the validating schemas so a catalog can report field and reference errors together.
-// Freeze the parsed copy at each public entry point.
-const traitDefinition = z.object({
-  id: ContentIdSchema, name: NameSchema, description: z.string().max(512), color: ColorSchema,
-  modifiers: z.array(z.object({ dimension, value: SignedSchema }).strict()).max(dimension.options.length),
-}).strict().superRefine((trait, ctx) =>
-  uniqueIds(trait.modifiers.map(m => m.dimension), ctx, ['modifiers'], 'dimension'))
-export const TraitDefinitionSchema = traitDefinition.transform(deepFreeze)
-export type TraitDefinition = z.infer<typeof TraitDefinitionSchema>
+import { traitDefinition } from './traits'
+export { TraitDefinitionSchema, type TraitDefinition } from './traits'
 
 const characterTemplate = z.object({
   id: ContentIdSchema, name: NameSchema, color: ColorSchema,
@@ -80,6 +71,7 @@ export type Scenario = z.infer<typeof ScenarioSchema>
 
 const configuration = z.object({
   kind: z.literal('configuration'), configVersion: z.literal(CONFIG_VERSION), seed: SeedSchema, scenario,
+  runtime: RunOptionsSchema.optional(),
   characters: z.array(characterTemplate).min(2).max(LIMITS.agents),
   traits: z.array(traitDefinition).min(1).max(LIMITS.traits),
   actions: z.array(actionDefinition).max(LIMITS.actions),
@@ -95,6 +87,37 @@ const configuration = z.object({
   const objects = new Set(config.scenario.objects.map(o => o.id))
   function reference(ids: Set<string>, id: string, path: (string | number)[]) {
     if (!ids.has(id)) issue(ctx, path, `Unknown reference: ${id}`)
+  }
+  const rules = config.runtime?.ruleset
+  if (rules) {
+    const end = rules.endConditions
+    if (end.tickLimit !== config.scenario.tickLimit || (end.tickLimit === null && !end.allowManualStop)) {
+      issue(ctx, ['runtime', 'ruleset', 'endConditions'], 'Match the scenario limit and allow manual stop on unlimited runs')
+    }
+    uniqueIds(rules.teams.map(t => t.id), ctx, ['runtime', 'ruleset', 'teams'], 'id')
+    const members = rules.teams.flatMap(t => t.memberTemplateIds)
+    uniqueIds(members, ctx, ['runtime', 'ruleset', 'teams'], 'member')
+    for (const member of members) reference(characters, member, ['runtime', 'ruleset', 'teams'])
+    uniqueIds(rules.objectives.map(o => o.id), ctx, ['runtime', 'ruleset', 'objectives'], 'id')
+    for (const predicate of [rules.recoveryPolicy.recoverWhen, ...rules.objectives.flatMap(o =>
+      [o.completeWhen, o.eliminationWhen, ...o.progressStages.map(stage => stage.when)])]) {
+      if (predicate) visitPredicate(predicate, node => {
+        if ('objectId' in node) reference(objects, node.objectId, ['runtime', 'ruleset'])
+      })
+    }
+  }
+  const extensions = config.runtime?.extensions
+  if (extensions) {
+    for (const item of extensions.timedObjects) {
+      reference(objects, item.objectId, ['runtime', 'extensions', 'timedObjects'])
+      if (item.actionId) reference(actions, item.actionId, ['runtime', 'extensions', 'timedObjects'])
+    }
+    for (const zone of extensions.zoneRules) {
+      const path = ['runtime', 'extensions', 'zoneRules']
+      if (zone.targetObjectId) reference(objects, zone.targetObjectId, path)
+      visitPredicate(zone.when, node => { if ('objectId' in node) reference(objects, node.objectId, path) })
+      for (const effect of zone.effects) if ('objectId' in effect) reference(objects, effect.objectId, path)
+    }
   }
   config.characters.forEach((c, i) => c.traits.forEach((t, j) => reference(traits, t.traitId, ['characters', i, 'traits', j, 'traitId'])))
   if (config.scenario.starts.length !== config.characters.length) issue(ctx, ['scenario', 'starts'], 'Expected one start per character')

@@ -1,3 +1,5 @@
+import { curatedConfig, withRules } from './launch'
+import { parseConfiguration } from '@traitverse/schema/index'
 import { useMemo, useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
@@ -11,6 +13,7 @@ import {
 import { createScenarioShareUrl, exportConfiguration } from '../sharing/index'
 
 export interface EditorViewProps {
+  readonly onPrepareGallery?: (config: Configuration) => void
   readonly initialConfig?: Configuration | null | undefined
   readonly onLaunchConfig: (payload: {
     readonly config: Configuration
@@ -19,17 +22,43 @@ export interface EditorViewProps {
   }) => void
 }
 
-export function EditorView({ initialConfig, onLaunchConfig }: EditorViewProps) {
+export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: EditorViewProps) {
   const [seedId, setSeedId] = useState<string>('initial')
   const [notice, setNotice] = useState<string | null>(null)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
 
-  const store = useMemo(() => {
-    const base = seedId === 'initial'
-      ? (initialConfig ?? CURATED_SCENARIOS[0]!.configuration)
-      : (CURATED_SCENARIOS.find((s) => s.id === seedId)?.configuration ?? CURATED_SCENARIOS[0]!.configuration)
-    return createEditorStore(editorDraftFromConfiguration(base))
+  const base = useMemo(() => {
+    if (seedId === 'initial' && initialConfig) return initialConfig
+    return curatedConfig(CURATED_SCENARIOS.find(s => s.id === seedId) ?? CURATED_SCENARIOS[0]!)
   }, [initialConfig, seedId])
+
+  const store = useMemo(() => {
+    const { ruleset, extensions } = base.runtime ?? {}
+    return createEditorStore(editorDraftFromConfiguration(base, {
+      ...(ruleset ? { ruleset, teams: ruleset.teams } : {}), ...(extensions ? { extensions } : {}),
+    }))
+  }, [base])
+
+  const draftConfig = () => {
+    const draft = store.getState().present
+    // Retain confirmed provenance only while its underlying configuration is unchanged.
+    const config = parseConfiguration(configurationFromEditorDraft(draft))
+    const original = editorDraftFromConfiguration(base)
+    const unchanged = JSON.stringify(config) === JSON.stringify(parseConfiguration(configurationFromEditorDraft(original)))
+    const runtime = unchanged ? base.runtime : undefined
+    const source = runtime ? { ...config, runtime } : config
+    return withRules(source, draft.ruleset, draft.extensions)
+  }
+
+  const useDraft = (apply: (config: Configuration) => void, onError?: () => void) => {
+    try {
+      if (!store.getValidation().playable) throw new Error('Resolve the editor validation issues first.')
+      apply(draftConfig())
+    } catch (error) {
+      onError?.()
+      setNotice(error instanceof Error ? error.message : 'Invalid draft.')
+    }
+  }
 
   const handleLoadCurated = (id: CuratedScenarioId) => {
     setSeedId(id)
@@ -40,7 +69,7 @@ export function EditorView({ initialConfig, onLaunchConfig }: EditorViewProps) {
   const handleShareDraft = async () => {
     setNotice(null)
     try {
-      const config = configurationFromEditorDraft(store.getState().present)
+      const config = draftConfig()
       const url = await createScenarioShareUrl(config)
       setShareUrl(url)
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -59,7 +88,7 @@ export function EditorView({ initialConfig, onLaunchConfig }: EditorViewProps) {
   const handleExportDraftJson = () => {
     setNotice(null)
     try {
-      const config = configurationFromEditorDraft(store.getState().present)
+      const config = draftConfig()
       const json = exportConfiguration(config)
       const blob = new Blob([json], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
@@ -91,6 +120,8 @@ export function EditorView({ initialConfig, onLaunchConfig }: EditorViewProps) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onPrepareGallery && <button type="button" className="rounded-md border bg-white px-2.5 py-1"
+            onClick={() => useDraft(onPrepareGallery)}>Prepare gallery draft</button>}
           <button
             type="button"
             onClick={() => void handleShareDraft()}
@@ -138,12 +169,12 @@ export function EditorView({ initialConfig, onLaunchConfig }: EditorViewProps) {
 
       <EditorWorkspace
         store={store}
-        onTestPlay={(config) =>
+        onTestPlay={() => useDraft(config =>
           onLaunchConfig({
             config,
             templateSetLabel: `Editor: ${config.scenario.name}`,
             autoResume: true,
-          })
+          }), () => store.dispatch({ type: 'stop-test-play' }))
         }
       />
     </div>

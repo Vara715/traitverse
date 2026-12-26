@@ -1,3 +1,4 @@
+import { curatedConfig } from './launch'
 import { useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId, CuratedScenarioMeta } from '@traitverse/content/catalog/index'
@@ -23,7 +24,7 @@ export function CuratedMapsPanel({
 
   const handleShare = async (entry: CuratedScenarioMeta) => {
     try {
-      const url = await createScenarioShareUrl(entry.configuration)
+      const url = await createScenarioShareUrl(curatedConfig(entry))
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url).then(
           () => setShareNote({ id: entry.id, text: `Copied share link for "${entry.name}".`, url }),
@@ -132,7 +133,7 @@ export function CuratedMapsPanel({
                     type="button"
                     onClick={() =>
                       onLaunchScenario({
-                        config: entry.configuration,
+                        config: curatedConfig(entry),
                         templateSetLabel: entry.name,
                         autoResume: true,
                       })
@@ -143,7 +144,7 @@ export function CuratedMapsPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onEditScenario(entry.configuration, entry.name)}
+                    onClick={() => onEditScenario(curatedConfig(entry), entry.name)}
                     className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
                   >
                     Open in Editor

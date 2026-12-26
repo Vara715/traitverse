@@ -1,5 +1,7 @@
+import { resolveRunPolicy } from '../simulation/options'
 import {
   CONFIG_VERSION,
+  parseConfiguration,
   ENGINE_VERSION,
   LIMITS,
   REPLAY_VERSION,
@@ -153,7 +155,15 @@ export function checkReplayCompatibility(input: unknown): ReplayCompatibility {
 
   const engineMatches = engineVersion === ENGINE_VERSION
   const configMatches = configVersion === CONFIG_VERSION
-  if (engineMatches && configMatches) {
+  let optionsMatch = true
+  if (engineMatches && configMatches && ownValue(initialConfig, 'runtime') !== undefined) {
+    try {
+      resolveRunPolicy(parseConfiguration(initialConfig))
+    } catch {
+      optionsMatch = false
+    }
+  }
+  if (engineMatches && configMatches && optionsMatch) {
     return {
       ...base,
       status: 'compatible',
@@ -171,6 +181,7 @@ export function checkReplayCompatibility(input: unknown): ReplayCompatibility {
   if (!configMatches) {
     differences.push(`recorded with configuration version ${String(configVersion)}, current version is ${CONFIG_VERSION}`)
   }
+  if (!optionsMatch) differences.push('unsupported or invalid runtime rules, generation metadata or policy')
   const cause = differences.join('; ')
 
   if (checkpoints !== null && checkpoints.length > 0) {

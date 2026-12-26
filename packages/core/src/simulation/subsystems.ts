@@ -4,7 +4,7 @@ import type { RegisteredAction } from '../actions/registry'
 import { SOCIAL_ACTION_IDS, SOCIAL_ACTION_KINDS, defineSocialAction } from '../actions/social'
 import type { SocialActionEntry, SocialActionKind } from '../actions/social'
 import { teamSwitchPrefix } from '../interactions/puzzle'
-import { DEFAULT_EMERGENCE_REGISTRY, recordLearningEpisode, restoreAgentLearning, serializeAgentLearning, snapshotAgentLearning } from '../learning'
+import { recordLearningEpisode, restoreAgentLearning, serializeAgentLearning, snapshotAgentLearning } from '../learning'
 import type { AgentLearningSnapshot, LearningEpisodeInput, SerializedAgentLearningState } from '../learning'
 import { restoreBeliefState, serializeBeliefState } from '../memory/beliefs'
 import type { SerializedBeliefState } from '../memory/beliefs'
@@ -153,7 +153,8 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
     dialogue: {
       defaultDisplayDurationTicks: 54,
       maxBufferSize: 128,
-      maxHistorySize: 256,
+      maxHistorySize: config.runtime?.extensions?.longDuration.enabled
+        ? config.runtime.extensions.longDuration.maxMessageHistory : 256,
       maxTextLength: 140,
     },
   }
@@ -421,7 +422,8 @@ export function restoreSubsystems(
     if (!actor) throw new Error(`Unknown actor in serialized subsystems: ${entry.agentId}`)
     actor.memory = restoreBeliefState(entry.beliefs)
     actor.learning = restoreAgentLearning(entry.learning, actor.personalityConfig, {
-      emergenceRegistry: DEFAULT_EMERGENCE_REGISTRY,
+      emergenceRegistry: actor.learning.emergenceRegistry,
+      config: actor.learning.config,
     })
     actor.lastPlanning = entry.lastPlanning
       ? JSON.parse(JSON.stringify(entry.lastPlanning)) as PlanningDecision
@@ -442,6 +444,7 @@ export interface SocialTelemetrySummary {
 }
 
 export interface SimulationTelemetry {
+  readonly rankings?: import('../objectives').RankingReport
   readonly runId: RunId
   readonly tick: number
   readonly activeBubbles: readonly DialogueEvent[]

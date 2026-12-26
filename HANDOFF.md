@@ -1,5 +1,39 @@
 # Handoff
 
+## Phases 5–7 integration status · 2026-12-26
+
+**Gate status: Hold phases 5–7 (awaiting verifier frozen install, build/lint/typecheck/test/E2E, and native Tauri builds; external publication/signing NOT authorized).**
+
+| Phase / Area | Observed implementation status | Evidence / remaining verification |
+| --- | --- | --- |
+| Phase 5 · Seven modes, rules, long runs & creation | **Implemented in source; awaiting verifier build/test/E2E.** All 7 modes (`obstacle-course`, `coop-gate`, `maze-puzzle`, `resource-survival`, `resource-competition`, `long-term-progression`, `custom-sandbox`) and variants are reachable in `Setup & Demo`, `CuratedMapsPanel`, `Editor`, `Sharing`, and `Experiments`. All 4 creation methods (curated, procedural `lanes`/`gauntlet`/`courtyard`, drag-and-drop editor with `EditorRulesPanel`, optional AI assistant) are mounted. `ScenarioObjectives.evaluateRoster` activates teams, `teamRule`, elimination, recovery, and event compaction whenever `Configuration.runtime.ruleset` is present; canonical `obstacle-course` keeps `runtime` omitted. | `node --test tests/core/primitives.spec.mjs tests/acceptance/native.mjs` passed 20/20 here. Full Vitest, `tsc -b`, `oxlint`, `vite build`, and Chromium E2E pending verifier install. |
+| Phase 6 · Optional AI providers & Q-policies | **Implemented in source; opt-in disabled by default.** `CreateView` mounts `AiAssistantPanel` (defaults `local-template`, requires explicit consent + secret scan, stores only non-secret settings under `ui`/`ai-provider-settings`). `Settings` mounts `PolicyPanel` (defaults `heuristic-utility@1.0.0`; `policy.worker.ts` trains bounded sample tabular Q-policies off-thread; replays verify embedded checksum/canonical artifact and preserve recorded policy; one-click demo stays heuristic). `packages/analytics/src/policy-evaluation/` ships paired evaluation. | `node --test services/ai-proxy/test/*.test.mjs` passed (all 11 proxy/handler tests). Vitest (`tests/policy/`, `apps/web/src/ai/`) and browser UI flows pending verifier install. |
+| Phase 7 · Gallery, capture & desktop shell | **Implemented in source; local-only/unsigned.** `AppShell` mounts `GalleryView` (local fallback in `settings` store under `gallery.local.v1`; `initialServiceUrl={null}` when `window.__TRAITVERSE_DESKTOP__ === true`; opt-in HTTPS/loopback remote adapter for `services/gallery`). Arena mounts `CapturePanel` and `ReplayCaptureControls` (video-only `webm`/`mp4` when browser codecs exist). `apps/desktop` wraps `apps/web/dist/` in Tauri 2 with zero plugins/custom IPC, `media-src: 'blob:'`, and safe `.json`/`.csv`/`.webm`/`.mp4` downloads. | `node --test services/gallery/test/*.test.mjs` passed (4/4). `node --test apps/desktop/scripts/verify-config.mjs` passed (6/6). `node --check apps/desktop/scripts/*.mjs` passed. Cargo/Tauri native builds (Linux `webkit2gtk-4.1`, Windows WebView2, macOS WKWebView) and live capture export tests remain unverified. |
+| Migrations, manifests & shell fixes | **Reconciled in source.** `AppShell.tsx` queues `getStorage().open()` (IndexedDB v2) before `main.tsx` invokes `loadPreference()` (v1 `idb-keyval`). All 9 workspace manifests match `pnpm-lock.yaml` with 0 mismatches. Fixed multi-trait gallery import accumulation, nested `<main>` landmarks, dismissible info/error notices, clearable gallery draft bar, editor `Test Play` recovery on ruleset failure, `CreateView` object-kind SVG colors, redundant `ui-settings` hydration write, `model.ts` emergence trait/rule deduplication, and `replay.ts` `canonicalJson`/`fnv1a32` reuse. Added `apps/web/src/settings/settings.test.ts` and [ADR 0003](docs/adr/0003-phases-5-7-integration.md). | Manifest/lockfile check script: 9/9 OK, 0 mismatches. `apps/web/src/settings/settings.test.ts`, `storage.test.ts`, `worker.test.ts`, and `tests/smoke/migration.spec.ts` await verifier run. |
+
+### Out-of-scope follow-ups for verifier / owners
+
+1. **`tests/smoke/migration.spec.ts` & `tests/smoke/player.spec.ts`:** Remove `test.fail(true, ...)` annotations on the 4 IndexedDB upgrade/Save Replay cases if they unexpectedly pass with `AppShell`'s queued v2 open.
+2. **`apps/web/public/sw.js`:** Still rejects raw URLs > 2,048 characters (affects offline reload of ~2,795-char share URLs) and uses a static `mapDeps` regex.
+3. **`docs/desktop.md` line 9:** Still states "`apps/desktop/` intentionally has no `package.json`" even though `apps/desktop/package.json`, `pnpm-lock.yaml`, and `verify-config.mjs` intentionally include it.
+4. **Policy/capture notes from `docs/policy-evaluation.md`:** Confirm `oxlint` and `vitest` across `apps/web/src/capture/useCanvasCapture.ts`, `apps/web/src/arena/ArenaWorkspace.tsx`, and `apps/web/src/capture/actionSummary.test.ts` (line 96 already expects `00:02.0`).
+5. **Authorization & native validation:** Signing, notarization, external hosting, and hosted `ai-proxy`/`gallery` deployment remain unauthorized; ten-agent SwiftShader FPS (`16.17` vs `60` FPS baseline) remains open.
+
+### Verifier commands for Phases 5–7 integration
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test
+node --test apps/desktop/scripts/verify-config.mjs
+node --test services/ai-proxy/test/*.test.mjs services/gallery/test/*.test.mjs
+node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+node --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
+pnpm test:e2e
+```
+
 ## Static hosting, docs & release-candidate handoff · 2026-12-26
 
 **Gate status: Hold phases 2–4 (local preparation only; external publication NOT authorized).** All MVP acceptance blockers from the 2026-12-26 baseline below remain open (IndexedDB v1→v2 upgrade blocker, 2,795-char share-URL offline reload, 16.17 FPS SwiftShader browser benchmark / zero tick headroom, team scoring adapter `teams: []` / `teamRule: null`, and end-to-end elimination `eliminationWhen: null`). Changes in this pass also await verifier execution of `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:e2e`, subpath build inspection, and `pnpm licenses list`.

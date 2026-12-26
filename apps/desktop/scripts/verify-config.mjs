@@ -27,12 +27,12 @@ function walkFiles(dir, prefix = '') {
   return results
 }
 
-test('apps/desktop has no package.json so pnpm-lock.yaml stays valid', () => {
-  assert.equal(
-    existsSync(join(desktopDir, 'package.json')),
-    false,
-    'apps/desktop/package.json would invalidate frozen pnpm-lock.yaml because pnpm-workspace.yaml includes apps/*',
-  )
+test('desktop workspace is in the frozen lockfile and needs no JS runtime dependency', () => {
+  const manifest = readJson(join(desktopDir, 'package.json'))
+  assert.equal(manifest.name, '@traitverse/desktop')
+  assert.equal(manifest.private, true)
+  assert.deepEqual(manifest.dependencies ?? {}, {})
+  assert.match(readFileSync(join(repoRoot, 'pnpm-lock.yaml'), 'utf8'), /^  apps\/desktop: \{\}$/m)
 })
 
 test('tauri.conf.json wraps shared apps/web/dist with strict security settings', () => {
@@ -60,7 +60,8 @@ test('tauri.conf.json wraps shared apps/web/dist with strict security settings',
   assert.equal(csp['script-src'], "'self'")
   assert.equal(csp['worker-src'], "'self'")
   assert.equal(csp['child-src'], "'self'")
-  assert.equal(csp['media-src'], "'none'")
+  assert.equal(csp['media-src'], 'blob:')
+  assert.equal(conf.app.security.devCsp['media-src'], 'blob:')
   assert.equal(csp['object-src'], "'none'")
   assert.equal(csp['frame-src'], "'none'")
   assert.equal(csp['frame-ancestors'], "'none'")

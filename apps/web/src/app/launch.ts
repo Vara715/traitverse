@@ -1,0 +1,41 @@
+import { createContext } from 'react'
+import { parseConfiguration, type Configuration, type TraitDefinition } from '@traitverse/schema/index'
+import { DEFAULT_CUSTOM_EMERGENCE_PACK, SCENARIO_EXTENSIONS_BY_ID, type CuratedScenarioMeta, type CourseRulesetSpec,
+  type ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
+
+export interface ActiveRun {
+  readonly config: Configuration
+  readonly templateSetLabel: string
+  readonly autoResume: boolean
+}
+
+export const SetupContext = createContext<{
+  launch: (run: ActiveRun, demo?: boolean) => void
+  importedTraits: readonly TraitDefinition[]
+} | null>(null)
+
+export function withRules(config: Configuration, ruleset?: CourseRulesetSpec, extensions?: ScenarioAuthoringExtensions) {
+  if (!ruleset && !extensions) return config
+  const pack = DEFAULT_CUSTOM_EMERGENCE_PACK
+  const emergence = pack.rules.flatMap(rule => {
+    const trait = pack.traits.find(t => t.id === rule.traitId)
+    if (!trait || !extensions?.customEmergenceRules.some(r => r.enabled && r.traitId === trait.id)) return []
+    const { match, minDistinctCounterparts, decayPerTick, deactivationStepDelta, maxActivationsPerRun, maxDeactivationsPerRun } = rule
+    return [{ trait, match, minDistinctCounterparts, decayPerTick, deactivationStepDelta, maxActivationsPerRun, maxDeactivationsPerRun }]
+  })
+  return parseConfiguration({
+    ...config, runtime: {
+      version: 1, ...config.runtime, ...(emergence.length ? { emergence } : {}), ...(ruleset ? { ruleset } : {}), ...(extensions ? { extensions } : {}),
+    },
+  })
+}
+
+export function curatedConfig(entry: CuratedScenarioMeta): Configuration {
+  if (entry.isLegacyDemo || !entry.isSevenModePrimary || !entry.modeId) return entry.configuration
+  return withRules(entry.configuration, entry.ruleset, SCENARIO_EXTENSIONS_BY_ID[entry.modeId])
+}
+
+export function withPolicy(config: Configuration, policy: NonNullable<Configuration['runtime']>['policy']) {
+  if (!policy || config.runtime?.policy) return config
+  return parseConfiguration({ ...config, runtime: { version: 1, ...config.runtime, policy } })
+}

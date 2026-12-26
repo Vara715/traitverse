@@ -5,6 +5,22 @@ import type { SimulationClient } from '../simulation-client/types'
 
 export type { SimulationTelemetry }
 
+// The shell hosts the mode-specific report alongside the existing race dock.
+let rankings: SimulationTelemetry['rankings'] | null = null
+const rankingListeners = new Set<() => void>()
+export const arenaRankings = {
+  get: () => rankings,
+  subscribe(listener: () => void) {
+    rankingListeners.add(listener)
+    return () => { rankingListeners.delete(listener) }
+  },
+}
+function publishRankings(next: typeof rankings) {
+  if (rankings === next) return
+  rankings = next
+  for (const listener of rankingListeners) listener()
+}
+
 export const ATTACH_TELEMETRY_KIND = 'traitverse:attachTelemetry'
 export const TELEMETRY_MESSAGE_KIND = 'traitverse:telemetry'
 
@@ -59,6 +75,7 @@ export function createTelemetrySimulationClient(
 
   const publish = (next: SimulationTelemetry | null) => {
     latest = next
+    publishRankings(next?.rankings ?? null)
     for (const listener of listeners) listener()
   }
 
@@ -114,6 +131,7 @@ export function createTelemetrySimulationClient(
       }
       listeners.clear()
       latest = null
+      publishRankings(null)
       client.dispose()
     },
   }

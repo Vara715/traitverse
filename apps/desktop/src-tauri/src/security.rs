@@ -19,7 +19,7 @@ pub const MAX_FILENAME_BYTES: usize = 128;
 const MAX_COLLISION_ATTEMPTS: u32 = 999;
 
 /// Allowed export extensions matching the shared Traitverse web app.
-const ALLOWED_EXTENSIONS: &[&str] = &["json", "csv"];
+const ALLOWED_EXTENSIONS: &[&str] = &["json", "csv", "webm", "mp4"];
 
 /// Windows reserved DOS device names (case-insensitive, matched before first `.`).
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
@@ -139,7 +139,7 @@ fn truncate_utf8_bytes(input: &str, max_bytes: usize) -> &str {
 }
 
 /// Validate and normalize a suggested download filename into a safe basename
-/// restricted to Traitverse's export formats (`.json`, `.csv`).
+/// restricted to Traitverse's export formats (JSON, CSV, WebM, MP4).
 pub fn sanitize_download_filename(raw_name: &str) -> Option<String> {
     if raw_name.is_empty() {
         return None;
@@ -193,7 +193,7 @@ pub fn sanitize_download_filename(raw_name: &str) -> Option<String> {
         return None;
     }
 
-    let suffix_len = 1 + ext.len(); // ".json" or ".csv"
+    let suffix_len = 1 + ext.len(); // dot plus extension
     let max_stem_bytes = MAX_FILENAME_BYTES.checked_sub(suffix_len)?;
     if max_stem_bytes == 0 {
         return None;
@@ -419,6 +419,10 @@ mod tests {
             sanitize_download_filename("experiment results.CSV").as_deref(),
             Some("experiment-results.csv")
         );
+
+        for name in ["session.webm", "session.mp4"] {
+            assert_eq!(sanitize_download_filename(name).as_deref(), Some(name));
+        }
 
         let rejected = [
             "",

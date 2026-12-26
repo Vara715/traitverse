@@ -9,6 +9,8 @@ import { integratePerception } from '../memory/beliefs/store'
 import type { BeliefState } from '../memory/beliefs/types'
 import { createSocialRuntime, registerSocialAgent, stepSocialRuntime } from '../social'
 import { execute, steer } from './execution'
+import { resolveRunPolicy, runtimeReferences } from './options'
+import { isTimedObjectOpen } from '../interactions/puzzle'
 import { ScenarioObjectives } from './objectives'
 import { editError } from '../world/edits'
 import { DECISION_INTERVAL, decide } from './decisions'
@@ -62,6 +64,27 @@ export class Run {
   journalFull = false
   hadRejection = false
   outbox: CoreEvent[] = []
+  private readonly periodic: Snapshot[] = []
+  private checkpointBytes = 0
+
+  replaySnapshots(): Snapshot[] {
+    return [...this.periodic.filter(s => s.tick < this.tick), this.snapshot()]
+  }
+
+  private checkpoint() {
+    const bounds = this.config.runtime?.extensions?.longDuration
+    if (!bounds?.enabled || this.ended || this.tick > LIMITS.replayTicks ||
+        this.tick % bounds.checkpointIntervalTicks !== 0) return
+    const frame = this.snapshot()
+    this.periodic.push(frame)
+    // Snapshots contain only ASCII identifiers. Reserve room for commands,
+    // configuration and a final checkpoint even on dense ten-agent maps.
+    this.checkpointBytes += JSON.stringify(frame).length
+    while (this.periodic.length >= Math.min(bounds.maxCheckpoints, LIMITS.checkpoints) ||
+           this.checkpointBytes > LIMITS.replayBytes / 2) {
+      this.checkpointBytes -= JSON.stringify(this.periodic.shift()!).length
+    }
+  }
   private staged: Payload<CoreEvent>[] | null = null
 
   readonly config: Configuration
@@ -71,7 +94,8 @@ export class Run {
   constructor(config: Configuration, id: RunId, hook?: DecisionHook) {
     this.config = config
     this.id = id
-    this.hook = hook
+    if (hook && config.runtime?.policy) throw new Error('Cannot override a recorded policy')
+    this.hook = hook ?? resolveRunPolicy(config).hook
     this.actors = spawn(config, id)
     this.capabilities = detectScenarioCapabilities(config)
     const built = buildScenarioRegistry(config)
@@ -130,7 +154,10 @@ export class Run {
     let stopped = false
     for (const envelope of this.pending) {
       const command = envelope.command
-      const reason = stopped ? 'Run has stopped' : editError(command, this.config, this.objects, this.actors)
+      const reason = stopped ? 'Run has stopped'
+        : command.type === 'stop' && !this.objectives.rules.endConditions.allowManualStop ? 'Manual stop disabled by scenario'
+        : command.type === 'removeObject' && runtimeReferences(this.config, command.objectId.slice('object:'.length))
+          ? 'Object is required by runtime rules' : editError(command, this.config, this.objects, this.actors)
       if (reason) {
         this.reject(envelope.sequence, reason)
         continue
@@ -349,23 +376,43 @@ export class Run {
     this.staged = []
     try {
       this.advance()
+      this.checkpoint()
       for (const payload of this.staged) this.publish(payload)
     } finally {
       this.staged = null
     }
   }
 
+  private readonly respawnAt = new Map<string, number>()
+
+  private updateTimedResources() {
+    for (const spec of this.config.runtime?.extensions?.timedObjects ?? []) {
+      const object = this.objects.get(spec.objectId)
+      if (spec.kind !== 'resource' || object?.kind !== 'resource') continue
+      const active = isTimedObjectOpen(spec, this.tick) && this.tick >= (this.respawnAt.get(object.id) ?? 0)
+      if (object.active !== active) {
+        this.objects.set(object.id, { ...object, active })
+        this.mapRevision++
+      }
+    }
+  }
+
   private advance() {
     // 1. Tick increment & queued authoritative commands
     this.tick++
-    if (this.applyCommands()) { this.end('stopped'); return }
+    if (this.applyCommands()) {
+      this.objectives.evaluateRoster(this.tick, this.actors, this.objects, true)
+      this.end('stopped')
+      return
+    }
+    this.updateTimedResources()
     for (const actor of this.actors) actor.remaining = Math.max(0, actor.remaining - 1)
     const objects = [...this.objects.values()].sort(byId)
     let walls = objects.filter(solid)
-    const active = this.actors.filter(a => a.result.status === 'active')
+    const active = this.actors.filter(a => this.objectives.isActive(a))
     const { width, height, tickLimit } = this.config.scenario
     const offset = (this.tick - 1) % this.actors.length
-    const priority = this.actors.slice(offset).concat(this.actors.slice(0, offset)).filter(a => a.result.status === 'active')
+    const priority = this.actors.slice(offset).concat(this.actors.slice(0, offset)).filter(a => this.objectives.isActive(a))
 
     // 2. Social runtime tick (decay, message delivery, clue integration, proposal/sync checks)
     const beliefStates = new Map<AgentId, BeliefState>(this.actors.map(a => [a.id, a.memory]))
@@ -481,7 +528,14 @@ export class Run {
 
     // 7. Objectives & goal crossings
     const actorsById = new Map(this.actors.map(a => [a.id, a]))
-    for (const crossing of this.objectives.advance(this.tick, paths, [...this.objects.values()])) {
+    for (const spec of this.config.runtime?.extensions?.timedObjects ?? []) {
+      if (spec.kind === 'resource' && objects.some(o => o.id === spec.objectId && o.active) &&
+          !this.objects.get(spec.objectId)?.active) this.respawnAt.set(spec.objectId, this.tick + spec.respawnCooldownTicks)
+    }
+    const crossings = this.config.runtime?.ruleset
+      ? this.objectives.evaluateRoster(this.tick, this.actors, this.objects)
+      : this.objectives.advance(this.tick, paths, [...this.objects.values()])
+    for (const crossing of crossings) {
       this.emit({ type: 'goalCrossed', agentId: crossing.agentId, objectiveId: crossing.objectiveId })
       const finisher = actorsById.get(crossing.agentId)
       if (finisher) {
@@ -495,7 +549,8 @@ export class Run {
     }
 
     // 8. End conditions
-    if (this.actors.every(a => a.result.status === 'finished')) this.end('completed')
+    if (this.objectives.endReason) this.end(this.objectives.endReason)
+    else if (!this.config.runtime?.ruleset && this.actors.every(a => a.result.status === 'finished')) this.end('completed')
     else if (this.tick === (tickLimit ?? LIMITS.tick)) this.end('tickLimit')
   }
 
@@ -509,7 +564,8 @@ export class Run {
   }
 
   telemetry(): SimulationTelemetry {
-    return buildSimulationTelemetry(this.id, this.tick, this.capabilities, this.social, this.actors)
+    const data = buildSimulationTelemetry(this.id, this.tick, this.capabilities, this.social, this.actors)
+    return this.objectives.report ? { ...data, rankings: this.objectives.report } : data
   }
 
   serializeSubsystems(): SerializedSimulationSubsystems {
