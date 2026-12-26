@@ -20,6 +20,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+      - run: node --test apps/desktop/scripts/verify-config.mjs
+      - run: node --test services/ai-proxy/test/*.test.mjs services/gallery/test/*.test.mjs
+      - run: node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+      - run: node --experimental-strip-types --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
+      - name: Verify subpath base-path build and restore root build
+        run: |
+          VITE_BASE_PATH=/traitverse/ pnpm build
+          node --experimental-strip-types --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Subpath assets checked', checkBundle('apps/web/dist'))"
+          grep -o '/traitverse/assets/[^"'\'']*' apps/web/dist/index.html apps/web/dist/assets/index-*.js | sort -u
+          pnpm build
 
   chromium:
     runs-on: ubuntu-24.04
@@ -36,3 +46,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:e2e
+      - name: Upload Playwright acceptance attachments
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

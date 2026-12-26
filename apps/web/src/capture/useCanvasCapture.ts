@@ -189,19 +189,24 @@ export function useCanvasCapture(options: UseCanvasCaptureOptions): CanvasCaptur
   }, [source])
 
   // Manage preview Object URL lifecycle cleanly to prevent memory leaks.
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewEntry, setPreviewEntry] = useState<{ readonly blob: Blob; readonly url: string } | null>(null)
   useEffect(() => {
     const blob = state.result?.blob ?? null
     if (!blob || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-      setPreviewUrl(null)
       return
     }
+    let active = true
     const url = URL.createObjectURL(blob)
-    setPreviewUrl(url)
+    queueMicrotask(() => {
+      if (active) setPreviewEntry({ blob, url })
+    })
     return () => {
+      active = false
       URL.revokeObjectURL(url)
     }
   }, [state.result])
+  const previewUrl =
+    state.result?.blob && previewEntry?.blob === state.result.blob ? previewEntry.url : null
 
   // Ensure compositor cleans up on unmount.
   useEffect(() => {

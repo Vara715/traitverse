@@ -1,7 +1,7 @@
 import { SetupContext, withRules } from './launch'
 import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import { getCuratedScenario, SCENARIO_EXTENSIONS_BY_ID } from '@traitverse/content/catalog/index'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
 import {
@@ -105,14 +105,17 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const [customTraits, setCustomTraits] = useState<TraitDefinition[]>(() =>
     setup?.importedTraits ? [...setup.importedTraits] : [])
   const importedTraits = setup?.importedTraits
-  useEffect(() => {
-    if (!importedTraits || importedTraits.length === 0) return
-    setCustomTraits((previous) => {
-      const existing = new Set(previous.map((trait) => trait.id))
-      const additions = importedTraits.filter((trait) => !existing.has(trait.id))
-      return additions.length === 0 ? previous : [...previous, ...additions]
-    })
-  }, [importedTraits])
+  const [prevImportedTraits, setPrevImportedTraits] = useState(importedTraits)
+  if (importedTraits !== prevImportedTraits) {
+    setPrevImportedTraits(importedTraits)
+    if (importedTraits && importedTraits.length > 0) {
+      setCustomTraits((previous) => {
+        const existing = new Set(previous.map((trait) => trait.id))
+        const additions = importedTraits.filter((trait) => !existing.has(trait.id))
+        return additions.length === 0 ? previous : [...previous, ...additions]
+      })
+    }
+  }
   const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>({ mode: 'unrestricted' })
   const [randomizeOrder, setRandomizeOrder] = useState(false)
   const [capabilityState, setCapabilityState] = useState<CapabilityEditorState>(

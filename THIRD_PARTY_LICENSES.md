@@ -38,6 +38,19 @@ These packages are declared under `devDependencies` in the root `package.json` a
 | `vite` | `7.3.8` | root, `@traitverse/web` | `MIT` | VoidZero / Vite contributors (`vitejs/vite`) |
 | `vitest` | `3.2.6` | root | `MIT` | VoidZero / Vitest contributors (`vitest-dev/vitest`) |
 
+## Direct workspace packages and zero-dependency services
+
+All internal workspace packages (`@traitverse/ai-providers`, `@traitverse/analytics`, `@traitverse/content`, `@traitverse/core`, `@traitverse/renderer`, `@traitverse/schema`, `@traitverse/desktop`, `@traitverse/web`) and standalone reference services (`services/ai-proxy`, `services/gallery`) are project-owned MIT code. `apps/desktop`, `services/ai-proxy`, and `services/gallery` declare **zero** third-party JS runtime dependencies.
+
+## Direct Rust desktop dependencies (`apps/desktop/src-tauri/Cargo.toml`)
+
+Versions are resolved at Cargo build time (no `Cargo.lock` committed in this worktree). Audit exact transitive crate licenses via `cargo metadata` / `cargo-deny` before external release.
+
+| Crate | Requirement | Workspace consumer | License (SPDX, upstream) | Project / attribution |
+| --- | --- | --- | --- | --- |
+| `tauri` | `2` (`features = ["unstable"]`) | `traitverse-desktop` | `Apache-2.0 OR MIT` | Tauri Programme (`tauri-apps/tauri`) |
+| `tauri-build` | `2` (build dependency) | `traitverse-desktop` | `Apache-2.0 OR MIT` | Tauri Programme (`tauri-apps/tauri`) |
+
 ## Verify and export complete transitive license data
 
 Run these commands from the repository root after `pnpm install --frozen-lockfile` (not run during headless preparation):
@@ -46,6 +59,8 @@ Run these commands from the repository root after `pnpm install --frozen-lockfil
 pnpm licenses list --prod
 pnpm licenses list --json
 ```
+
+When redistributing desktop bundles, also archive resolved Cargo dependency licenses (e.g. `cargo metadata --manifest-path apps/desktop/src-tauri/Cargo.toml --format-version 1` or `cargo deny check licenses`).
 
 When redistributing built static artifacts externally:
 

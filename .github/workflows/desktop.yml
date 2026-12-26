@@ -124,6 +124,10 @@ jobs:
       - name: Collect desktop installer artifacts and SHA-256 checksums
         run: node apps/desktop/scripts/collect-artifacts.mjs --bundle-dir apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle --out-dir apps/desktop/artifacts
 
+      - name: Verify collected desktop artifacts and SHA-256 checksums
+        shell: bash
+        run: node --input-type=module -e "import {createHash} from 'node:crypto'; import {readdirSync, readFileSync, statSync} from 'node:fs'; import {join} from 'node:path'; const dir='apps/desktop/artifacts'; const lines=readFileSync(join(dir,'SHA256SUMS.txt'),'utf8').trim().split(/\r?\n/).filter(Boolean); const files=readdirSync(dir).filter(f=>f!=='SHA256SUMS.txt').sort(); if(files.length===0||lines.length!==files.length) throw new Error('Artifact/checksum count mismatch'); const map=new Map(lines.map(l=>{const [h,n]=l.trim().split(/\s+/); return [n,h];})); for(const f of files){const p=join(dir,f); const size=statSync(p).size; if(size<=0) throw new Error('Empty artifact '+f); const hash=createHash('sha256').update(readFileSync(p)).digest('hex'); if(map.get(f)!==hash) throw new Error('Checksum mismatch '+f); console.info('Verified',f,size,hash);}"
+
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,88 @@
 # Handoff
 
+## Full-product acceptance & final handoff · 2026-12-26
+
+**Gate status: Hold Phases 0–7 (local verification candidate only; external deployment, signing, notarization, and hosted service deployment are NOT authorized).**
+
+### Verified platforms, artifacts & unverified runners
+
+| Platform / target | Status | Artifacts / evidence |
+| --- | --- | --- |
+| **Linux x64 (Node `v26.14.0`, `rustc` `1.97.1`, dependency-free)** | **Verified (local)** | `apps/desktop/scripts/verify-config.mjs` (6/6), `services/ai-proxy` + `services/gallery` tests (15/15), `tests/core/primitives.spec.mjs` + `tests/acceptance/native.mjs` (20/20), `apps/desktop/src-tauri/src/security.rs` (`rustc --edition 2021 -D warnings --test`, 7/7), `collect-artifacts.mjs` synthetic `.deb` checksum test, `node --check` on `services/**/*.mjs` & `apps/desktop/scripts/*.mjs`, Node 26 TS-strip + syntax checks on all 4 touched/added test files. |
+| **Web workspace (`pnpm lint`/`typecheck`/`build`/`test`/`test:e2e`)** | **Pending verifier runner** | `node_modules` is absent in this worktree (install reserved for verifier). Root (`/`), subpath (`/traitverse/`), Quick Start parity, and `representative-export-video` (`test-results/` attachment from `tests/smoke/full-product.spec.ts`) await verifier execution. Prior 2026-12-26 MVP baseline passed on Linux x64 / Chromium `141.0.7390.37` (see [docs/acceptance/mvp.md](docs/acceptance/mvp.md)). |
+| **Linux x64 desktop (`.deb`, `.AppImage`)** | **Unverified / Unmet** | `webkit2gtk-4.1`, `javascriptcoregtk-4.1`, and `cargo-tauri` are absent locally. Build/verify on `.github/workflows/desktop.yml` (`ubuntu-24.04`). |
+| **Windows x64 desktop (NSIS `.exe`)** | **Unverified / Unmet** | No Windows host locally. Build/verify on `.github/workflows/desktop.yml` (`windows-latest`). |
+| **macOS ARM64 & Intel x64 desktop (`.dmg`, `.app`)** | **Unverified / Unmet** | No macOS host locally. Build/verify on `.github/workflows/desktop.yml` (`macos-15`, `macos-15-intel`). |
+| **Representative exported video (Chromium)** | **Pending verifier runner** | `tests/smoke/full-product.spec.ts` captures `Cinematic 16:9` (`1280×720`) WebM/MP4 offline, decodes `<video>` preview (`readyState >= 2`), validates EBML/`ftyp` magic bytes, downloads, and attaches video + JSON report. Not executed here (no Playwright CLI without `node_modules`). Firefox/Safari capture remains unverified. |
+
+### Key artifacts & documentation
+
+- Acceptance matrices: [docs/acceptance/full-product.md](docs/acceptance/full-product.md) (Phases 0–7), [docs/acceptance/mvp.md](docs/acceptance/mvp.md) (historical MVP baseline)
+- Benchmarks & storage bounds: [docs/benchmarks/long-runs-and-storage.md](docs/benchmarks/long-runs-and-storage.md), [docs/benchmarks/ten-agents.md](docs/benchmarks/ten-agents.md)
+- Release notes: [docs/releases/full-product-rc-notes.md](docs/releases/full-product-rc-notes.md), [docs/releases/mvp-notes.md](docs/releases/mvp-notes.md)
+- Licensing & deployment docs: [LICENSE](LICENSE), [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), [docs/deployment/static-hosting.md](docs/deployment/static-hosting.md), [docs/desktop.md](docs/desktop.md)
+- Acceptance suites: [tests/acceptance/full-product.test.ts](tests/acceptance/full-product.test.ts), [tests/smoke/full-product.spec.ts](tests/smoke/full-product.spec.ts), [tests/smoke/migration.spec.ts](tests/smoke/migration.spec.ts), [tests/smoke/player.spec.ts](tests/smoke/player.spec.ts)
+- Workflows: [.github/workflows/ci.yml](.github/workflows/ci.yml), [.github/workflows/desktop.yml](.github/workflows/desktop.yml)
+
+### Remaining defects & limitations
+
+1. **Long share-URL offline reload (`test.fail` retained)**: `apps/web/public/sw.js:31` still rejects raw URLs `> 2,048` characters (`~2,795`-char generated hash → `net::ERR_FAILED`). Use JSON envelopes until fixed in app source.
+2. **Ten-agent SwiftShader rendering target**: `16.1739` FPS vs. `60` FPS target and `30.0135` ticks/s (no margin) on software WebGL ([docs/benchmarks/ten-agents.md](docs/benchmarks/ten-agents.md)). Hardware-GPU benchmark required.
+3. **Recheck prior `oxlint` errors in verifier**: `docs/policy-evaluation.md` cited `apps/web/src/capture/useCanvasCapture.ts:196` and `apps/web/src/arena/ArenaWorkspace.tsx:220,224` (outside write scope).
+4. **IndexedDB `test.fail` annotations removed pending verifier check**: `tests/smoke/migration.spec.ts` and `tests/smoke/player.spec.ts` (3 Save Replay cases) had annotations removed to match `AppShell.tsx:26`'s queued v2 open; confirm all 4 pass in `pnpm test:e2e`.
+5. **Stale doc line**: `docs/desktop.md:9` still claims `apps/desktop/` has no `package.json` despite active `apps/desktop/package.json` and `pnpm-lock.yaml` entry (outside write scope).
+6. **Subpath `sw.js` regex & manual checks**: static `mapDeps` regex caveat on `/<base>/assets/...`, indefinite heap/quota soak, cross-browser video export, manual screen-reader/zoom/contrast/touch review, and full `pnpm licenses list` + `cargo metadata` license archives remain open.
+7. **Fictional mechanics disclaimer**: all traits, dimensions, learning policies, Q-values, rewards, and emergence rules are fictional game mechanics and make no scientific claims.
+
+### Outstanding authorizations (separate from local candidate)
+
+Do **not** deploy externally, push public release tags, upload store packages, configure signing/notarization certificates, or operate hosted `services/ai-proxy` / `services/gallery` until explicit owner approval covers:
+1. Target static host, domain, `VITE_BASE_PATH`, and release version/tag.
+2. Gate sign-off or waiver for `sw.js` long-URL reload, SwiftShader FPS baseline, any remaining lint items, and unverified native desktop installers.
+3. Code-signing / notarization credentials (Windows Authenticode, macOS Developer ID + notarization) kept strictly outside the repo and default CI workflow.
+4. Hosting/moderation/privacy/secret-management review for optional `services/ai-proxy` and `services/gallery` deployments.
+5. Archived `pnpm licenses list --json` and `cargo metadata` transitive license review.
+
+### Resume full-product acceptance
+
+Run from the repository root on the verifier runner (Linux x64, Node `v26.14.0` or `22.15.0`, pnpm `10.28.0`, Chromium matching `@playwright/test@1.56.1`):
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test
+node --test apps/desktop/scripts/verify-config.mjs
+node --test services/ai-proxy/test/*.test.mjs services/gallery/test/*.test.mjs
+node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+node --experimental-strip-types --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
+pnpm test:e2e
+```
+
+Inspect the Playwright `representative-export-video` and `representative-export-report.json` attachments under `test-results/`, and optionally run `ffprobe` on the exported `.webm`/`.mp4` file. Then run subpath build, serial comparison/capacity/benchmark suites, and license export (delete `tests/e2e/quick-start/build` before rerunning `pnpm lint`):
+
+```sh
+VITE_BASE_PATH=/traitverse/ pnpm build
+node --experimental-strip-types --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Subpath assets checked', checkBundle('apps/web/dist'))"
+grep -o '/traitverse/assets/[^"'\'']*' apps/web/dist/index.html apps/web/dist/assets/index-*.js | sort -u
+pnpm build
+pnpm exec playwright test --config tests/e2e/quick-start/playwright.config.ts --workers=1
+pnpm exec vitest run tests/acceptance/runs.test.ts -t 'ten-agent core capacity' --maxWorkers=1 --minWorkers=1
+pnpm exec playwright test --config tests/e2e/benchmark/playwright.config.ts --workers=1
+pnpm licenses list --prod
+pnpm licenses list --json
+```
+
+For native desktop verification on runners with OS WebView deps (or GitHub Actions `workflow_dispatch` on `.github/workflows/desktop.yml`):
+
+```sh
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+# Linux x64: cd apps/desktop && APPIMAGE_EXTRACT_AND_RUN=1 pnpm dlx @tauri-apps/cli@2 build --target x86_64-unknown-linux-gnu --bundles deb,appimage --config src-tauri/tauri.ci.conf.json
+# Windows x64: cd apps/desktop && pnpm dlx @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.ci.conf.json
+# macOS ARM64/x64: cd apps/desktop && pnpm dlx @tauri-apps/cli@2 build --target aarch64-apple-darwin --bundles dmg,app --config src-tauri/tauri.ci.conf.json
+```
+
 ## Phases 5–7 integration status · 2026-12-26
 
 **Gate status: Hold phases 5–7 (awaiting verifier frozen install, build/lint/typecheck/test/E2E, and native Tauri builds; external publication/signing NOT authorized).**
