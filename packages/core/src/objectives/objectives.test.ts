@@ -3,6 +3,7 @@ import type { ActorState, InteractionWorldState, WorldObjectState } from '../int
 interface TestExpectation {
   toBe(expected: unknown): void
   toBeCloseTo(expected: number): void
+  toBeGreaterThan(expected: number): void
   toBeNull(): void
   toEqual(expected: unknown): void
   toHaveLength(expected: number): void
@@ -20,12 +21,15 @@ const vitestModule = 'vitest'
 const { describe, expect, it } = (await import(/* @vite-ignore */ vitestModule)) as VitestApi
 import {
   DEFAULT_END_CONDITIONS,
+  DEFAULT_LONG_DURATION_POLICY,
   DEFAULT_RECOVERY_POLICY,
+  compactObjectiveEventLog,
   computeRankingDigest,
   createObjectiveState,
   deriveRankings,
   evaluateObjectivesTick,
   toSchemaEvents,
+  validateLongDurationPolicy,
   validateObjectiveEventLog,
   validateObjectiveRuleset,
 } from './index'
@@ -407,5 +411,140 @@ describe('objective evaluation and event-derived rankings', () => {
       { runId: RUN_ID, tick: 9, sequence: 2, type: 'ended', reason: 'completed' },
     ]
     expect(validateObjectiveEventLog(outOfOrder).ok).toBe(false)
+  })
+
+  it('handles simultaneous team ties, score ties with manual stop, and last-active draw/team rankings', () => {
+    const teamRuleset = makeRaceRuleset({
+      primaryMode: 'teamObjective',
+      objectives: [
+        {
+          id: 'team_finish',
+          name: 'All members finish',
+          mode: 'teamObjective',
+          required: true,
+          terminal: true,
+          completeWhen: { op: 'atObject', objectId: 'goal_finish' },
+          points: 50,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: { aggregation: 'allMembers', quorumCount: null, requireActiveOnly: false },
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'teamCompleted', tickLimit: 500 },
+    })
+    const tieState = createObjectiveState(RUN_ID, teamRuleset, roster)
+    const teamTieTick = evaluateObjectivesTick(
+      tieState,
+      world(42, [
+        actor('agent:ada', 114, 10, 'cobalt'),
+        actor('agent:mira', 114, 20, 'cobalt'),
+        actor('agent:sol', 114, 30, 'amber'),
+        actor('agent:koda', 114, 40, 'amber'),
+      ]),
+      teamRuleset,
+    )
+    expect(teamTieTick.state.ended).toBe(true)
+    expect(teamTieTick.report.teamRankings.map(t => [t.teamId, t.rank, t.tied])).toEqual([
+      ['amber', 1, true],
+      ['cobalt', 1, true],
+    ])
+
+    // Score manual stop keeps ties and marks active participants DNF (manualStop).
+    const scoreManual: readonly ObjectiveEvent[] = [
+      { runId: RUN_ID, tick: 5, sequence: 1, type: 'scoreAwarded', agentId: 'agent:ada', teamId: 'cobalt', objectiveId: 'cp', delta: 50, totalScore: 50, reason: 'bonus' },
+      { runId: RUN_ID, tick: 9, sequence: 2, type: 'scoreAwarded', agentId: 'agent:sol', teamId: 'amber', objectiveId: 'cp', delta: 50, totalScore: 50, reason: 'bonus' },
+      { runId: RUN_ID, tick: 15, sequence: 3, type: 'ended', reason: 'stopped' },
+    ]
+    const scoreStopped = deriveRankings(scoreManual, roster, { mode: 'score', tiePolicy: 'dense', scoreTieBreaker: 'tie', teams: teamRuleset.teams })
+    expect(scoreStopped.endReason).toBe('stopped')
+    expect(scoreStopped.rankings.filter(r => r.rank === 1 && r.tied)).toHaveLength(2)
+    expect(scoreStopped.rankings.every(r => r.incompleteReason === 'manualStop')).toBe(true)
+    expect(scoreStopped.teamRankings.map(t => [t.teamId, t.rank, t.tied])).toEqual([
+      ['amber', 1, true],
+      ['cobalt', 1, true],
+    ])
+
+    // Last-active zero-survivor draw leaves all eliminated participants unplaced.
+    const drawEvents: readonly ObjectiveEvent[] = [
+      { runId: RUN_ID, tick: 10, sequence: 1, type: 'participantEliminated', agentId: 'agent:ada', teamId: 'cobalt', reason: 'hazard', recoverable: false },
+      { runId: RUN_ID, tick: 10, sequence: 2, type: 'participantEliminated', agentId: 'agent:sol', teamId: 'amber', reason: 'hazard', recoverable: false },
+      { runId: RUN_ID, tick: 10, sequence: 3, type: 'ended', reason: 'completed' },
+    ]
+    const drawReport = deriveRankings(drawEvents, roster.slice(0, 2), {
+      mode: 'lastActive',
+      winOnZeroActive: 'draw',
+      teams: [
+        { id: 'cobalt', name: 'Cobalt', memberIds: ['agent:ada'] },
+        { id: 'amber', name: 'Amber', memberIds: ['agent:sol'] },
+      ],
+    })
+    expect(drawReport.rankings.every(r => r.rank === null && !r.tied)).toBe(true)
+    expect(drawReport.teamRankings.map(t => [t.teamId, t.rank, t.tied])).toEqual([
+      ['amber', 1, true],
+      ['cobalt', 1, true],
+    ])
+  })
+
+  it('compacts bounded long-duration event logs without changing rankings or reset epochs', () => {
+    expect(validateLongDurationPolicy(DEFAULT_LONG_DURATION_POLICY).ok).toBe(true)
+    expect(validateLongDurationPolicy({ ...DEFAULT_LONG_DURATION_POLICY, unlimited: true, tickLimit: 100 }).ok).toBe(false)
+
+    const longEvents: ObjectiveEvent[] = []
+    let seq = 1
+    let adaScore = 0
+    for (let i = 1; i <= 400; i += 1) {
+      adaScore += 10
+      longEvents.push({
+        runId: RUN_ID,
+        tick: i,
+        sequence: seq++,
+        type: 'scoreAwarded',
+        agentId: 'agent:ada',
+        teamId: 'cobalt',
+        objectiveId: 'ration',
+        delta: 10,
+        totalScore: adaScore,
+        reason: 'pickup',
+      })
+    }
+    // Non-score-preserving recovery resets Ada's epoch cleanly.
+    longEvents.push({
+      runId: RUN_ID,
+      tick: 410,
+      sequence: seq++,
+      type: 'participantRecovered',
+      agentId: 'agent:ada',
+      teamId: 'cobalt',
+      reason: 'reset',
+      recoveryCount: 1,
+      progressPreserved: true,
+      scorePreserved: false,
+    })
+    longEvents.push({
+      runId: RUN_ID,
+      tick: 420,
+      sequence: seq++,
+      type: 'scoreAwarded',
+      agentId: 'agent:ada',
+      teamId: 'cobalt',
+      objectiveId: 'ration',
+      delta: 25,
+      totalScore: 25,
+      reason: 'pickup',
+    })
+    longEvents.push({ runId: RUN_ID, tick: 430, sequence: seq++, type: 'ended', reason: 'tickLimit' })
+
+    const before = deriveRankings(longEvents, roster.slice(0, 2), { mode: 'score', preserveScoreOnRecovery: false })
+    const compacted = compactObjectiveEventLog(longEvents, 256)
+    expect(compacted.droppedCount).toBeGreaterThan(300)
+    expect(validateObjectiveEventLog(compacted.events).ok).toBe(true)
+    const after = deriveRankings(compacted.events, roster.slice(0, 2), { mode: 'score', preserveScoreOnRecovery: false })
+    expect(after.rankings.map(r => [r.agentId, r.score, r.rank, r.lastScoreTick])).toEqual(
+      before.rankings.map(r => [r.agentId, r.score, r.rank, r.lastScoreTick]),
+    )
   })
 })

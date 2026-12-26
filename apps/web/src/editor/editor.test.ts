@@ -3,6 +3,11 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { validateConfigurationData } from '@traitverse/content/validation/index'
 import {
+  CUSTOM_SANDBOX_CONFIGURATION,
+  CUSTOM_SANDBOX_RULESET,
+  SCENARIO_EXTENSIONS_BY_ID,
+} from '@traitverse/content/catalog/index'
+import {
   addGoal,
   addObjectFromPalette,
   addParticipant,
@@ -10,6 +15,7 @@ import {
   createBlankEditorDraft,
   createDefaultEditorDraft,
   createEditorStore,
+  editorDraftFromConfiguration,
   EditorWorkspace,
   editorReducer,
   getLinkedGateId,
@@ -18,6 +24,7 @@ import {
   prepareEditorTestPlay,
   prepareTestPlay,
   removeParticipant,
+  serializeEditorConfiguration,
   serializeEditorDraft,
   snapPoint,
   updateObject,
@@ -172,5 +179,69 @@ describe('editor workspace rendering', () => {
     const draft = createDefaultEditorDraft()
     expect(prepareEditorTestPlay(draft).ok).toBe(true)
     expect(prepareTestPlay(draft).ok).toBe(true)
+  })
+
+  it('authors, validates, undoes, and round-trips expanded rules while preserving legacy V1 config export', () => {
+    const draft = editorDraftFromConfiguration(CUSTOM_SANDBOX_CONFIGURATION, {
+      ruleset: CUSTOM_SANDBOX_RULESET,
+      teams: CUSTOM_SANDBOX_RULESET.teams,
+      extensions: SCENARIO_EXTENSIONS_BY_ID['custom-sandbox'],
+    })
+    const store = createEditorStore(draft)
+    expect(store.getValidation().ok).toBe(true)
+
+    // Update mode, tie policy, recovery, timed schedule, and long-duration bounds.
+    store.dispatch({ type: 'set-primary-mode', mode: 'score' })
+    store.dispatch({
+      type: 'update-end-conditions',
+      patch: { tiePolicy: 'dense', allowManualStop: true, tickLimit: null, completionCondition: 'never' },
+    })
+    store.dispatch({
+      type: 'update-recovery-policy',
+      patch: { enabled: true, maxRecoveriesPerParticipant: 2, windowTicks: 150 },
+    })
+    store.dispatch({
+      type: 'update-long-duration',
+      patch: { enabled: true, unlimited: true, checkpointIntervalTicks: 900, maxRecordedEvents: 8192 },
+    })
+
+    const edited = store.getState().present
+    expect(edited.ruleset?.endConditions.tiePolicy).toBe('dense')
+    expect(edited.extensions?.longDuration.checkpointIntervalTicks).toBe(900)
+    expect(store.getValidation().ok).toBe(true)
+
+    // Draft JSON round-trip preserves ruleset, teams, and extensions.
+    const roundTripped = importEditorDraft(serializeEditorDraft(edited))
+    expect(roundTripped.ok).toBe(true)
+    expect(roundTripped.draft?.ruleset?.endConditions.tiePolicy).toBe('dense')
+    expect(roundTripped.draft?.extensions?.longDuration.maxRecordedEvents).toBe(8192)
+
+    // Exported V1 Configuration omits draft-only extension fields for schema compatibility.
+    const exportedConfig = JSON.parse(serializeEditorConfiguration(edited)) as Record<string, unknown>
+    expect(exportedConfig['kind']).toBe('configuration')
+    expect(exportedConfig['ruleset']).toBeUndefined()
+    expect(exportedConfig['extensions']).toBeUndefined()
+
+    // Invalid timed window surfaces a validation blocker without discarding the draft.
+    store.dispatch({
+      type: 'upsert-timed-object',
+      item: {
+        objectId: 'timed_window',
+        actionId: 'timed-passage--90--45--sandbox_window',
+        kind: 'passage',
+        periodTicks: 60,
+        openTicks: 90,
+        phaseOffsetTicks: 0,
+        respawnCooldownTicks: 0,
+      },
+    })
+    expect(store.getValidation().ok).toBe(false)
+    expect(store.getState().present.extensions?.timedObjects).toHaveLength(1)
+    store.undo()
+    expect(store.getValidation().ok).toBe(true)
+
+    const html = renderToString(createElement(EditorWorkspace, { initialDraft: edited }))
+    expect(html).toContain('Advanced rules')
+    expect(html).toContain('editor-rules-panel')
   })
 })

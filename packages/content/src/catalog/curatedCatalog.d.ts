@@ -1,11 +1,15 @@
+import type { ScenarioModeId } from './extensions';
 import type { BuildConfigurationOptions, CatalogResult, Configuration, CourseBundle, CourseRulesetSpec, ObstacleMapDefinition } from './types';
-export type CuratedScenarioId = 'obstacle-course' | 'coop-gate' | 'clue-puzzle' | 'incentive-coop' | 'incentive-solo';
+export type CuratedScenarioId = 'obstacle-course' | 'coop-gate' | 'clue-puzzle' | 'incentive-coop' | 'incentive-solo' | 'maze-puzzle' | 'resource-survival' | 'resource-competition' | 'long-term-progression' | 'custom-sandbox';
 export interface CuratedScenarioMeta {
     readonly id: CuratedScenarioId;
     readonly name: string;
     readonly eyebrow: string;
     readonly description: string;
     readonly mechanics: readonly string[];
+    readonly modeId?: ScenarioModeId | undefined;
+    readonly isSevenModePrimary?: boolean | undefined;
+    readonly unlimitedPolicy?: string | undefined;
     readonly incentivePairGroup?: 'twin-gate' | undefined;
     readonly incentiveFocus?: 'cooperation' | 'exploration-persistence' | undefined;
     readonly isLegacyDemo?: boolean | undefined;

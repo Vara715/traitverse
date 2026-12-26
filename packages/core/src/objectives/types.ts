@@ -263,6 +263,8 @@ export interface ObjectiveRuntimeState {
   readonly participants: ReadonlyMap<AgentId, ParticipantRuntimeState>
   readonly completedTeamObjectives: ReadonlySet<string>
   readonly recordedEvents: readonly ObjectiveEvent[]
+  readonly maxRecordedEvents?: number | undefined
+  readonly compactedEventsDropped?: number | undefined
 }
 
 export interface ExternalStatusChange {
@@ -284,6 +286,7 @@ export interface ObjectiveTickOptions {
   readonly externalRecoveries?: readonly ExternalStatusChange[] | undefined
   readonly bonusScores?: readonly ScoreBonusInput[] | undefined
   readonly budget?: Partial<EvaluationWorkBudget> | undefined
+  readonly maxRecordedEvents?: number | undefined
 }
 
 export interface ObjectiveTickResult {

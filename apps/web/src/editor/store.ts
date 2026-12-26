@@ -7,11 +7,26 @@ import {
   moveObjectSnapped,
   moveStartSnapped,
   normalizeGridSize,
+  removeDraftEmergenceRule,
+  removeDraftTeamStrategy,
+  removeDraftTimedObject,
+  removeDraftZoneRule,
   removeParticipant,
+  setDraftExtensions,
+  setDraftPrimaryMode,
+  setDraftRuleset,
+  setDraftTeams,
   setFinishGoal,
+  updateDraftEndConditions,
+  updateDraftLongDuration,
+  updateDraftRecoveryPolicy,
   updateEditorSettings,
   updateObject,
   updateStart,
+  upsertDraftEmergenceRule,
+  upsertDraftTeamStrategy,
+  upsertDraftTimedObject,
+  upsertDraftZoneRule,
 } from './draft'
 import { prepareEditorTestPlay, validateEditorDraft } from './validation'
 import {
@@ -192,6 +207,36 @@ export function editorReducer(state: EditorStoreState, action: EditorAction): Ed
       const nextDraft = setFinishGoal(state.present, action.goalId)
       return commitDraft(state, nextDraft)
     }
+    case 'update-ruleset':
+      return commitDraft(state, setDraftRuleset(state.present, action.ruleset))
+    case 'update-teams':
+      return commitDraft(state, setDraftTeams(state.present, action.teams))
+    case 'update-extensions':
+      return commitDraft(state, setDraftExtensions(state.present, action.extensions))
+    case 'set-primary-mode':
+      return commitDraft(state, setDraftPrimaryMode(state.present, action.mode))
+    case 'update-end-conditions':
+      return commitDraft(state, updateDraftEndConditions(state.present, action.patch))
+    case 'update-recovery-policy':
+      return commitDraft(state, updateDraftRecoveryPolicy(state.present, action.patch))
+    case 'upsert-timed-object':
+      return commitDraft(state, upsertDraftTimedObject(state.present, action.item))
+    case 'remove-timed-object':
+      return commitDraft(state, removeDraftTimedObject(state.present, action.objectId))
+    case 'upsert-zone-rule':
+      return commitDraft(state, upsertDraftZoneRule(state.present, action.rule))
+    case 'remove-zone-rule':
+      return commitDraft(state, removeDraftZoneRule(state.present, action.ruleId))
+    case 'upsert-team-strategy':
+      return commitDraft(state, upsertDraftTeamStrategy(state.present, action.strategy))
+    case 'remove-team-strategy':
+      return commitDraft(state, removeDraftTeamStrategy(state.present, action.strategyId))
+    case 'upsert-emergence-rule':
+      return commitDraft(state, upsertDraftEmergenceRule(state.present, action.rule))
+    case 'remove-emergence-rule':
+      return commitDraft(state, removeDraftEmergenceRule(state.present, action.ruleId))
+    case 'update-long-duration':
+      return commitDraft(state, updateDraftLongDuration(state.present, action.patch))
     case 'undo': {
       if (state.past.length === 0) return state
       const previous = state.past[state.past.length - 1]!

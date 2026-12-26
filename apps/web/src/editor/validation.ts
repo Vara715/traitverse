@@ -1,4 +1,6 @@
 import { parsePlainJsonBoundary } from '@traitverse/content/catalog/inspect'
+import { validateScenarioExtensions } from '@traitverse/content/catalog/extensions'
+import type { ScenarioAuthoringExtensions } from '@traitverse/content/catalog/extensions'
 import type {
   ActionDefinition,
   CharacterTemplate,
@@ -10,7 +12,7 @@ import type {
 } from '@traitverse/content/catalog/types'
 import { validateConfigurationData } from '@traitverse/content/validation/index'
 import type { ValidationIssue, ValidationOptions, ValidationResult } from '@traitverse/content/validation/index'
-import { fromCatalogError } from '@traitverse/content/validation/types'
+import { finishValidation, fromCatalogError } from '@traitverse/content/validation/types'
 import {
   configurationFromEditorDraft,
   editorDraftFromConfiguration,
@@ -44,10 +46,16 @@ function stringOr(value: unknown, fallback: string): string {
 function normalizeExtras(record: Record<string, unknown>): {
   readonly ruleset?: CourseRulesetSpec
   readonly teams?: readonly CourseTeamSpec[]
+  readonly extensions?: ScenarioAuthoringExtensions
 } {
-  const extras: { ruleset?: CourseRulesetSpec; teams?: readonly CourseTeamSpec[] } = {}
+  const extras: {
+    ruleset?: CourseRulesetSpec
+    teams?: readonly CourseTeamSpec[]
+    extensions?: ScenarioAuthoringExtensions
+  } = {}
   if (isRecord(record['ruleset'])) extras.ruleset = record['ruleset'] as unknown as CourseRulesetSpec
   if (Array.isArray(record['teams'])) extras.teams = record['teams'] as readonly CourseTeamSpec[]
+  if (isRecord(record['extensions'])) extras.extensions = record['extensions'] as unknown as ScenarioAuthoringExtensions
   return extras
 }
 
@@ -55,7 +63,29 @@ export function validateEditorDraft(
   draft: EditorDraft,
   options: ValidationOptions = {},
 ): EditorDraftValidation {
-  const result = validateConfigurationData(draft, options)
+  const effectiveOptions: ValidationOptions = {
+    ...options,
+    ...(options.ruleset === undefined && draft.ruleset !== undefined ? { ruleset: draft.ruleset } : {}),
+    ...(options.teams === undefined && draft.teams !== undefined ? { teams: draft.teams } : {}),
+  }
+  const baseResult = validateConfigurationData(draft, effectiveOptions)
+  const extraIssues: ValidationIssue[] = []
+  if (draft.extensions !== undefined) {
+    const extRes = validateScenarioExtensions(draft.extensions, {
+      knownObjectIds: new Set(draft.objects.map(obj => obj.id)),
+      knownActionIds: new Set(draft.actions.map(action => action.id)),
+      knownTeamIds: new Set((draft.teams ?? draft.ruleset?.teams ?? []).map(team => team.id)),
+    })
+    if (!extRes.ok) {
+      for (const issue of extRes.errors) {
+        const mapped = fromCatalogError(issue)
+        extraIssues.push({ ...mapped, path: ['extensions', ...mapped.path] })
+      }
+    }
+  }
+  const result = extraIssues.length > 0
+    ? finishValidation([...baseResult.errors, ...baseResult.warnings, ...extraIssues], options.maxErrors)
+    : baseResult
   const blockers = result.blockers.length > 0 ? result.blockers : result.errors
   const playable = result.ok && blockers.length === 0
   const config = playable ? configurationFromEditorDraft(draft) : null
@@ -140,6 +170,7 @@ function draftFromRecord(record: Record<string, unknown>): EditorDraft | null {
     objectives,
     ...(extras.ruleset !== undefined ? { ruleset: extras.ruleset } : {}),
     ...(extras.teams !== undefined ? { teams: extras.teams } : {}),
+    ...(extras.extensions !== undefined ? { extensions: extras.extensions } : {}),
   }
   return draft
 }
@@ -193,7 +224,11 @@ export const loadEditorDraft = importEditorDraft
 
 export function importConfigurationAsEditorDraft(
   configuration: EditorDraft | Parameters<typeof editorDraftFromConfiguration>[0],
-  extras?: { readonly ruleset?: CourseRulesetSpec; readonly teams?: readonly CourseTeamSpec[] },
+  extras?: {
+    readonly ruleset?: CourseRulesetSpec
+    readonly teams?: readonly CourseTeamSpec[]
+    readonly extensions?: ScenarioAuthoringExtensions
+  },
 ): EditorDraft {
   const record = configuration as unknown as Record<string, unknown>
   if (record['kind'] === EDITOR_DRAFT_KIND) {
@@ -211,6 +246,14 @@ export function serializeEditorDraft(draft: EditorDraft): string {
 
 export function serializeEditorConfiguration(draft: EditorDraft): string {
   return JSON.stringify(configurationFromEditorDraft(draft), null, 2)
+}
+
+export function serializeEditorRuleset(draft: EditorDraft): string | null {
+  return draft.ruleset ? JSON.stringify(draft.ruleset, null, 2) : null
+}
+
+export function serializeEditorExtensions(draft: EditorDraft): string | null {
+  return draft.extensions ? JSON.stringify(draft.extensions, null, 2) : null
 }
 
 export function exportEditorDraftJson(draft: EditorDraft): string {

@@ -156,4 +156,66 @@ describe('capability settings and launch validation', () => {
       'All agents share identical starting capabilities (65%–80% shared values).',
     )
   })
+
+  it('builds playable configurations and aligned rules/extensions for all seven modes and overrides', () => {
+    const modeIds = [
+      'obstacle-course',
+      'coop-gate',
+      'maze-puzzle',
+      'resource-survival',
+      'resource-competition',
+      'long-term-progression',
+      'custom-sandbox',
+    ] as const
+    const characters = PRESET_CHARACTERS.slice(0, 6)
+    for (const scenarioId of modeIds) {
+      const built = buildSetupConfiguration({
+        scenarioId,
+        seed: 20261220,
+        characters,
+        budgetMode: { mode: 'equal', budget: DEFAULT_TRAIT_BUDGET },
+      })
+      expect(built.ok).toBe(true)
+      if (!built.ok) continue
+      expect(built.config.scenario.id).toBe(scenarioId)
+      expect(built.ruleset).toBeDefined()
+      if (scenarioId === 'custom-sandbox') {
+        expect(built.config.scenario.tickLimit).toBeNull()
+        expect(built.ruleset?.endConditions.completionCondition).toBe('never')
+        expect(built.extensions?.unlimitedRunPolicy).toBeTruthy()
+      }
+      if (scenarioId === 'long-term-progression') {
+        expect(built.config.scenario.tickLimit).toBe(10800)
+        expect(built.extensions?.longDuration.enabled).toBe(true)
+      }
+    }
+
+    const overridden = buildSetupConfiguration({
+      scenarioId: 'resource-competition',
+      seed: 42,
+      characters,
+      rulesOverrides: {
+        primaryMode: 'score',
+        tiePolicy: 'dense',
+        unlimited: true,
+        recoveryEnabled: true,
+        recoveryWindowTicks: 150,
+        teamStrategyId: 'competitive',
+        longDurationEnabled: true,
+        checkpointIntervalTicks: 900,
+        maxRecordedEvents: 8192,
+        customEmergenceEnabled: false,
+      },
+    })
+    expect(overridden.ok).toBe(true)
+    if (overridden.ok) {
+      expect(overridden.config.scenario.tickLimit).toBeNull()
+      expect(overridden.ruleset?.endConditions.tiePolicy).toBe('dense')
+      expect(overridden.ruleset?.endConditions.completionCondition).toBe('never')
+      expect(overridden.ruleset?.recoveryPolicy.enabled).toBe(true)
+      expect(overridden.extensions?.teamStrategies.every((s) => s.strategyId === 'competitive')).toBe(true)
+      expect(overridden.extensions?.longDuration.checkpointIntervalTicks).toBe(900)
+      expect(overridden.extensions?.customEmergenceRules.every((r) => !r.enabled)).toBe(true)
+    }
+  })
 })

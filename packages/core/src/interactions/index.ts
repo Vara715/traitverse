@@ -37,11 +37,17 @@ export {
 } from './predicate'
 export { evaluateActionInteraction, evaluateZoneInteractions, validateInteractionRule } from './evaluator'
 export {
+  isTimedObjectOpen,
+  nextTimedObjectOpenTick,
   occupiesTeamSwitch,
   passageIsOpen,
   passageWindow,
   puzzleGuardFailure,
   teamSwitchPrefix,
+  timedObjectPhase,
+  timedObjectWindowAt,
   timedPassageId,
+  validateActionDefinitionAuthoring,
+  validateTimedObjectSpec,
 } from './puzzle'
-export type { PassageWindow } from './puzzle'
+export type { PassageWindow, TimedObjectKind, TimedObjectSpec, TimedObjectWindow } from './puzzle'

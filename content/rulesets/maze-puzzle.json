@@ -1,0 +1,106 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "maze-puzzle-rules",
+  "name": "Labyrinth Key & Timed Gate Rules",
+  "primaryMode": "completionOrder",
+  "teams": [],
+  "objectives": [
+    {
+      "id": "maze_progress",
+      "name": "Complete labyrinth milestones",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 30,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [
+        {
+          "id": "clue",
+          "label": "Clue Inspected",
+          "weight": 25,
+          "when": {
+            "op": "objectActive",
+            "objectId": "clue_fact",
+            "value": true
+          }
+        },
+        {
+          "id": "key",
+          "label": "Key Claimed",
+          "weight": 25,
+          "when": {
+            "op": "objectActive",
+            "objectId": "key_item",
+            "value": true
+          }
+        },
+        {
+          "id": "gate",
+          "label": "Gate Unlocked",
+          "weight": 25,
+          "when": {
+            "op": "objectActive",
+            "objectId": "maze_gate",
+            "value": false
+          }
+        },
+        {
+          "id": "exit",
+          "label": "Goal Reached",
+          "weight": 25,
+          "when": {
+            "op": "atObject",
+            "objectId": "goal_finish"
+          }
+        }
+      ],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Exit the Labyrinth goal",
+      "mode": "completionOrder",
+      "required": true,
+      "terminal": true,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 100,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": false,
+    "maxRecoveriesPerParticipant": 0,
+    "windowTicks": null,
+    "cooldownTicks": 0,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": null
+  },
+  "endConditions": {
+    "tickLimit": 2400,
+    "allowManualStop": true,
+    "completionCondition": "allActiveFinished",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

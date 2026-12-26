@@ -88,21 +88,28 @@ function deriveTeamRankings(
 ): readonly TeamRankingEntry[] {
   if (teamAccs.size === 0) return []
 
+  const latestEliminatedByTeam = new Map<string, number | null>()
   const draft = [...teamAccs.values()].map(team => {
     let finishedMembers = 0
     let activeMembers = 0
     let eliminatedMembers = 0
     let progressSum = 0
     let scoreSum = 0
+    let latestEliminatedTick: number | null = null
     for (const memberId of team.memberIds) {
       const p = participants.get(memberId)
       if (!p) continue
       if (p.status === 'finished') finishedMembers += 1
-      else if (p.status === 'eliminated') eliminatedMembers += 1
-      else activeMembers += 1
+      else if (p.status === 'eliminated') {
+        eliminatedMembers += 1
+        if (p.eliminatedAtTick !== null && (latestEliminatedTick === null || p.eliminatedAtTick > latestEliminatedTick)) {
+          latestEliminatedTick = p.eliminatedAtTick
+        }
+      } else activeMembers += 1
       progressSum += p.peakProgress
       scoreSum += p.score
     }
+    latestEliminatedByTeam.set(team.teamId, latestEliminatedTick)
     const avgProgress = team.memberIds.length > 0 ? progressSum / team.memberIds.length : 0
     const status: ActorStatus =
       team.finishTick !== null
@@ -136,6 +143,24 @@ function deriveTeamRankings(
   if (mode === 'progress') {
     draft.sort((a, b) => (b.progress !== a.progress ? b.progress - a.progress : compareStrings(a.teamId, b.teamId)))
     const { ranks, tied } = assignRanks(draft, tiePolicy, (a, b) => a.progress === b.progress)
+    return draft.map((entry, idx) => ({ ...entry, rank: ranks[idx] ?? null, tied: tied[idx] ?? false }))
+  }
+
+  if (mode === 'lastActive') {
+    const survivingCount = (t: (typeof draft)[number]) =>
+      t.activeMembers + t.finishedMembers + (ended && t.status === 'dnf' ? Math.max(0, t.memberIds.length - t.eliminatedMembers) : 0)
+    draft.sort((a, b) => {
+      const aSurviving = survivingCount(a)
+      const bSurviving = survivingCount(b)
+      if (bSurviving !== aSurviving) return bSurviving - aSurviving
+      const at = latestEliminatedByTeam.get(a.teamId) ?? -1
+      const bt = latestEliminatedByTeam.get(b.teamId) ?? -1
+      if (bt !== at) return bt - at
+      return compareStrings(a.teamId, b.teamId)
+    })
+    const { ranks, tied } = assignRanks(draft, tiePolicy, (a, b) =>
+      survivingCount(a) === survivingCount(b) &&
+      (latestEliminatedByTeam.get(a.teamId) ?? null) === (latestEliminatedByTeam.get(b.teamId) ?? null))
     return draft.map((entry, idx) => ({ ...entry, rank: ranks[idx] ?? null, tied: tied[idx] ?? false }))
   }
 

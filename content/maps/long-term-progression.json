@@ -1,0 +1,603 @@
+{
+  "kind": "map",
+  "mapVersion": 1,
+  "id": "long-term-progression",
+  "name": "Long-Term Progression Circuit",
+  "description": "Extended 10,800-tick multi-stage circuit with timed progression seals, bounded event/history structures, staged checkpoints, and three recovery pads.",
+  "width": 120,
+  "height": 72,
+  "minParticipants": 2,
+  "maxParticipants": 10,
+  "defaultParticipantCount": 6,
+  "defaultSpawnSlots": [
+    {
+      "slot": 1,
+      "label": "Lane 1",
+      "defaultTemplateId": "ada",
+      "position": {
+        "x": 10,
+        "y": 11
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 2,
+      "label": "Lane 2",
+      "defaultTemplateId": "sol",
+      "position": {
+        "x": 10,
+        "y": 21
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 3,
+      "label": "Lane 3",
+      "defaultTemplateId": "mira",
+      "position": {
+        "x": 10,
+        "y": 31
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 4,
+      "label": "Lane 4",
+      "defaultTemplateId": "koda",
+      "position": {
+        "x": 10,
+        "y": 41
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 5,
+      "label": "Lane 5",
+      "defaultTemplateId": "lin",
+      "position": {
+        "x": 10,
+        "y": 51
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 6,
+      "label": "Lane 6",
+      "defaultTemplateId": "vex",
+      "position": {
+        "x": 10,
+        "y": 61
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "extraSpawnSlots": [
+    {
+      "slot": 7,
+      "label": "Reserve 7",
+      "defaultTemplateId": "nova",
+      "position": {
+        "x": 6,
+        "y": 16
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 8,
+      "label": "Reserve 8",
+      "defaultTemplateId": "ori",
+      "position": {
+        "x": 6,
+        "y": 26
+      },
+      "defaultTeamId": "amber"
+    },
+    {
+      "slot": 9,
+      "label": "Reserve 9",
+      "defaultTemplateId": "pax",
+      "position": {
+        "x": 6,
+        "y": 46
+      },
+      "defaultTeamId": "cobalt"
+    },
+    {
+      "slot": 10,
+      "label": "Reserve 10",
+      "defaultTemplateId": "quinn",
+      "position": {
+        "x": 6,
+        "y": 56
+      },
+      "defaultTeamId": "amber"
+    }
+  ],
+  "objects": [
+    {
+      "id": "wall_north",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_south",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 70
+      },
+      "width": 120,
+      "height": 2,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_west",
+      "kind": "wall",
+      "position": {
+        "x": 0,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_east",
+      "kind": "wall",
+      "position": {
+        "x": 118,
+        "y": 2
+      },
+      "width": 2,
+      "height": 68,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s1_n",
+      "kind": "wall",
+      "position": {
+        "x": 28,
+        "y": 2
+      },
+      "width": 3,
+      "height": 24,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s1_s",
+      "kind": "wall",
+      "position": {
+        "x": 28,
+        "y": 46
+      },
+      "width": 3,
+      "height": 24,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s2_mid",
+      "kind": "wall",
+      "position": {
+        "x": 52,
+        "y": 22
+      },
+      "width": 3,
+      "height": 28,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s3_n",
+      "kind": "wall",
+      "position": {
+        "x": 76,
+        "y": 2
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "wall_s3_s",
+      "kind": "wall",
+      "position": {
+        "x": 76,
+        "y": 48
+      },
+      "width": 3,
+      "height": 22,
+      "active": true,
+      "actionIds": []
+    },
+    {
+      "id": "phase_one_seal",
+      "kind": "puzzle",
+      "position": {
+        "x": 18,
+        "y": 12
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "timed-passage--120--60--phase_one_seal"
+      ]
+    },
+    {
+      "id": "phase_one_done",
+      "kind": "checkpoint",
+      "position": {
+        "x": 20,
+        "y": 6
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "res_stage_1",
+      "kind": "resource",
+      "position": {
+        "x": 20,
+        "y": 52
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_stage_1"
+      ]
+    },
+    {
+      "id": "cp_stage_1",
+      "kind": "checkpoint",
+      "position": {
+        "x": 34,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "rest_stage_1",
+      "kind": "rest",
+      "position": {
+        "x": 40,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_stage_1_pad"
+      ]
+    },
+    {
+      "id": "puzzle_stage_2",
+      "kind": "puzzle",
+      "position": {
+        "x": 42,
+        "y": 10
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "solve_stage_2_trial"
+      ]
+    },
+    {
+      "id": "phase_two_seal",
+      "kind": "puzzle",
+      "position": {
+        "x": 42,
+        "y": 56
+      },
+      "width": 5,
+      "height": 5,
+      "active": true,
+      "actionIds": [
+        "timed-passage--180--90--phase_two_seal"
+      ]
+    },
+    {
+      "id": "phase_two_done",
+      "kind": "checkpoint",
+      "position": {
+        "x": 44,
+        "y": 64
+      },
+      "width": 2,
+      "height": 2,
+      "active": false,
+      "actionIds": []
+    },
+    {
+      "id": "cp_stage_2",
+      "kind": "checkpoint",
+      "position": {
+        "x": 58,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "res_stage_2",
+      "kind": "resource",
+      "position": {
+        "x": 64,
+        "y": 14
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_stage_2"
+      ]
+    },
+    {
+      "id": "rest_stage_2",
+      "kind": "rest",
+      "position": {
+        "x": 64,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_stage_2_pad"
+      ]
+    },
+    {
+      "id": "res_stage_3",
+      "kind": "resource",
+      "position": {
+        "x": 64,
+        "y": 54
+      },
+      "width": 4,
+      "height": 4,
+      "active": true,
+      "actionIds": [
+        "collect_res_stage_3"
+      ]
+    },
+    {
+      "id": "cp_stage_3",
+      "kind": "checkpoint",
+      "position": {
+        "x": 82,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "rest_stage_3",
+      "kind": "rest",
+      "position": {
+        "x": 88,
+        "y": 33
+      },
+      "width": 6,
+      "height": 6,
+      "active": true,
+      "actionIds": [
+        "rest_stage_3_pad"
+      ]
+    },
+    {
+      "id": "cp_merge",
+      "kind": "checkpoint",
+      "position": {
+        "x": 96,
+        "y": 2
+      },
+      "width": 3,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    },
+    {
+      "id": "goal_finish",
+      "kind": "goal",
+      "position": {
+        "x": 108,
+        "y": 2
+      },
+      "width": 10,
+      "height": 68,
+      "active": true,
+      "actionIds": [
+        "walk"
+      ]
+    }
+  ],
+  "checkpointOrder": [
+    "cp_stage_1",
+    "cp_stage_2",
+    "cp_stage_3",
+    "cp_merge"
+  ],
+  "laneCheckpointIds": [
+    "cp_stage_1",
+    "cp_stage_2",
+    "cp_stage_3"
+  ],
+  "convergenceCheckpointId": "cp_merge",
+  "goalObjectId": "goal_finish",
+  "routes": [
+    {
+      "id": "north_progression_line",
+      "name": "North Progression Line",
+      "description": "Attune phase one seal, solve the stage 2 trial, collect north supplies, and finish.",
+      "difficulty": "medium",
+      "estimatedLength": 122,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_stage_1",
+        "cp_stage_2",
+        "cp_stage_3",
+        "cp_merge"
+      ],
+      "objectIds": [
+        "phase_one_seal",
+        "puzzle_stage_2",
+        "res_stage_2",
+        "cp_stage_1",
+        "cp_stage_2",
+        "cp_stage_3",
+        "cp_merge",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 11
+        },
+        {
+          "x": 20,
+          "y": 36
+        },
+        {
+          "x": 35.5,
+          "y": 36
+        },
+        {
+          "x": 44,
+          "y": 12
+        },
+        {
+          "x": 59.5,
+          "y": 12
+        },
+        {
+          "x": 66,
+          "y": 36
+        },
+        {
+          "x": 83.5,
+          "y": 36
+        },
+        {
+          "x": 97.5,
+          "y": 36
+        },
+        {
+          "x": 113,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "id": "south_progression_line",
+      "name": "South Progression Line",
+      "description": "Collect stage 1 and stage 3 supplies while attuning the phase two seal.",
+      "difficulty": "easy",
+      "estimatedLength": 124,
+      "requiresSwitchId": null,
+      "checkpointIds": [
+        "cp_stage_1",
+        "cp_stage_2",
+        "cp_stage_3",
+        "cp_merge"
+      ],
+      "objectIds": [
+        "res_stage_1",
+        "phase_two_seal",
+        "res_stage_3",
+        "cp_stage_1",
+        "cp_stage_2",
+        "cp_stage_3",
+        "cp_merge",
+        "goal_finish"
+      ],
+      "waypoints": [
+        {
+          "x": 10,
+          "y": 61
+        },
+        {
+          "x": 22,
+          "y": 36
+        },
+        {
+          "x": 35.5,
+          "y": 36
+        },
+        {
+          "x": 44,
+          "y": 60
+        },
+        {
+          "x": 59.5,
+          "y": 60
+        },
+        {
+          "x": 66,
+          "y": 36
+        },
+        {
+          "x": 83.5,
+          "y": 36
+        },
+        {
+          "x": 97.5,
+          "y": 36
+        },
+        {
+          "x": 113,
+          "y": 36
+        }
+      ]
+    }
+  ],
+  "objectSemantics": {
+    "wall": "solidWhenActive",
+    "gate": "blockingWhenActive",
+    "switch": "pressedWhenActive",
+    "resource": "availableWhenActive",
+    "puzzle": "unsolvedWhenActive",
+    "rest": "availableWhenActive",
+    "checkpoint": "armedWhenActive",
+    "goal": "openWhenActive"
+  },
+  "endConditions": {
+    "defaultTickLimit": 10800,
+    "allowManualStop": true,
+    "allowUnlimited": true,
+    "tiePolicy": "competition",
+    "incompleteStatus": "dnf",
+    "completionCondition": "allActiveFinished"
+  }
+}

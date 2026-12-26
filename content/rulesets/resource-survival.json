@@ -1,0 +1,153 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "resource-survival-rules",
+  "name": "Resource-Management Survival Rules",
+  "primaryMode": "lastActive",
+  "teams": [],
+  "objectives": [
+    {
+      "id": "survival_progress",
+      "name": "Reach forage and shelter milestones",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 20,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [
+        {
+          "id": "forage_cp",
+          "label": "Forage Zone",
+          "weight": 40,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_forage"
+          }
+        },
+        {
+          "id": "shelter_cp",
+          "label": "Shelter Zone",
+          "weight": 30,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_shelter"
+          }
+        },
+        {
+          "id": "extract",
+          "label": "Sanctuary Goal",
+          "weight": 30,
+          "when": {
+            "op": "atObject",
+            "objectId": "goal_finish"
+          }
+        }
+      ],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "secure_ration",
+      "name": "Secure rations",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "any",
+        "children": [
+          {
+            "op": "objectActive",
+            "objectId": "ration_nw",
+            "value": false
+          },
+          {
+            "op": "objectActive",
+            "objectId": "ration_sw",
+            "value": false
+          },
+          {
+            "op": "objectActive",
+            "objectId": "ration_center",
+            "value": false
+          },
+          {
+            "op": "objectActive",
+            "objectId": "ration_east",
+            "value": false
+          }
+        ]
+      },
+      "points": 25,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "last_active",
+      "name": "Outlast energy depletion",
+      "mode": "lastActive",
+      "required": true,
+      "terminal": false,
+      "completeWhen": {
+        "op": "always"
+      },
+      "points": 100,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": {
+        "op": "compareStat",
+        "stat": "energy",
+        "cmp": "eq",
+        "value": 0
+      },
+      "lastActiveRule": {
+        "minSurvivors": 1,
+        "winOnZeroActive": "draw"
+      }
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": true,
+    "maxRecoveriesPerParticipant": 2,
+    "windowTicks": 120,
+    "cooldownTicks": 20,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": true,
+    "recoverWhen": {
+      "op": "any",
+      "children": [
+        {
+          "op": "atObject",
+          "objectId": "rest_west"
+        },
+        {
+          "op": "atObject",
+          "objectId": "rest_shelter"
+        }
+      ]
+    }
+  },
+  "endConditions": {
+    "tickLimit": 3600,
+    "allowManualStop": true,
+    "completionCondition": "lastActive",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

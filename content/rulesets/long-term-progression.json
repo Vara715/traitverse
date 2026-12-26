@@ -1,0 +1,158 @@
+{
+  "kind": "ruleset",
+  "rulesetVersion": 1,
+  "id": "long-term-progression-rules",
+  "name": "Long-Term Progression Rules",
+  "primaryMode": "progress",
+  "teams": [],
+  "objectives": [
+    {
+      "id": "circuit_progress",
+      "name": "Multi-stage progression milestones",
+      "mode": "progress",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 50,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [
+        {
+          "id": "stage_1",
+          "label": "Stage 1",
+          "weight": 20,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_stage_1"
+          }
+        },
+        {
+          "id": "stage_2",
+          "label": "Stage 2",
+          "weight": 25,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_stage_2"
+          }
+        },
+        {
+          "id": "stage_3",
+          "label": "Stage 3",
+          "weight": 25,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_stage_3"
+          }
+        },
+        {
+          "id": "merge",
+          "label": "Convergence",
+          "weight": 15,
+          "when": {
+            "op": "atObject",
+            "objectId": "cp_merge"
+          }
+        },
+        {
+          "id": "goal",
+          "label": "Circuit Finish",
+          "weight": 15,
+          "when": {
+            "op": "atObject",
+            "objectId": "goal_finish"
+          }
+        }
+      ],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "phase_seals",
+      "name": "Attune timed seals",
+      "mode": "score",
+      "required": false,
+      "terminal": false,
+      "completeWhen": {
+        "op": "all",
+        "children": [
+          {
+            "op": "objectActive",
+            "objectId": "phase_one_done",
+            "value": true
+          },
+          {
+            "op": "objectActive",
+            "objectId": "phase_two_done",
+            "value": true
+          }
+        ]
+      },
+      "points": 60,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    },
+    {
+      "id": "finish",
+      "name": "Complete circuit",
+      "mode": "completionOrder",
+      "required": true,
+      "terminal": true,
+      "completeWhen": {
+        "op": "atObject",
+        "objectId": "goal_finish"
+      },
+      "points": 100,
+      "repeatable": false,
+      "maxCompletionsPerParticipant": 1,
+      "cooldownTicks": 0,
+      "progressStages": [],
+      "teamRule": null,
+      "eliminationWhen": null,
+      "lastActiveRule": null
+    }
+  ],
+  "recoveryPolicy": {
+    "enabled": true,
+    "maxRecoveriesPerParticipant": 3,
+    "windowTicks": 180,
+    "cooldownTicks": 30,
+    "preserveProgress": true,
+    "preserveScore": true,
+    "blocksCompletion": false,
+    "recoverWhen": {
+      "op": "any",
+      "children": [
+        {
+          "op": "atObject",
+          "objectId": "rest_stage_1"
+        },
+        {
+          "op": "atObject",
+          "objectId": "rest_stage_2"
+        },
+        {
+          "op": "atObject",
+          "objectId": "rest_stage_3"
+        }
+      ]
+    }
+  },
+  "endConditions": {
+    "tickLimit": 10800,
+    "allowManualStop": true,
+    "completionCondition": "allActiveFinished",
+    "tiePolicy": "competition",
+    "scoreTieBreaker": "tie",
+    "progressTieBreaker": "earlierTick"
+  }
+}

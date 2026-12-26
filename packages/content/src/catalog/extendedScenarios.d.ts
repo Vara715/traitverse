@@ -1,0 +1,16 @@
+import type { Configuration, CourseRulesetSpec, ObstacleMapDefinition } from './types';
+export declare const MAZE_PUZZLE_MAP: ObstacleMapDefinition;
+export declare const MAZE_PUZZLE_CONFIGURATION: Configuration;
+export declare const MAZE_PUZZLE_RULESET: CourseRulesetSpec;
+export declare const RESOURCE_SURVIVAL_MAP: ObstacleMapDefinition;
+export declare const RESOURCE_SURVIVAL_CONFIGURATION: Configuration;
+export declare const RESOURCE_SURVIVAL_RULESET: CourseRulesetSpec;
+export declare const RESOURCE_COMPETITION_MAP: ObstacleMapDefinition;
+export declare const RESOURCE_COMPETITION_CONFIGURATION: Configuration;
+export declare const RESOURCE_COMPETITION_RULESET: CourseRulesetSpec;
+export declare const LONG_TERM_PROGRESSION_MAP: ObstacleMapDefinition;
+export declare const LONG_TERM_PROGRESSION_CONFIGURATION: Configuration;
+export declare const LONG_TERM_PROGRESSION_RULESET: CourseRulesetSpec;
+export declare const CUSTOM_SANDBOX_MAP: ObstacleMapDefinition;
+export declare const CUSTOM_SANDBOX_CONFIGURATION: Configuration;
+export declare const CUSTOM_SANDBOX_RULESET: CourseRulesetSpec;

@@ -144,3 +144,20 @@ export {
   stepSocialRuntime,
 } from './runtime'
 export type { ProposeAllianceInput, SendRuntimeMessageResult, StepSocialRuntimeResult } from './runtime'
+export {
+  BUILTIN_SOCIAL_STRATEGIES,
+  SOCIAL_STRATEGY_IDS,
+  assignTeamRoles,
+  evaluateSocialStrategyDecision,
+  validateSocialStrategyProfile,
+  validateTeamStrategyConfig,
+} from './strategies'
+export type {
+  SocialStrategyId,
+  SocialStrategyProfile,
+  StrategyDecisionInput,
+  StrategyDecisionOutcome,
+  StrategyIssue,
+  TeamRoleId,
+  TeamStrategyConfig,
+} from './strategies'

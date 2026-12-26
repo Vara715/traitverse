@@ -1,0 +1,572 @@
+{
+  "obstacle-course": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "obstacle-course",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [],
+    "zoneRules": [],
+    "teamStrategies": [
+      {
+        "id": "cobalt_balanced",
+        "name": "Cobalt Balanced",
+        "teamId": "cobalt",
+        "strategyId": "balanced",
+        "preferTeamObjectives": false,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.5,
+        "rivalryTolerance": 0.45
+      },
+      {
+        "id": "amber_balanced",
+        "name": "Amber Balanced",
+        "teamId": "amber",
+        "strategyId": "balanced",
+        "preferTeamObjectives": false,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.5,
+        "rivalryTolerance": 0.45
+      }
+    ],
+    "customEmergenceRules": [],
+    "longDuration": {
+      "enabled": false,
+      "tickLimit": 1800,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 64,
+      "allowManualStop": true,
+      "recoverySummary": "Bounded runtime structures; recovery disabled unless enabled in recoveryPolicy."
+    }
+  },
+  "coop-gate": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "coop-gate",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [],
+    "zoneRules": [],
+    "teamStrategies": [
+      {
+        "id": "cobalt_team_first",
+        "name": "Cobalt Team First",
+        "teamId": "cobalt",
+        "strategyId": "teamFirst",
+        "preferTeamObjectives": true,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": false,
+        "cooperationBias": 0.9,
+        "rivalryTolerance": 0.65
+      },
+      {
+        "id": "amber_team_first",
+        "name": "Amber Team First",
+        "teamId": "amber",
+        "strategyId": "teamFirst",
+        "preferTeamObjectives": true,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": false,
+        "cooperationBias": 0.9,
+        "rivalryTolerance": 0.65
+      }
+    ],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-mediator",
+        "traitId": "mediator",
+        "name": "Mediator Emergence",
+        "description": "Rewards sustained cooperative exchanges and clue relays across distinct ticks.",
+        "enabled": true,
+        "minEpisodeCount": 4,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.2,
+        "deactivationThreshold": 1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 120,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": false,
+      "tickLimit": 1800,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 64,
+      "allowManualStop": true,
+      "recoverySummary": "Bounded runtime structures; recovery disabled unless enabled in recoveryPolicy."
+    }
+  },
+  "maze-puzzle": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "maze-puzzle",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [
+      {
+        "objectId": "timed_seal",
+        "actionId": "timed-passage--60--36--inner_seal",
+        "kind": "passage",
+        "periodTicks": 60,
+        "openTicks": 36,
+        "phaseOffsetTicks": 0,
+        "respawnCooldownTicks": 0
+      }
+    ],
+    "zoneRules": [],
+    "teamStrategies": [],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-strategist-maze",
+        "traitId": "strategist",
+        "name": "Labyrinth Strategist",
+        "description": "Tracks repeated clue, key, and timed-seal successes across distinct ticks.",
+        "enabled": true,
+        "minEpisodeCount": 4,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.2,
+        "deactivationThreshold": 1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 120,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": false,
+      "tickLimit": 2400,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 64,
+      "allowManualStop": true,
+      "recoverySummary": "Bounded runtime structures; recovery disabled unless enabled in recoveryPolicy."
+    }
+  },
+  "resource-survival": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "resource-survival",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [
+      {
+        "objectId": "ration_center",
+        "actionId": "collect_ration_center",
+        "kind": "resource",
+        "periodTicks": 180,
+        "openTicks": 120,
+        "phaseOffsetTicks": 0,
+        "respawnCooldownTicks": 90
+      }
+    ],
+    "zoneRules": [
+      {
+        "id": "exhaustion_elim",
+        "name": "Exhaustion Elimination",
+        "kind": "eliminate",
+        "priority": 10,
+        "when": {
+          "op": "compareStat",
+          "stat": "energy",
+          "cmp": "eq",
+          "value": 0
+        },
+        "effects": [],
+        "targetObjectId": null,
+        "reason": "energyDepleted",
+        "maxRecoveries": 0,
+        "recoveryWindowTicks": null,
+        "recoveryCooldownTicks": 0
+      },
+      {
+        "id": "shelter_recovery",
+        "name": "Shelter Recovery Pad",
+        "kind": "recover",
+        "priority": 5,
+        "when": {
+          "op": "any",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "rest_west"
+            },
+            {
+              "op": "atObject",
+              "objectId": "rest_shelter"
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "changeStat",
+            "stat": "energy",
+            "delta": 0.45
+          },
+          {
+            "op": "changeStat",
+            "stat": "morale",
+            "delta": 0.15
+          }
+        ],
+        "targetObjectId": "rest_shelter",
+        "reason": "shelterRevival",
+        "maxRecoveries": 2,
+        "recoveryWindowTicks": 120,
+        "recoveryCooldownTicks": 20
+      }
+    ],
+    "teamStrategies": [],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-forager",
+        "traitId": "forager",
+        "name": "Forager Emergence",
+        "description": "Rewards repeated ration pickups and careful shelter rests across distinct ticks.",
+        "enabled": true,
+        "minEpisodeCount": 5,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.4,
+        "deactivationThreshold": 1.1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 150,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": true,
+      "tickLimit": 3600,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 64,
+      "allowManualStop": true,
+      "recoverySummary": "Up to 2 recoveries per participant within 120 ticks at west or shelter rest pads; progress and score preserved."
+    }
+  },
+  "resource-competition": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "resource-competition",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [
+      {
+        "objectId": "res_jackpot",
+        "actionId": "collect_res_jackpot",
+        "kind": "resource",
+        "periodTicks": 150,
+        "openTicks": 90,
+        "phaseOffsetTicks": 30,
+        "respawnCooldownTicks": 60
+      }
+    ],
+    "zoneRules": [],
+    "teamStrategies": [
+      {
+        "id": "cobalt_competitive",
+        "name": "Cobalt Competitive",
+        "teamId": "cobalt",
+        "strategyId": "competitive",
+        "preferTeamObjectives": false,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": false,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.25,
+        "rivalryTolerance": 0.35
+      },
+      {
+        "id": "amber_opportunistic",
+        "name": "Amber Opportunistic",
+        "teamId": "amber",
+        "strategyId": "opportunistic",
+        "preferTeamObjectives": false,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": true,
+        "yieldToTeammates": false,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.55,
+        "rivalryTolerance": 0.5
+      }
+    ],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-vanguard",
+        "traitId": "vanguard",
+        "name": "Vanguard Emergence",
+        "description": "Rewards repeated solo contested pickups and competitive scoring milestones.",
+        "enabled": true,
+        "minEpisodeCount": 5,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.6,
+        "deactivationThreshold": 1.2,
+        "evidenceWindowTicks": 540,
+        "cooldownTicks": 150,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": false,
+      "tickLimit": 2400,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 64,
+      "allowManualStop": true,
+      "recoverySummary": "Bounded runtime structures; recovery disabled unless enabled in recoveryPolicy."
+    }
+  },
+  "long-term-progression": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "long-term-progression",
+    "unlimitedRunPolicy": null,
+    "timedObjects": [
+      {
+        "objectId": "phase_one_seal",
+        "actionId": "timed-passage--120--60--phase_one_seal",
+        "kind": "passage",
+        "periodTicks": 120,
+        "openTicks": 60,
+        "phaseOffsetTicks": 0,
+        "respawnCooldownTicks": 0
+      },
+      {
+        "objectId": "phase_two_seal",
+        "actionId": "timed-passage--180--90--phase_two_seal",
+        "kind": "passage",
+        "periodTicks": 180,
+        "openTicks": 90,
+        "phaseOffsetTicks": 45,
+        "respawnCooldownTicks": 0
+      }
+    ],
+    "zoneRules": [
+      {
+        "id": "circuit_recovery",
+        "name": "Stage Pad Recovery",
+        "kind": "recover",
+        "priority": 5,
+        "when": {
+          "op": "any",
+          "children": [
+            {
+              "op": "atObject",
+              "objectId": "rest_stage_1"
+            },
+            {
+              "op": "atObject",
+              "objectId": "rest_stage_2"
+            },
+            {
+              "op": "atObject",
+              "objectId": "rest_stage_3"
+            }
+          ]
+        },
+        "effects": [
+          {
+            "op": "changeStat",
+            "stat": "energy",
+            "delta": 0.4
+          },
+          {
+            "op": "changeStat",
+            "stat": "focus",
+            "delta": 0.2
+          }
+        ],
+        "targetObjectId": "rest_stage_2",
+        "reason": "stageCheckpointRecovery",
+        "maxRecoveries": 3,
+        "recoveryWindowTicks": 180,
+        "recoveryCooldownTicks": 30
+      }
+    ],
+    "teamStrategies": [],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-forager",
+        "traitId": "forager",
+        "name": "Forager Emergence",
+        "description": "Sustained supply management across multi-stage checkpoints.",
+        "enabled": true,
+        "minEpisodeCount": 5,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.4,
+        "deactivationThreshold": 1.1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 150,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      },
+      {
+        "id": "emerge-mediator",
+        "traitId": "mediator",
+        "name": "Mediator Emergence",
+        "description": "Long-horizon cooperative exchanges and shared route discoveries.",
+        "enabled": true,
+        "minEpisodeCount": 4,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.2,
+        "deactivationThreshold": 1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 120,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": true,
+      "tickLimit": 10800,
+      "unlimited": false,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 96,
+      "allowManualStop": true,
+      "recoverySummary": "Three recoveries per participant within 180 ticks at stage rest pads; progress and score retained with bounded event-log compaction."
+    }
+  },
+  "custom-sandbox": {
+    "kind": "scenarioExtensions",
+    "extensionsVersion": 1,
+    "modeId": "custom-sandbox",
+    "unlimitedRunPolicy": "Explicit unlimited run (tickLimit: null, completionCondition: never). Runs continuously with bounded runtime buffers until manually stopped.",
+    "timedObjects": [
+      {
+        "objectId": "timed_window",
+        "actionId": "timed-passage--90--45--sandbox_window",
+        "kind": "passage",
+        "periodTicks": 90,
+        "openTicks": 45,
+        "phaseOffsetTicks": 0,
+        "respawnCooldownTicks": 0
+      }
+    ],
+    "zoneRules": [
+      {
+        "id": "sandbox_recovery",
+        "name": "Sandbox Recovery Pad",
+        "kind": "recover",
+        "priority": 5,
+        "when": {
+          "op": "atObject",
+          "objectId": "sandbox_rest"
+        },
+        "effects": [
+          {
+            "op": "changeStat",
+            "stat": "energy",
+            "delta": 0.5
+          },
+          {
+            "op": "changeStat",
+            "stat": "morale",
+            "delta": 0.2
+          }
+        ],
+        "targetObjectId": "sandbox_rest",
+        "reason": "sandboxRecovery",
+        "maxRecoveries": 3,
+        "recoveryWindowTicks": 180,
+        "recoveryCooldownTicks": 15
+      }
+    ],
+    "teamStrategies": [
+      {
+        "id": "cobalt_sandbox",
+        "name": "Cobalt Balanced",
+        "teamId": "cobalt",
+        "strategyId": "balanced",
+        "preferTeamObjectives": true,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.5,
+        "rivalryTolerance": 0.45
+      },
+      {
+        "id": "amber_sandbox",
+        "name": "Amber Balanced",
+        "teamId": "amber",
+        "strategyId": "balanced",
+        "preferTeamObjectives": true,
+        "shareCluesWithAllies": true,
+        "shareCluesWithRivals": false,
+        "yieldToTeammates": true,
+        "fallbackToSolo": true,
+        "cooperationBias": 0.5,
+        "rivalryTolerance": 0.45
+      }
+    ],
+    "customEmergenceRules": [
+      {
+        "id": "emerge-forager",
+        "traitId": "forager",
+        "name": "Forager Emergence",
+        "description": "Custom sandbox foraging rule (toggleable in Editor & Setup).",
+        "enabled": true,
+        "minEpisodeCount": 5,
+        "minDistinctTicks": 3,
+        "minSpanTicks": 90,
+        "activationThreshold": 2.4,
+        "deactivationThreshold": 1.1,
+        "evidenceWindowTicks": 600,
+        "cooldownTicks": 150,
+        "stepDelta": 0.08,
+        "maxIntensity": 0.32
+      }
+    ],
+    "longDuration": {
+      "enabled": true,
+      "tickLimit": null,
+      "unlimited": true,
+      "checkpointIntervalTicks": 600,
+      "maxRecordedEvents": 4096,
+      "maxCheckpoints": 128,
+      "maxHistoryEntries": 256,
+      "maxMessageHistory": 256,
+      "maxEpisodesPerAgent": 112,
+      "allowManualStop": true,
+      "recoverySummary": "Unlimited sandbox: manual stop ends the run cleanly; recovery pads allow up to 3 revivals within 180 ticks while keeping progress and score."
+    }
+  }
+}

@@ -17,6 +17,7 @@ import {
   normalizeGridSize,
 } from './draft'
 import { createEditorStore } from './store'
+import { EditorRulesPanel } from './EditorRulesPanel'
 import type {
   EditorDraft,
   EditorDraftSettingsPatch,
@@ -887,6 +888,12 @@ export function EditorWorkspace({
             onRemoveParticipant={(templateId) => activeStore.dispatch({ type: 'remove-participant', templateId })}
             onLinkSwitch={(switchId, gateId) => activeStore.dispatch({ type: 'link-switch', switchId, gateId })}
             onSetFinishGoal={(goalId) => activeStore.dispatch({ type: 'set-finish-goal', goalId })}
+          />
+          <EditorRulesPanel
+            draft={state.present}
+            onDispatch={(action) => {
+              activeStore.dispatch(action)
+            }}
           />
           <EditorValidationPanel validation={validation} attempted={state.testPlay.attempted} />
         </aside>

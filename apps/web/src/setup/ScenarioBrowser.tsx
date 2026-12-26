@@ -1,12 +1,38 @@
 import type { KeyboardEvent } from 'react'
 import { PRESET_CHARACTERS } from '@traitverse/content/characters/index'
 import {
+  CLUE_PUZZLE_MAP,
+  COOP_GATE_MAP,
+  CUSTOM_SANDBOX_MAP,
+  CUSTOM_SANDBOX_RULESET,
   DEFAULT_OBSTACLE_SEED,
+  LONG_TERM_PROGRESSION_MAP,
+  LONG_TERM_PROGRESSION_RULESET,
+  MAZE_PUZZLE_MAP,
+  MAZE_PUZZLE_RULESET,
   OBSTACLE_COURSE_CONFIGURATION,
   OBSTACLE_COURSE_MAP,
+  RESOURCE_COMPETITION_MAP,
+  RESOURCE_COMPETITION_RULESET,
+  RESOURCE_SURVIVAL_MAP,
+  RESOURCE_SURVIVAL_RULESET,
 } from '@traitverse/content/catalog/index'
+import type { CuratedScenarioId, ScenarioModeId } from '@traitverse/content/catalog/index'
+import type { CatalogObjectiveMode } from '@traitverse/content/catalog/types'
+import { SetupRulesPanel } from './SetupRulesPanel'
+import type { SetupRulesOverrides } from './SetupRulesPanel'
 
-export type ScenarioId = 'obstacle-course' | 'obstacle-endurance' | 'preset-lab'
+export type ScenarioId =
+  | 'obstacle-course'
+  | 'obstacle-endurance'
+  | 'preset-lab'
+  | 'coop-gate'
+  | 'clue-puzzle'
+  | 'maze-puzzle'
+  | 'resource-survival'
+  | 'resource-competition'
+  | 'long-term-progression'
+  | 'custom-sandbox'
 
 export interface ScenarioDescriptor {
   readonly id: ScenarioId
@@ -16,18 +42,147 @@ export interface ScenarioDescriptor {
   readonly tickLimit: number | null
   readonly defaultSeed: number
   readonly rosterSource: 'course' | 'presets'
+  readonly modeId?: ScenarioModeId | undefined
+  readonly curatedId?: CuratedScenarioId | undefined
+  readonly primaryRankingMode?: CatalogObjectiveMode | undefined
+  readonly arenaWidth?: number | undefined
+  readonly arenaHeight?: number | undefined
+  readonly recoveryEnabled?: boolean | undefined
+  readonly longDuration?: boolean | undefined
+  readonly teamMode?: boolean | undefined
+  readonly unlimitedPolicy?: string | undefined
 }
 
 export const SCENARIOS: readonly ScenarioDescriptor[] = [
   {
     id: 'obstacle-course',
     name: OBSTACLE_COURSE_MAP.name,
-    eyebrow: 'Curated course',
+    eyebrow: 'Mode 1 · Obstacle course',
     description:
       'Six-agent seeded race across north switch-and-gate, center puzzle, and south endurance lanes.',
     tickLimit: OBSTACLE_COURSE_MAP.endConditions.defaultTickLimit,
     defaultSeed: DEFAULT_OBSTACLE_SEED,
     rosterSource: 'course',
+    modeId: 'obstacle-course',
+    curatedId: 'obstacle-course',
+    primaryRankingMode: 'completionOrder',
+    arenaWidth: OBSTACLE_COURSE_MAP.width,
+    arenaHeight: OBSTACLE_COURSE_MAP.height,
+  },
+  {
+    id: 'coop-gate',
+    name: COOP_GATE_MAP.name,
+    eyebrow: 'Mode 2 · Team challenge',
+    description:
+      'Twin pressure plates guard a central gate. Squads exchange messages, form alliances, and hold plates together.',
+    tickLimit: COOP_GATE_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'coop-gate',
+    curatedId: 'coop-gate',
+    primaryRankingMode: 'teamObjective',
+    arenaWidth: COOP_GATE_MAP.width,
+    arenaHeight: COOP_GATE_MAP.height,
+    teamMode: true,
+  },
+  {
+    id: 'maze-puzzle',
+    name: MAZE_PUZZLE_MAP.name,
+    eyebrow: 'Mode 3 · Maze & puzzle',
+    description:
+      'Branching labyrinth with clue discovery, key acquisition, timed inner seal window, and locked vault gate.',
+    tickLimit: MAZE_PUZZLE_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'maze-puzzle',
+    curatedId: 'maze-puzzle',
+    primaryRankingMode: MAZE_PUZZLE_RULESET.primaryMode,
+    arenaWidth: MAZE_PUZZLE_MAP.width,
+    arenaHeight: MAZE_PUZZLE_MAP.height,
+  },
+  {
+    id: 'resource-survival',
+    name: RESOURCE_SURVIVAL_MAP.name,
+    eyebrow: 'Mode 4 · Survival',
+    description:
+      'Scarce rations, rest shelters, depletion elimination rules, recovery windows, and last-active standings.',
+    tickLimit: RESOURCE_SURVIVAL_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'resource-survival',
+    curatedId: 'resource-survival',
+    primaryRankingMode: RESOURCE_SURVIVAL_RULESET.primaryMode,
+    arenaWidth: RESOURCE_SURVIVAL_MAP.width,
+    arenaHeight: RESOURCE_SURVIVAL_MAP.height,
+    recoveryEnabled: true,
+    longDuration: true,
+  },
+  {
+    id: 'resource-competition',
+    name: RESOURCE_COMPETITION_MAP.name,
+    eyebrow: 'Mode 5 · Competition',
+    description:
+      'Contested core supply nodes, timed jackpot node, flank resources, and score rankings that preserve ties.',
+    tickLimit: RESOURCE_COMPETITION_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'resource-competition',
+    curatedId: 'resource-competition',
+    primaryRankingMode: RESOURCE_COMPETITION_RULESET.primaryMode,
+    arenaWidth: RESOURCE_COMPETITION_MAP.width,
+    arenaHeight: RESOURCE_COMPETITION_MAP.height,
+    teamMode: true,
+  },
+  {
+    id: 'long-term-progression',
+    name: LONG_TERM_PROGRESSION_MAP.name,
+    eyebrow: 'Mode 6 · Long progression',
+    description:
+      'Extended 10,800-tick multi-stage circuit with timed progression seals, bounded compaction, and recovery pads.',
+    tickLimit: LONG_TERM_PROGRESSION_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'long-term-progression',
+    curatedId: 'long-term-progression',
+    primaryRankingMode: LONG_TERM_PROGRESSION_RULESET.primaryMode,
+    arenaWidth: LONG_TERM_PROGRESSION_MAP.width,
+    arenaHeight: LONG_TERM_PROGRESSION_MAP.height,
+    recoveryEnabled: true,
+    longDuration: true,
+  },
+  {
+    id: 'custom-sandbox',
+    name: CUSTOM_SANDBOX_MAP.name,
+    eyebrow: 'Mode 7 · Custom sandbox',
+    description:
+      'Explicit unlimited-run sandbox with twin plates, timed window, puzzle, supplies, recovery pad, and editable rules.',
+    tickLimit: null,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'custom-sandbox',
+    curatedId: 'custom-sandbox',
+    primaryRankingMode: CUSTOM_SANDBOX_RULESET.primaryMode,
+    arenaWidth: CUSTOM_SANDBOX_MAP.width,
+    arenaHeight: CUSTOM_SANDBOX_MAP.height,
+    recoveryEnabled: true,
+    longDuration: true,
+    teamMode: true,
+    unlimitedPolicy: 'Runs indefinitely (tickLimit: null, completionCondition: never) with bounded runtime buffers until manually stopped.',
+  },
+  {
+    id: 'clue-puzzle',
+    name: CLUE_PUZZLE_MAP.name,
+    eyebrow: 'Vault variant',
+    description:
+      'Compact multi-step vault combining clue inspection, key acquisition, timed seal reading, and clue sharing.',
+    tickLimit: CLUE_PUZZLE_MAP.endConditions.defaultTickLimit,
+    defaultSeed: DEFAULT_OBSTACLE_SEED,
+    rosterSource: 'course',
+    modeId: 'maze-puzzle',
+    curatedId: 'clue-puzzle',
+    primaryRankingMode: 'completionOrder',
+    arenaWidth: CLUE_PUZZLE_MAP.width,
+    arenaHeight: CLUE_PUZZLE_MAP.height,
   },
   {
     id: 'obstacle-endurance',
@@ -38,6 +193,13 @@ export const SCENARIOS: readonly ScenarioDescriptor[] = [
     tickLimit: null,
     defaultSeed: DEFAULT_OBSTACLE_SEED,
     rosterSource: 'course',
+    modeId: 'obstacle-course',
+    curatedId: 'obstacle-course',
+    primaryRankingMode: 'progress',
+    arenaWidth: OBSTACLE_COURSE_MAP.width,
+    arenaHeight: OBSTACLE_COURSE_MAP.height,
+    longDuration: true,
+    unlimitedPolicy: 'No tick limit; bounded runtime buffers persist until manual stop or all agents finish.',
   },
   {
     id: 'preset-lab',
@@ -48,6 +210,11 @@ export const SCENARIOS: readonly ScenarioDescriptor[] = [
     tickLimit: OBSTACLE_COURSE_MAP.endConditions.defaultTickLimit,
     defaultSeed: DEFAULT_OBSTACLE_SEED,
     rosterSource: 'presets',
+    modeId: 'obstacle-course',
+    curatedId: 'obstacle-course',
+    primaryRankingMode: 'completionOrder',
+    arenaWidth: OBSTACLE_COURSE_MAP.width,
+    arenaHeight: OBSTACLE_COURSE_MAP.height,
   },
 ] as const
 
@@ -62,9 +229,17 @@ export function scenarioRoster(source: ScenarioDescriptor['rosterSource']) {
 export interface ScenarioBrowserProps {
   readonly selectedId: ScenarioId
   readonly onSelect: (id: ScenarioId) => void
+  readonly rulesOverrides?: SetupRulesOverrides | undefined
+  readonly onRulesOverridesChange?: ((next: SetupRulesOverrides) => void) | undefined
 }
 
-export function ScenarioBrowser({ selectedId, onSelect }: ScenarioBrowserProps) {
+export function ScenarioBrowser({
+  selectedId,
+  onSelect,
+  rulesOverrides,
+  onRulesOverridesChange,
+}: ScenarioBrowserProps) {
+  const active = getScenario(selectedId)
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = SCENARIOS.findIndex((scenario) => scenario.id === selectedId)
     if (currentIndex < 0) return
@@ -89,11 +264,11 @@ export function ScenarioBrowser({ selectedId, onSelect }: ScenarioBrowserProps) 
             Scenario browser
           </h2>
           <p className="mt-1 text-xs text-stone-500">
-            Choose a seeded scenario. Roster, tick limit, and map rules update together.
+            Choose any of the seven modes or preset variants. Roster, map rules, recovery, and duration policy update together.
           </p>
         </div>
         <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-600 tabular-nums">
-          {SCENARIOS.length} scenarios · {OBSTACLE_COURSE_MAP.width}×{OBSTACLE_COURSE_MAP.height} arena
+          {SCENARIOS.length} scenarios · {active.arenaWidth ?? OBSTACLE_COURSE_MAP.width}×{active.arenaHeight ?? OBSTACLE_COURSE_MAP.height} arena
         </span>
       </div>
 
@@ -101,7 +276,7 @@ export function ScenarioBrowser({ selectedId, onSelect }: ScenarioBrowserProps) 
         role="radiogroup"
         aria-label="Scenario choices"
         onKeyDown={handleKeyDown}
-        className="mt-3 grid gap-2 md:grid-cols-3"
+        className="mt-3 grid gap-2 md:grid-cols-2 lg:grid-cols-3"
       >
         {SCENARIOS.map((scenario) => {
           const selected = scenario.id === selectedId
@@ -134,6 +309,26 @@ export function ScenarioBrowser({ selectedId, onSelect }: ScenarioBrowserProps) 
                 <span className="rounded border border-stone-200 bg-white px-1.5 py-0.5 tabular-nums">
                   {scenario.tickLimit === null ? 'Unlimited ticks' : `${scenario.tickLimit} tick limit`}
                 </span>
+                {scenario.primaryRankingMode && (
+                  <span className="rounded border border-stone-200 bg-white px-1.5 py-0.5">
+                    {scenario.primaryRankingMode}
+                  </span>
+                )}
+                {scenario.recoveryEnabled && (
+                  <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-900">
+                    Recovery
+                  </span>
+                )}
+                {scenario.teamMode && (
+                  <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-indigo-900">
+                    Teams
+                  </span>
+                )}
+                {scenario.longDuration && (
+                  <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-amber-900">
+                    Bounded long-run
+                  </span>
+                )}
                 <span className="rounded border border-stone-200 bg-white px-1.5 py-0.5">
                   {scenario.rosterSource === 'presets' ? 'Preset roster' : 'Course roster'}
                 </span>
@@ -142,6 +337,22 @@ export function ScenarioBrowser({ selectedId, onSelect }: ScenarioBrowserProps) 
           )
         })}
       </div>
+
+      {active.unlimitedPolicy && (
+        <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <strong>Unlimited-run policy:</strong> {active.unlimitedPolicy}
+        </p>
+      )}
+
+      {onRulesOverridesChange && (
+        <SetupRulesPanel
+          value={rulesOverrides ?? {}}
+          onChange={onRulesOverridesChange}
+          defaultMode={active.primaryRankingMode}
+          defaultUnlimited={active.tickLimit === null}
+          defaultTickLimit={active.tickLimit}
+        />
+      )}
     </section>
   )
 }
