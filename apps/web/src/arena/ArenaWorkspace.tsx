@@ -9,9 +9,25 @@ import type {
   RenderStats,
   WorldPoint,
 } from '@traitverse/renderer/index'
+import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
 import type { AgentId, Configuration } from '@traitverse/schema/index'
 import { buildRendererMetadata, formatSimTime } from '../app/courseCatalog'
-import { saveReplayToLibrary } from '../replays/index'
+import {
+  CapturePanel,
+  ReplayCaptureControls,
+  deriveActionOverlay,
+  deriveStatusLabel,
+  useCanvasCapture,
+} from '../capture/index'
+import type { CaptureFrameSource } from '../capture/index'
+import {
+  createReplayPlayer,
+  importReplayIntoLibrary,
+  listReplayLibrary,
+  loadReplayEntry,
+  saveReplayToLibrary,
+} from '../replays/index'
+import type { ReplayLibraryItem, ReplayPlayer } from '../replays/index'
 import { ResultsPanel } from '../results/ResultsPanel'
 import { SettingsPanel } from '../settings/SettingsPanel'
 import { useEffectiveReducedMotion, useUiSettings } from '../settings/settingsStore'
@@ -170,6 +186,15 @@ export function ArenaWorkspace({
   const setSetting = useUiSettings((store) => store.setSetting)
   const reducedMotion = useEffectiveReducedMotion()
   const [viewMode, setViewMode] = useState<ArenaViewMode>('spectator')
+  const [layoutId, setLayoutId] = useState<PresentationLayoutId>('standard')
+  const [autoFrameNonce, setAutoFrameNonce] = useState(0)
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [captureSourceKind, setCaptureSourceKind] = useState<'live' | 'replay'>('live')
+  const [replayItems, setReplayItems] = useState<readonly ReplayLibraryItem[]>([])
+  const [replaySelectedId, setReplaySelectedId] = useState<string | null>(null)
+  const [replayPlayer, setReplayPlayer] = useState<ReplayPlayer | null>(null)
+  const [replayLoading, setReplayLoading] = useState(false)
+  const [replayError, setReplayError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [liveToolsOpen, setLiveToolsOpen] = useState(false)
   const [pickMode, setPickMode] = useState(false)
@@ -183,6 +208,74 @@ export function ArenaWorkspace({
 
   const metadata = useMemo(() => buildRendererMetadata(config), [config])
   const indexes = useMemo(() => buildConfigIndexes(config), [config])
+  const replayState = useSyncExternalStore(
+    replayPlayer ? replayPlayer.subscribe : NOOP_SUBSCRIBE,
+    replayPlayer ? replayPlayer.getState : () => null,
+    () => null,
+  )
+  const isReplayPresentation = captureSourceKind === 'replay'
+  const isShowingReplay = isReplayPresentation && replayPlayer !== null
+  const activeMetadata = useMemo(
+    () => (isShowingReplay && replayState?.config ? buildRendererMetadata(replayState.config) : metadata),
+    [isShowingReplay, replayState?.config, metadata],
+  )
+  const activeIndexes = useMemo(
+    () => (isShowingReplay && replayState?.config ? buildConfigIndexes(replayState.config) : indexes),
+    [isShowingReplay, replayState?.config, indexes],
+  )
+  const activeSnapshot = isShowingReplay ? (replayState?.snapshot ?? null) : (isReplayPresentation ? null : state.snapshot)
+  const canvasSnapshot = isShowingReplay ? (replayState?.snapshot ?? null) : state.snapshot
+  const canvasTick = isShowingReplay ? (replayState?.tick ?? 0) : state.tick
+  const canvasThroughTick = isShowingReplay ? (replayState?.throughTick ?? null) : config.scenario.tickLimit
+  const canvasPaused = isShowingReplay ? !(replayState?.playing ?? false) : state.paused
+  const canvasSpeed = isShowingReplay ? (replayState?.speed ?? 1) : state.speed
+
+  const captureSource: CaptureFrameSource = useMemo(() => {
+    if (isReplayPresentation && replayPlayer) {
+      return {
+        sourceKind: 'replay',
+        subscribe: replayPlayer.subscribe,
+        getSnapshot: () => {
+          const rs = replayPlayer.getState()
+          return {
+            snapshot: rs.snapshot,
+            paused: !rs.playing,
+            speed: rs.speed,
+            tick: rs.tick,
+            throughTick: rs.throughTick,
+          }
+        },
+      }
+    }
+    if (isReplayPresentation) {
+      return {
+        sourceKind: 'replay',
+        subscribe: NOOP_SUBSCRIBE,
+        getSnapshot: () => ({
+          snapshot: null,
+          paused: true,
+          speed: 1,
+          tick: 0,
+          throughTick: null,
+        }),
+      }
+    }
+    return {
+      sourceKind: 'live',
+      subscribe: client ? client.subscribe : NOOP_SUBSCRIBE,
+      getSnapshot: () => {
+        const cs = client ? client.getState() : EMPTY_CLIENT_STATE
+        return {
+          snapshot: cs.snapshot,
+          paused: cs.paused,
+          speed: cs.speed,
+          tick: cs.tick,
+          throughTick: config.scenario.tickLimit,
+        }
+      },
+    }
+  }, [isReplayPresentation, replayPlayer, client, config.scenario.tickLimit])
+
   const summary = useMemo(() => deriveRunSummary(state, config), [state, config])
   const availability = useMemo(() => derivePlaybackAvailability(state), [state])
   const selectedAgent = useMemo(
@@ -206,6 +299,92 @@ export function ArenaWorkspace({
       expiresAtTick: bubble.expiresAtTick,
     }))
   }, [telemetry])
+  const activeBubbles = isShowingReplay ? [] : dialogueBubbles
+  const actionOverlay = useMemo(
+    () => deriveActionOverlay(canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames),
+    [canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames],
+  )
+  const statusLabel = useMemo(
+    () => deriveStatusLabel({
+      sourceKind: isShowingReplay ? 'replay' : 'live',
+      tick: canvasTick,
+      throughTick: canvasThroughTick,
+      paused: canvasPaused,
+    }),
+    [isShowingReplay, canvasTick, canvasThroughTick, canvasPaused],
+  )
+  const capture = useCanvasCapture({
+    source: captureSource,
+    metadata: activeMetadata,
+    layoutId,
+    selectedAgentId,
+    actionNames: activeIndexes.actionNames,
+    dialogueBubbles: activeBubbles,
+    showLabels,
+    showBubbles: showBubbles && !isShowingReplay,
+    showTrails,
+    showGrid,
+    viewMode,
+    highContrastLabels,
+    reducedMotion,
+  })
+  const focusSummary = useMemo(() => {
+    if (selectedAgentId) {
+      const raw = selectedAgentId.startsWith('agent:') ? selectedAgentId.slice(6) : selectedAgentId
+      const meta = activeMetadata.characters.find((entry) => entry.id === raw)
+      return `Following ${meta?.name ?? raw}`
+    }
+    return layoutId === 'standard' ? 'Full course' : 'Auto-framing active cluster'
+  }, [selectedAgentId, activeMetadata.characters, layoutId])
+
+  useEffect(() => {
+    return () => {
+      replayPlayer?.dispose()
+    }
+  }, [replayPlayer])
+
+  const refreshReplayLibrary = useCallback(async () => {
+    setReplayLoading(true)
+    const listed = await listReplayLibrary(getStorage())
+    if (listed.ok) {
+      setReplayItems(listed.value)
+      setReplayError(null)
+    } else {
+      setReplayError(listed.error.message)
+    }
+    setReplayLoading(false)
+  }, [])
+
+  const handleSelectReplayForCapture = useCallback(async (id: string) => {
+    setReplayError(null)
+    const loaded = await loadReplayEntry(getStorage(), id)
+    if (!loaded.ok) {
+      setReplayError(loaded.error.message)
+      return
+    }
+    setReplaySelectedId(id)
+    setReplayPlayer(createReplayPlayer(loaded.value.raw))
+  }, [])
+
+  const handleImportReplayForCapture = useCallback(async (jsonText: string) => {
+    setReplayError(null)
+    const imported = await importReplayIntoLibrary(getStorage(), jsonText)
+    if (!imported.ok) {
+      setReplayError(imported.error.message)
+      return
+    }
+    await refreshReplayLibrary()
+    await handleSelectReplayForCapture(imported.value.id)
+  }, [refreshReplayLibrary, handleSelectReplayForCapture])
+
+  const handleCaptureSourceChange = useCallback((nextSource: 'live' | 'replay') => {
+    setCaptureSourceKind(nextSource)
+    if (nextSource === 'replay') {
+      void refreshReplayLibrary()
+    } else {
+      replayPlayer?.pause()
+    }
+  }, [refreshReplayLibrary, replayPlayer])
   const selectedLearning = selectedAgentId && telemetry
     ? (telemetry.learningByAgent[selectedAgentId] ?? null)
     : null
@@ -223,13 +402,16 @@ export function ArenaWorkspace({
       })
       if (saved.ok) {
         setActionNotice(`Saved replay "${saved.value.name}" to the Replay library.`)
+        if (captureOpen || captureSourceKind === 'replay') {
+          void refreshReplayLibrary()
+        }
       } else {
         setActionNotice(`Could not save replay: ${saved.error.message}`)
       }
     } catch (error) {
       setActionNotice(error instanceof Error ? error.message : 'Unable to save replay.')
     }
-  }, [client, config.scenario.name])
+  }, [client, config.scenario.name, captureOpen, captureSourceKind, refreshReplayLibrary])
 
   const handleShareConfig = useCallback(async () => {
     setActionNotice(null)
@@ -432,6 +614,7 @@ export function ArenaWorkspace({
 
   const handleCenterSelected = useCallback(() => {
     if (!selectedAgentId) return
+    setAutoFrameNonce((n) => n + 1)
     rendererRef.current?.centerOnAgent(selectedAgentId)
   }, [selectedAgentId])
 
@@ -603,21 +786,66 @@ export function ArenaWorkspace({
             showTrails={showTrails}
             showGrid={showGrid}
             viewMode={viewMode}
+            layoutId={layoutId}
+            captureOpen={captureOpen}
+            isRecording={capture.isRecording}
             settingsOpen={settingsOpen}
             liveToolsOpen={liveToolsOpen}
             onViewModeChange={setViewMode}
+            onLayoutChange={(nextLayout) => {
+              setLayoutId(nextLayout)
+              setAutoFrameNonce((n) => n + 1)
+            }}
+            onToggleCapture={() => setCaptureOpen((prev) => !prev)}
             onToggleSettings={() => setSettingsOpen((prev) => !prev)}
             onToggleLiveTools={handleToggleLiveTools}
-            onFit={() => rendererRef.current?.fitToWorld()}
+            onFit={() => {
+              setAutoFrameNonce((n) => n + 1)
+              rendererRef.current?.fitToWorld()
+            }}
             onZoomIn={() => rendererRef.current?.zoomBy(1.2)}
             onZoomOut={() => rendererRef.current?.zoomBy(1 / 1.2)}
-            onToggleFollow={() => setFollowSelected((prev) => !prev)}
+            onToggleFollow={() => {
+              setFollowSelected((prev) => !prev)
+              setAutoFrameNonce((n) => n + 1)
+            }}
             onCenterSelected={handleCenterSelected}
             onToggleLabels={() => setSetting('showLabels', !showLabels)}
             onToggleBubbles={() => setShowBubbles((prev) => !prev)}
             onToggleTrails={() => setSetting('showTrails', !showTrails)}
             onToggleGrid={() => setSetting('showGrid', !showGrid)}
           />
+
+          {(captureOpen || capture.isBusy) && (
+            <CapturePanel
+              capture={capture}
+              layoutId={layoutId}
+              onLayoutChange={(nextLayout) => {
+                setLayoutId(nextLayout)
+                setAutoFrameNonce((n) => n + 1)
+              }}
+              sourceKind={captureSourceKind}
+              onSourceKindChange={handleCaptureSourceChange}
+              hasSnapshot={activeSnapshot !== null}
+              focusSummary={focusSummary}
+              replaySourceSlot={
+                captureSourceKind === 'replay' ? (
+                  <ReplayCaptureControls
+                    items={replayItems}
+                    selectedId={replaySelectedId}
+                    player={replayPlayer}
+                    loading={replayLoading}
+                    error={replayError}
+                    disabled={capture.isBusy}
+                    onSelectReplay={(id) => void handleSelectReplayForCapture(id)}
+                    onRefresh={() => void refreshReplayLibrary()}
+                    onImportJsonText={(text) => void handleImportReplayForCapture(text)}
+                  />
+                ) : undefined
+              }
+              onClose={() => setCaptureOpen(false)}
+            />
+          )}
 
           {settingsOpen && (
             <div id="arena-settings-panel" className="border-b border-stone-200 bg-white p-3">
@@ -646,21 +874,30 @@ export function ArenaWorkspace({
           <div className="flex flex-1 flex-col min-h-[360px] lg:min-h-[460px]">
             <ArenaCanvas
               client={client}
-              metadata={metadata}
-              paused={state.paused}
-              speed={state.speed}
+              useExternalSnapshot={isShowingReplay}
+              externalSnapshot={isShowingReplay ? canvasSnapshot : null}
+              externalPaused={canvasPaused}
+              externalSpeed={canvasSpeed}
+              metadata={activeMetadata}
+              paused={canvasPaused}
+              speed={canvasSpeed}
               selectedAgentId={selectedAgentId}
               followSelected={followSelected}
               showLabels={showLabels}
-              showBubbles={showBubbles}
-              dialogueBubbles={dialogueBubbles}
+              showBubbles={showBubbles && !isShowingReplay}
+              dialogueBubbles={activeBubbles}
               showTrails={showTrails}
               showGrid={showGrid}
               viewMode={viewMode}
+              layoutId={layoutId}
+              autoFrameNonce={autoFrameNonce}
+              actionOverlay={actionOverlay}
+              statusLabel={statusLabel}
+              sourceKind={isShowingReplay ? 'replay' : 'live'}
               highContrastLabels={highContrastLabels}
               reducedMotion={reducedMotion}
-              pickMode={pickMode}
-              placementPreview={placementPreview}
+              pickMode={pickMode && !isShowingReplay}
+              placementPreview={isShowingReplay ? null : placementPreview}
               onSelectAgent={handleSelectAgentFromCanvas}
               onPickWorldPoint={handlePickWorldPoint}
               onHoverWorldPoint={handleHoverWorldPoint}

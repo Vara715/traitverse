@@ -1,4 +1,6 @@
 import type { ArenaViewMode, CameraState, RenderStats } from '@traitverse/renderer/index'
+import { LAYOUT_ORDER, getLayoutSpec } from '@traitverse/renderer/capture/index'
+import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
 
 export interface CameraToolbarProps {
   readonly camera: CameraState | null
@@ -10,9 +12,14 @@ export interface CameraToolbarProps {
   readonly showTrails: boolean
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
+  readonly layoutId?: PresentationLayoutId | undefined
+  readonly captureOpen?: boolean | undefined
+  readonly isRecording?: boolean | undefined
   readonly settingsOpen: boolean
   readonly liveToolsOpen: boolean
   readonly onViewModeChange: (mode: ArenaViewMode) => void
+  readonly onLayoutChange?: ((layoutId: PresentationLayoutId) => void) | undefined
+  readonly onToggleCapture?: (() => void) | undefined
   readonly onToggleSettings: () => void
   readonly onToggleLiveTools: () => void
   readonly onFit: () => void
@@ -36,9 +43,14 @@ export function CameraToolbar({
   showTrails,
   showGrid,
   viewMode,
+  layoutId = 'standard',
+  captureOpen = false,
+  isRecording = false,
   settingsOpen,
   liveToolsOpen,
   onViewModeChange,
+  onLayoutChange,
+  onToggleCapture,
   onToggleSettings,
   onToggleLiveTools,
   onFit,
@@ -152,6 +164,58 @@ export function CameraToolbar({
             )
           })}
         </div>
+
+        {onLayoutChange && (
+          <div
+            role="group"
+            aria-label="Presentation layout"
+            className="inline-flex overflow-hidden rounded-md border border-stone-300 bg-white text-[11px]"
+          >
+            {LAYOUT_ORDER.map((id) => {
+              const spec = getLayoutSpec(id)
+              const active = layoutId === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={isRecording}
+                  onClick={() => onLayoutChange(id)}
+                  title={isRecording ? 'Stop recording before changing layout' : spec.description}
+                  className={`px-2 py-1 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+                    active
+                      ? 'bg-stone-900 text-white'
+                      : 'text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  {spec.shortLabel}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {onToggleCapture && (
+          <button
+            type="button"
+            aria-expanded={captureOpen}
+            aria-controls="arena-capture-panel"
+            onClick={onToggleCapture}
+            title="Cinematic & 9:16 layouts and local video export"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              isRecording
+                ? 'border-rose-700 bg-rose-700 text-white'
+                : captureOpen
+                  ? 'border-teal-800 bg-teal-800 text-white'
+                  : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            {isRecording && (
+              <span aria-hidden="true" className="inline-block size-2 rounded-full bg-white motion-safe:animate-pulse" />
+            )}
+            {isRecording ? 'Recording' : 'Capture'}
+          </button>
+        )}
 
         <button
           type="button"
