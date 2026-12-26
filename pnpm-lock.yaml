@@ -27,8 +27,16 @@ importers:
         specifier: 3.2.6
         version: 3.2.6(@types/node@24.13.6)(jiti@2.7.0)(lightningcss@1.30.2)
 
+  apps/desktop: {}
+
   apps/web:
     dependencies:
+      '@traitverse/ai-providers':
+        specifier: workspace:*
+        version: link:../../packages/ai-providers
+      '@traitverse/analytics':
+        specifier: workspace:*
+        version: link:../../packages/analytics
       '@traitverse/content':
         specifier: workspace:*
         version: link:../../packages/content
@@ -81,6 +89,17 @@ importers:
       vite:
         specifier: 7.3.8
         version: 7.3.8(@types/node@24.13.6)(jiti@2.7.0)(lightningcss@1.30.2)
+
+  packages/ai-providers: {}
+
+  packages/analytics:
+    dependencies:
+      '@traitverse/core':
+        specifier: workspace:*
+        version: link:../core
+      '@traitverse/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/content:
     dependencies:

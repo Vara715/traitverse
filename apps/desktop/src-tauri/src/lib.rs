@@ -22,13 +22,17 @@ pub fn run() {
             WebviewWindowBuilder::from_config(app.handle(), main_config)?
                 // Serve local assets from https://tauri.localhost on Windows.
                 .use_https_scheme(true)
+                // Inform the local UI without enabling global Tauri or exposing IPC.
+                .initialization_script(
+                    "Object.defineProperty(window, '__TRAITVERSE_DESKTOP__', {value:true})",
+                )
                 // Isolate remote content: block all external navigations and schemes.
                 .on_navigation(move |url| {
                     security::is_allowed_navigation(url.as_str(), platform, is_dev)
                 })
                 // Deny window.open / target="_blank" popups inside the desktop shell.
                 .on_new_window(|_url, _features| NewWindowResponse::Deny)
-                // Allow only same-origin blob exports with sanitized .json/.csv names
+                // Allow only same-origin blob exports with sanitized JSON, CSV, WebM or MP4 names
                 // resolved inside the OS Downloads directory without overwriting files.
                 .on_download(move |webview, event| match event {
                     DownloadEvent::Requested { url, destination } => {

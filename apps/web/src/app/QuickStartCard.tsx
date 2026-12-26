@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { SetupContext, withRules } from './launch'
+import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
+import { getCuratedScenario, SCENARIO_EXTENSIONS_BY_ID } from '@traitverse/content/catalog/index'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
 import {
   COURSE_TEMPLATE_SETS,
   DEFAULT_OBSTACLE_SEED,
-  OBSTACLE_COURSE_MAP,
   formatSimTime,
   getQuickStartConfiguration,
   getTemplateSet,
@@ -92,13 +94,25 @@ function buildCapabilityConfig(
 }
 
 export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
+  const setup = useContext(SetupContext)
+  const [rules, setRules] = useState<SetupRulesOverrides>()
   const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>('course')
   const [scenarioId, setScenarioId] = useState<ScenarioId>('obstacle-course')
   const [characters, setCharacters] = useState<CharacterTemplate[]>(() =>
     OBSTACLE_COURSE_CONFIGURATION_ROSTER().map(cloneCharacter))
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(() =>
     OBSTACLE_COURSE_CONFIGURATION_ROSTER()[0]?.id ?? null)
-  const [customTraits, setCustomTraits] = useState<TraitDefinition[]>([])
+  const [customTraits, setCustomTraits] = useState<TraitDefinition[]>(() =>
+    setup?.importedTraits ? [...setup.importedTraits] : [])
+  const importedTraits = setup?.importedTraits
+  useEffect(() => {
+    if (!importedTraits || importedTraits.length === 0) return
+    setCustomTraits((previous) => {
+      const existing = new Set(previous.map((trait) => trait.id))
+      const additions = importedTraits.filter((trait) => !existing.has(trait.id))
+      return additions.length === 0 ? previous : [...previous, ...additions]
+    })
+  }, [importedTraits])
   const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>({ mode: 'unrestricted' })
   const [randomizeOrder, setRandomizeOrder] = useState(false)
   const [capabilityState, setCapabilityState] = useState<CapabilityEditorState>(
@@ -110,6 +124,9 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
 
   const selectedSet = getTemplateSet(templateSetId)
   const scenario = getScenario(scenarioId)
+  const curated = getCuratedScenario(scenario.curatedId ?? 'obstacle-course')
+  const defaults = SCENARIO_EXTENSIONS_BY_ID[scenario.modeId ?? 'obstacle-course']
+  const limit = rules?.tickLimit === undefined ? scenario.tickLimit : rules.tickLimit
   const parsedSeed = parseSeedInput(seedText)
   const effectiveSeed = parsedSeed ?? DEFAULT_OBSTACLE_SEED
 
@@ -150,6 +167,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleTemplateSet = (id: CourseTemplateSetId) => {
+    setRules(undefined)
     setTemplateSetId(id)
     const set = getTemplateSet(id)
     applyRoster(set.characters)
@@ -162,6 +180,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleScenarioSelect = (id: ScenarioId) => {
+    setRules(undefined)
     setScenarioId(id)
     const next = getScenario(id)
     applyRoster(scenarioRoster(next.rosterSource))
@@ -308,6 +327,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       randomizeOrder,
       capabilityConfig,
       pristineTemplateSet,
+      rulesOverrides: rules,
     })
     if (!result.ok) {
       setErrorMessage(result.message)
@@ -316,7 +336,21 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     }
     setErrorMessage(null)
     setLaunchMessage(null)
+    let config: Configuration
+    try {
+      config = withRules(result.config, result.ruleset, result.extensions)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Invalid scenario rules.')
+      return
+    }
     recordLaunchContext({
+      primaryMode: result.ruleset?.primaryMode ?? scenario.primaryRankingMode,
+      tiePolicy: result.ruleset?.endConditions.tiePolicy,
+      unlimitedPolicy: result.extensions?.unlimitedRunPolicy,
+      recoveryEnabled: result.ruleset?.recoveryPolicy.enabled,
+      teamStrategyId: result.extensions?.teamStrategies[0]?.strategyId,
+      longDurationEnabled: result.extensions?.longDuration.enabled,
+      customEmergenceEnabled: result.extensions?.customEmergenceRules.some(r => r.enabled),
       characterIds: result.config.characters.map((character) => character.id),
       capabilitiesByCharacterId: result.capabilitiesByCharacterId,
       capabilityConfig,
@@ -326,11 +360,8 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       fairness,
       scenarioName: scenario.name,
     })
-    onLaunch({
-      config: result.config,
-      templateSetLabel: result.templateSetLabel,
-      autoResume,
-    })
+    const launch = setup?.launch ?? onLaunch
+    launch({ config, templateSetLabel: result.templateSetLabel, autoResume })
   }
 
   const handleOneClickDemo = () => {
@@ -372,11 +403,9 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       fairness: fairnessForDemo,
       scenarioName: getScenario('obstacle-course').name,
     })
-    onLaunch({
-      config: result.config,
-      templateSetLabel: result.templateSet.label,
-      autoResume: true,
-    })
+    const demo = { config: result.config, templateSetLabel: result.templateSet.label, autoResume: true }
+    if (setup) setup.launch(demo, true)
+    else onLaunch(demo)
   }
 
   const capabilityPercent = (value: number) => `${Math.round(value * 100)}%`
@@ -422,20 +451,20 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           <div>
             <dt className="inline font-medium text-stone-500">Bounds: </dt>
             <dd className="inline font-mono font-semibold text-stone-800">
-              {OBSTACLE_COURSE_MAP.width}×{OBSTACLE_COURSE_MAP.height}
+              {curated.map.width}×{curated.map.height}
             </dd>
           </div>
           <div>
             <dt className="inline font-medium text-stone-500">Routes: </dt>
             <dd className="inline font-semibold text-stone-800">
-              {OBSTACLE_COURSE_MAP.routes.length} defined
+              {curated.map.routes.length} defined
             </dd>
           </div>
           <div>
             <dt className="inline font-medium text-stone-500">Tick limit: </dt>
             <dd className="inline font-mono font-semibold text-stone-800 tabular-nums">
-              {scenario.tickLimit !== null
-                ? `${scenario.tickLimit} (${formatSimTime(scenario.tickLimit)})`
+              {limit !== null
+                ? `${limit} (${formatSimTime(limit)})`
                 : 'Unlimited'}
             </dd>
           </div>
@@ -604,7 +633,19 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
         )}
       </div>
 
-      <ScenarioBrowser selectedId={scenarioId} onSelect={handleScenarioSelect} />
+      <ScenarioBrowser selectedId={scenarioId} onSelect={handleScenarioSelect}
+        rulesOverrides={{
+          recoveryEnabled: curated.ruleset.recoveryPolicy.enabled,
+          recoveryWindowTicks: curated.ruleset.recoveryPolicy.windowTicks,
+          tiePolicy: curated.ruleset.endConditions.tiePolicy,
+          longDurationEnabled: defaults.longDuration.enabled,
+          checkpointIntervalTicks: defaults.longDuration.checkpointIntervalTicks,
+          maxRecordedEvents: defaults.longDuration.maxRecordedEvents,
+          teamStrategyId: defaults.teamStrategies[0]?.strategyId,
+          ...rules,
+        }}
+        onRulesOverridesChange={next => { setRules(next); clearFeedback() }}
+      />
     </section>
   )
 }

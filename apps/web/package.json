@@ -8,6 +8,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@traitverse/ai-providers": "workspace:*",
+    "@traitverse/analytics": "workspace:*",
     "@traitverse/content": "workspace:*",
     "@traitverse/core": "workspace:*",
     "@traitverse/renderer": "workspace:*",

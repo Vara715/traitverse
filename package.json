@@ -13,7 +13,10 @@
     "test": "vitest run",
     "build": "pnpm --filter @traitverse/web build",
     "preview": "pnpm --filter @traitverse/web preview",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "desktop:verify": "pnpm --filter @traitverse/desktop verify",
+    "desktop:dev": "pnpm --filter @traitverse/desktop dev",
+    "desktop:build": "pnpm --filter @traitverse/desktop build"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

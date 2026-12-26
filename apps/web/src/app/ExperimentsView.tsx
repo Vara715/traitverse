@@ -1,10 +1,11 @@
+import { curatedConfig } from './launch'
 import { useEffect, useRef, useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
 import { Run } from '@traitverse/core/simulation/run'
 import type { Configuration, RunId } from '@traitverse/schema/index'
-import { aggregateExperiment, buildExperimentPlan } from '../../../../packages/analytics/src/index'
-import type { ExperimentAggregate, ExperimentBatchProgress, ExperimentBatchResult } from '../../../../packages/analytics/src/types'
+import { aggregateExperiment, buildExperimentPlan } from '@traitverse/analytics'
+import type { ExperimentAggregate, ExperimentBatchProgress, ExperimentBatchResult } from '@traitverse/analytics/types'
 import { startExperimentBatch } from '../batch-worker/index'
 import type { ExperimentBatchController } from '../batch-worker/index'
 import { ExperimentsDashboard } from '../experiments/ExperimentsDashboard'
@@ -118,7 +119,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
     try {
       const boundedRotations = Math.max(1, Math.min(selectedScenario.configuration.scenario.starts.length, rotationCount))
       const plan = buildExperimentPlan({
-        config: selectedScenario.configuration,
+        config: curatedConfig(selectedScenario),
         seeds: seedsText,
         rotationCount: boundedRotations,
       })
@@ -150,7 +151,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
         confidence: 0.95,
       })
       const probeSeed = plan.seedSet[0] ?? selectedScenario.configuration.seed
-      const probe = runTelemetryProbe(selectedScenario.configuration, probeSeed)
+      const probe = runTelemetryProbe(curatedConfig(selectedScenario), probeSeed)
       setSingleResult({
         scenarioName: selectedScenario.name,
         result,

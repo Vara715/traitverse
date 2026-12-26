@@ -1,6 +1,6 @@
 import type { ActionDefinition, AgentId, Configuration, DecisionRecord, RunId, Snapshot, WorldObject } from '@traitverse/schema/index'
 import type { DecisionEvidence } from '../decision/evidence'
-import { createAgentLearningState, DEFAULT_EMERGENCE_REGISTRY } from '../learning'
+import { createAgentLearningState, DEFAULT_EMERGENCE_REGISTRY, parseEmergenceRegistry } from '../learning'
 import type { AgentLearningState } from '../learning'
 import { createBeliefState } from '../memory/beliefs'
 import type { BeliefState } from '../memory/beliefs'
@@ -53,11 +53,42 @@ export function objectState(o: WorldObject): WorldObjectState {
   return { ...o, contentId: o.id, id: `object:${o.id}` }
 }
 
+function runRegistry(config: Configuration) {
+  const base = DEFAULT_EMERGENCE_REGISTRY
+  const overrides = config.runtime?.extensions?.customEmergenceRules ?? []
+  if (!overrides.length) return base
+  const pack = config.runtime?.emergence ?? []
+  const seenTraitIds = new Set(base.traits.map(t => t.id))
+  const extraTraits: Configuration['traits'][number][] = []
+  for (const entry of pack) {
+    if (seenTraitIds.has(entry.trait.id)) continue
+    seenTraitIds.add(entry.trait.id)
+    extraTraits.push(entry.trait)
+  }
+  const overrideByTrait = new Map<string, (typeof overrides)[number]>()
+  for (const rule of overrides) overrideByTrait.set(rule.traitId, rule)
+  const rules = [...overrideByTrait.values()].flatMap<unknown>(rule => {
+    const existing = base.rules.find(r => r.traitId === rule.traitId)
+    if (existing) return [{ ...existing, ...rule }]
+    const item = pack.find(p => p.trait.id === rule.traitId)
+    if (!item || !rule.enabled) return []
+    const { trait, ...criteria } = item
+    return [{ ...criteria, ...rule, traitId: trait.id }]
+  })
+  return parseEmergenceRegistry({
+    ...base,
+    traits: [...base.traits, ...extraTraits],
+    rules: [...base.rules.filter(r => !overrideByTrait.has(r.traitId)), ...rules],
+  })
+}
+
 export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[] {
   const { width, height, objects, starts } = config.scenario
   const radius = Math.min(2, width / 40, height / 40)
   if (!radius) throw new RangeError('Scenario is too small for a circle')
   const actors: Actor[] = []
+  const emergenceRegistry = runRegistry(config)
+  const bounds = config.runtime?.extensions?.longDuration
   for (const character of [...config.characters].sort(byId)) {
     const { position } = starts.find(s => s.templateId === character.id)!
     if (position.x < radius || position.y < radius || position.x > width - radius || position.y > height - radius ||
@@ -72,7 +103,11 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
       budgetMode: { mode: 'unrestricted' },
     })
     const learning = createAgentLearningState(personalityConfig, runId, {
-      emergenceRegistry: DEFAULT_EMERGENCE_REGISTRY,
+      emergenceRegistry,
+      config: bounds?.enabled ? {
+        episodic: { maxCapacity: bounds.maxEpisodesPerAgent },
+        maxEventBuffer: Math.min(512, bounds.maxHistoryEntries),
+      } : undefined,
     })
     const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog: config.traits }).values
     actors.push({ id, position: { ...position }, radius, velocity: { x: 0, y: 0 },

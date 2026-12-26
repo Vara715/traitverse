@@ -1,5 +1,6 @@
 import { CommandEnvelopeSchema, ENGINE_VERSION, LIMITS, REPLAY_VERSION, parseReplay } from '@traitverse/schema/index'
 import type { CommandEnvelope, Replay } from '@traitverse/schema/index'
+import { canonicalJson, fnv1a32 } from '../replay/checksum'
 import type { DecisionHook } from './decisions'
 import { Run } from './run'
 import type { SerializedSimulationSubsystems } from './subsystems'
@@ -14,13 +15,6 @@ interface Continuation {
 }
 export type SimulationSave = Replay & { continuation?: Continuation }
 
-function canonical(value: unknown) {
-  return JSON.stringify(value, (_key: string, v: unknown) => {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return v
-    return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-  })
-}
-
 export function serializeRunSubsystems(run: Run): SerializedSimulationSubsystems {
   return run.serializeSubsystems()
 }
@@ -30,22 +24,22 @@ export function restoreRunSubsystems(run: Run, data: SerializedSimulationSubsyst
 }
 
 export function subsystemDigest(run: Run): string {
-  return checksum(canonical(run.serializeSubsystems()))
-}
-
-function checksum(text: string) {
-  // All snapshot string fields are ASCII identifiers, enum literals or keys.
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619)
-  return (hash >>> 0).toString(16).padStart(8, '0')
+  return fnv1a32(canonicalJson(run.serializeSubsystems()))
 }
 
 export function committedReplay(run: Run): Replay {
   if (run.journalFull || run.tick > LIMITS.replayTicks) throw new RangeError('Run exceeds V1 replay limits')
-  const snapshot = run.snapshot()
-  return parseReplay({ kind: 'replay', engineVersion: ENGINE_VERSION, replayVersion: REPLAY_VERSION,
+  const checkpoints = run.replaySnapshots().map(snapshot => ({ snapshot, checksum: fnv1a32(canonicalJson(snapshot)) }))
+  const record = { kind: 'replay', engineVersion: ENGINE_VERSION, replayVersion: REPLAY_VERSION,
     runId: run.id, throughTick: run.tick, commands: run.journal, initialConfig: run.config,
-    checkpoints: [{ snapshot, checksum: checksum(canonical(snapshot)) }] })
+    checkpoints }
+  // A large journal can leave less room than the rolling snapshot budget.
+  for (;;) {
+    try { return parseReplay(record) } catch (error) {
+      if (checkpoints.length === 1 || !(error instanceof Error) || !/bytes|Too many JSON values/.test(error.message)) throw error
+      checkpoints.splice(0, Math.ceil((checkpoints.length - 1) / 2))
+    }
+  }
 }
 
 export function save(run: Run): SimulationSave {
@@ -94,8 +88,8 @@ export function rebuild(save: SimulationSave, hook?: DecisionHook) {
   for (;;) {
     const checkpoint = replay.checkpoints[check]
     if (checkpoint && checkpoint.snapshot.tick === run.tick) {
-      const actual = canonical(run.snapshot())
-      if (canonical(checkpoint.snapshot) !== actual || checksum(actual) !== checkpoint.checksum) {
+      const actual = canonicalJson(run.snapshot())
+      if (canonicalJson(checkpoint.snapshot) !== actual || fnv1a32(actual) !== checkpoint.checksum) {
         throw new Error('Replay checkpoint mismatch at tick ' + run.tick)
       }
       check++

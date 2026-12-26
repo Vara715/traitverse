@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
-import type { Configuration } from '@traitverse/schema/index'
+import type { Configuration, TraitDefinition } from '@traitverse/schema/index'
 import { App } from '../App'
 import { ArenaWorkspace } from '../arena/ArenaWorkspace'
 import { parseScenarioFragment } from '../sharing/index'
@@ -10,28 +10,47 @@ import { ExperimentsView } from './ExperimentsView'
 import { ReplayView } from './ReplayView'
 import { SharingView } from './SharingView'
 
-type AppView = 'setup' | 'editor' | 'replays' | 'sharing' | 'experiments'
+import { GalleryView } from '../gallery/GalleryView'
+import { persistDisplayPreferences } from '../settings/persistence'
+import { SettingsPanel } from '../settings/SettingsPanel'
+import { PolicyPanel, type Policy } from '../settings/PolicyPanel'
+import { desktopCapabilities } from '../settings/desktop'
+import { getStorage } from '../storage/index'
+import { BASE_TRAITS } from '../setup/setupModel'
+import { CreateView } from './CreateView'
+import { ModeStandings } from './ModeStandings'
+import { SetupContext, withPolicy, type ActiveRun } from './launch'
 
-interface ActiveRun {
-  readonly config: Configuration
-  readonly templateSetLabel: string
-  readonly autoResume: boolean
-}
+// Queue the versioned open before main.tsx invokes the legacy unversioned
+// profile reader. IndexedDB orders opens for the same database. Never block paint.
+if (typeof indexedDB !== 'undefined') void getStorage().open()
+
+type AppView = 'setup' | 'editor' | 'replays' | 'sharing' | 'experiments' | 'create' | 'gallery' | 'settings'
 
 const NAV_ITEMS: readonly { readonly id: AppView; readonly label: string }[] = [
   { id: 'setup', label: 'Setup & Demo' },
+  { id: 'create', label: 'Create' },
+  { id: 'gallery', label: 'Gallery' },
   { id: 'editor', label: 'Editor' },
   { id: 'replays', label: 'Replays' },
   { id: 'sharing', label: 'Sharing' },
   { id: 'experiments', label: 'Experiments' },
+  { id: 'settings', label: 'Settings' },
 ] as const
 
 export function AppShell() {
+  const [policy, setPolicy] = useState<Policy>()
+  const [notice, setNotice] = useState<{ readonly kind: 'info' | 'error'; readonly text: string } | null>(null)
+  const [importedTraits, setImportedTraits] = useState<readonly TraitDefinition[]>([])
+  const [galleryDraft, setGalleryDraft] = useState<Configuration | null>(null)
+  const capabilities = desktopCapabilities()
   const [view, setView] = useState<AppView>('setup')
   const [activeRun, setActiveRun] = useState<ActiveRun | null>(null)
   const [editorInitialConfig, setEditorInitialConfig] = useState<Configuration | null>(null)
   const [sharedInitialConfig, setSharedInitialConfig] = useState<Configuration | null>(null)
   const [experimentScenarioId, setExperimentScenarioId] = useState<CuratedScenarioId | null>(null)
+
+  useEffect(persistDisplayPreferences, [])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -52,9 +71,23 @@ export function AppShell() {
     }
   }, [])
 
-  const handleLaunchScenario = useCallback((payload: ActiveRun) => {
-    setActiveRun(payload)
-  }, [])
+  const handleLaunchScenario = useCallback((payload: ActiveRun, preservePolicy = false) => {
+    try {
+      const config = preservePolicy ? payload.config : withPolicy(payload.config, policy)
+      setNotice(null)
+      setActiveRun({ ...payload, config })
+    } catch {
+      setNotice({
+        kind: 'error',
+        text: 'This configuration cannot include the selected policy. Choose a smaller artifact or use the heuristic in Settings.',
+      })
+    }
+  }, [policy])
+
+  const prepareGallery = (config: Configuration) => {
+    setGalleryDraft(config)
+    setView('gallery')
+  }
 
   const handleEditScenario = useCallback((config: Configuration) => {
     setEditorInitialConfig(config)
@@ -70,12 +103,16 @@ export function AppShell() {
 
   if (activeRun) {
     return (
+      <>
       <ArenaWorkspace
         config={activeRun.config}
-        templateSetLabel={activeRun.templateSetLabel}
+        templateSetLabel={activeRun.config.runtime?.policy
+          ? `${activeRun.templateSetLabel} · Q-policy ${activeRun.config.runtime.policy.version}` : activeRun.templateSetLabel}
         autoResume={activeRun.autoResume}
         onExit={() => setActiveRun(null)}
       />
+      {activeRun.config.runtime?.ruleset && <ModeStandings config={activeRun.config} />}
+      </>
     )
   }
 
@@ -117,10 +154,84 @@ export function AppShell() {
         </div>
       </header>
 
-      <main>
+      <div>
+        {notice && (
+          <div
+            role={notice.kind === 'error' ? 'alert' : 'status'}
+            className={`mx-auto mt-3 flex max-w-4xl items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+              notice.kind === 'error'
+                ? 'border-rose-300 bg-rose-50 text-rose-900'
+                : 'border-teal-300 bg-teal-50 text-teal-950'
+            }`}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="shrink-0 rounded border border-current/30 bg-white/80 px-2 py-0.5 text-[11px] font-medium hover:bg-white"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        {view === 'create' && (
+          <main>
+            <CreateView launch={handleLaunchScenario} edit={handleEditScenario} gallery={prepareGallery} />
+          </main>
+        )}
+        {view === 'gallery' && (
+          <>
+            {galleryDraft && (
+              <div className="mx-auto mt-3 flex max-w-6xl items-center justify-between gap-2 px-6 text-xs">
+                <p role="status" className="text-stone-700">
+                  Draft ready for publishing: <strong>{galleryDraft.scenario.name}</strong>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setGalleryDraft(null)}
+                  className="rounded border border-stone-300 bg-white px-2.5 py-1 font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  Clear draft
+                </button>
+              </div>
+            )}
+            <GalleryView
+              initialServiceUrl={capabilities.desktop ? null : undefined}
+              onLaunchScenario={handleLaunchScenario}
+              onEditScenario={handleEditScenario}
+              publishDraft={galleryDraft ? { kind: 'map', payload: galleryDraft, title: galleryDraft.scenario.name } : null}
+              onImportTrait={trait => {
+                if (BASE_TRAITS.some(t => t.id === trait.id)) {
+                  setNotice({ kind: 'error', text: 'A built-in trait already has this ID. Choose a different trait.' })
+                  return
+                }
+                setImportedTraits(previous =>
+                  previous.some(t => t.id === trait.id) ? previous : [...previous, trait])
+                setNotice({ kind: 'info', text: `${trait.name} is available in the setup trait editor.` })
+                setView('setup')
+              }}
+            />
+          </>
+        )}
+        {view === 'settings' && (
+          <main className="mx-auto max-w-4xl space-y-5 p-6">
+            <SettingsPanel />
+            <PolicyPanel value={policy} onChange={setPolicy} />
+            <section className="space-y-2 rounded-xl border border-stone-300 bg-white p-5 text-sm">
+              <h2 className="font-semibold">Local capture and integrations</h2>
+              <p>{capabilities.desktop ? 'Desktop · local downloads only' : 'Browser'} · Desktop secret store {capabilities.secretStore ? 'available' : 'unavailable'}</p>
+              <p>Open Capture in the arena to record live play or a saved replay. Format support depends on this device.</p>
+              <button type="button" className="mr-4 underline" onClick={() => setView('create')}>Provider settings</button>
+              <button type="button" className="underline" onClick={() => setView('gallery')}>Gallery and connection settings</button>
+            </section>
+          </main>
+        )}
         {view === 'setup' && (
           <>
-            <App />
+            {policy && <p className="mx-auto max-w-4xl px-6 pt-4 text-sm">New runs use Q-policy {policy.version}. Change it in Settings.</p>}
+            <SetupContext.Provider value={{ launch: handleLaunchScenario, importedTraits }}>
+              <App />
+            </SetupContext.Provider>
             <CuratedMapsPanel
               onLaunchScenario={handleLaunchScenario}
               onEditScenario={handleEditScenario}
@@ -132,10 +243,11 @@ export function AppShell() {
           <EditorView
             initialConfig={editorInitialConfig}
             onLaunchConfig={handleLaunchScenario}
+            onPrepareGallery={prepareGallery}
           />
         )}
         {view === 'replays' && (
-          <ReplayView onLaunchScenario={handleLaunchScenario} />
+          <ReplayView onLaunchScenario={payload => handleLaunchScenario(payload, true)} />
         )}
         {view === 'sharing' && (
           <SharingView
@@ -146,13 +258,15 @@ export function AppShell() {
           />
         )}
         {view === 'experiments' && (
-          <ExperimentsView
-            key={experimentScenarioId ?? 'default'}
-            initialScenarioId={experimentScenarioId}
-            onOpenSetup={() => setView('setup')}
-          />
+          <main>
+            <ExperimentsView
+              key={experimentScenarioId ?? 'default'}
+              initialScenarioId={experimentScenarioId}
+              onOpenSetup={() => setView('setup')}
+            />
+          </main>
         )}
-      </main>
+      </div>
     </div>
   )
 }

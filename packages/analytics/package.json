@@ -1,0 +1,15 @@
+{
+  "name": "@traitverse/analytics",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@traitverse/core": "workspace:*",
+    "@traitverse/schema": "workspace:*"
+  }
+}
