@@ -93,9 +93,9 @@ describe('capture actionSummary helpers', () => {
   })
 
   it('formats status labels, elapsed durations, and byte sizes concisely', () => {
-    expect(deriveStatusLabel({ sourceKind: 'live', tick: 60, paused: false })).toBe('LIVE · t=60 · 2.0s')
+    expect(deriveStatusLabel({ sourceKind: 'live', tick: 60, paused: false })).toBe('LIVE · t=60 · 00:02.0')
     expect(deriveStatusLabel({ sourceKind: 'replay', tick: 30, throughTick: 180, paused: true })).toBe(
-      'REPLAY PAUSED · t=30 / 180 · 1.0s',
+      'REPLAY PAUSED · t=30 / 180 · 00:01.0',
     )
     expect(formatElapsed(65_400)).toBe('01:05.4')
     expect(formatBytesCompact(0)).toBe('0 B')
