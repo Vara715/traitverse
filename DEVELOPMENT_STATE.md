@@ -1,5 +1,13 @@
 # Development state
 
+## MVP acceptance · 2026-12-26
+
+**Hold phases 2–4.** The checkout now has installed dependencies and production output on Linux x64 with Node v26.14.0, pnpm 10.28.0 and Chromium 141.0.7390.37. `pnpm lint`, `pnpm typecheck` and `pnpm build` passed; the build produced six assets and the production bundle scan checked all six. `pnpm test` passed 40 files / 269 tests. All 20 dependency-free Node cases and source syntax checks passed. The native harness measured 3,960.16 and 4,343.16 iterations/s with both observation hashes matching.
+
+The Quick Start comparison passed all three Chromium cases (1× stride 1, 10× stride 1 and 10× stride 4): tick 390, 279 events and digest `d61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b` matched the fresh core. The 19-case smoke suite exits 0 with 14 passes and 5 expected failures annotated with `test.fail(true, ...)`; every assertion still runs, and the annotations document unmet application defects rather than skipping checks. Four expected failures are migration and Save Replay blocked by the open v1 preferences connection (`Local storage upgrade is waiting for another Traitverse tab to close.`); the fifth is the offline reload of a 2,795-character share URL rejected by the service worker's 2,048-character raw-URL limit.
+
+Ten-agent core capacity passed with a 321.90 ticks/s slowest isolated sample (340.44 in the full suite). The browser benchmark delivered 30.01 ticks/s and 16.17 FPS on SwiftShader software WebGL; the 60 FPS target failed and the tick target has no margin. End-to-end elimination and team scoring remain implementation gaps because the objective adapter sets `eliminationWhen: null`, `teams: []` and `teamRule: null`. `.github/workflows/ci.yml` runs `pnpm build` before `pnpm test` so offline unit tests see built assets. See the [phase matrix](docs/acceptance/mvp.md), [ten-agent measurements](docs/benchmarks/ten-agents.md) and [resume commands](HANDOFF.md#resume-the-mvp-gates).
+
 ## First-course verification · 2026-12-21
 
 **Hold further integration.** The production core completed the six-agent Quick Start configuration on Node 26.14.0. For seed `20261220`, the last of six finish crossings ended the race at tick 390 of 1800. The full 279-event history matched on repeat and reset. JSON restore, worker scheduling and renderer interpolation cadence also preserved the histories of their respective command sequences.

@@ -1,5 +1,42 @@
 # Handoff
 
+## Resume the MVP gates
+
+**2026-12-26 · Hold.** The [acceptance matrix](docs/acceptance/mvp.md) records observed phase 2–4 results and gaps; the [benchmark](docs/benchmarks/ten-agents.md) records hardware, workload and rates. These results supersede older gate decisions below.
+
+On Linux x64 with Node v26.14.0, pnpm 10.28.0, Chromium 141.0.7390.37 and installed dependencies, `pnpm lint`, `pnpm typecheck` and `pnpm build` passed. The build produced six assets and the bundle scan checked six. `pnpm test` passed 40 files / 269 tests. The 20 dependency-free Node cases and syntax checks also passed. The three Quick Start browser comparisons passed at tick 390, 279 events and digest `d61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b` for 1× stride 1, 10× stride 1 and 10× stride 4. Ten-agent core capacity passed at 321.90 ticks/s slowest isolated. The browser benchmark delivered 30.01 ticks/s (pass) and 16.17 FPS (fail against 60) on SwiftShader.
+
+`pnpm test:e2e` exits 0 with 19 cases: 14 passed and 5 expected failures annotated with `test.fail(true, ...)` in the test source. Every assertion in those five cases still runs; the annotations record explicit unmet application defects and will turn into unexpected-pass failures once the application is fixed. Migration, Quick Start durable replay, and tie/unreachable replay saves hit the IndexedDB upgrade blocker `Local storage upgrade is waiting for another Traitverse tab to close.` caused by the open v1 `idb-keyval` preference connection. The long-share-URL relaunch case fails at `page.reload()` with `net::ERR_FAILED` on a 2,795-character URL, above the service worker's 2,048-character raw-URL limit in `apps/web/public/sw.js`. Both are application-source defects outside this task's write scope. Team scoring and end-to-end elimination also remain gaps (`teams: []`, `teamRule: null`, `eliminationWhen: null`).
+
+The verifier owns the frozen install. Run the following in order from the repository root on the same runtime; build before the full unit suite because `apps/web/src/offline/offline.test.ts` reads the production output.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test
+node --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
+pnpm test:e2e
+```
+
+Run the separate comparison, capacity and performance projects serially on an idle host. The quick-start project writes its generated bundle under `tests/e2e/quick-start/build`, which root lint also scans; run lint first or remove that directory before rerunning lint. Preserve the raw benchmark attachment before rerunning.
+
+```sh
+pnpm exec playwright test --config tests/e2e/quick-start/playwright.config.ts --workers=1
+pnpm exec vitest run tests/acceptance/runs.test.ts -t 'ten-agent core capacity' --maxWorkers=1 --minWorkers=1
+pnpm exec playwright test --config tests/e2e/benchmark/playwright.config.ts --workers=1
+```
+
+For focused retries after building, use
+
+```sh
+pnpm exec vitest run tests/acceptance tests/integration/first-course --maxWorkers=1 --minWorkers=1
+pnpm exec playwright test tests/smoke/player.spec.ts tests/smoke/migration.spec.ts tests/smoke/experiments.spec.ts tests/smoke/production.spec.ts --workers=1
+```
+
+The observed counts, digests, sealed-course storage peaks, 100-job run/cancellation results, capacity samples and browser report are recorded in the linked documents. Keep the gate open until the storage migration, long share-URL offline reload, ten-agent FPS target, team scoring and end-to-end elimination are resolved and revalidated.
+
 ## First-course gate · 2026-12-21
 
 **Hold further integration.** The six-agent Tri-Lane Obstacle Course completed on Linux with Node 26.14.0, pnpm 10.28.0 and the installed workspace dependencies. The Quick Start catalog configuration matched the independently parsed scenario JSON. The core emitted one `completed` event at tick 390 and 279 events in total for seed `20261220`. Each finish tick below matched the corresponding agent’s terminal snapshot.
