@@ -486,7 +486,7 @@ export function createGenerationWorkflow(
         }
 
         const validationOptions: AcceptanceValidationOptions = {
-          ...(request.validationOptions ?? {}),
+          ...request.validationOptions,
           ...(extractSeed(request.input) !== undefined ? { seed: extractSeed(request.input) } : {}),
         }
         const validation = validateGeneratedArtifactForAcceptance(

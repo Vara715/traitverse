@@ -32,9 +32,25 @@ export function DialogueParaphrasePanel(props: DialogueParaphrasePanelProps) {
     setResult(null)
   }
 
+  const [prevInputs, setPrevInputs] = useState({ event, source, config, adapter, store })
+  if (
+    prevInputs.event !== event ||
+    prevInputs.source !== source ||
+    prevInputs.config !== config ||
+    prevInputs.adapter !== adapter ||
+    prevInputs.store !== store
+  ) {
+    setPrevInputs({ event, source, config, adapter, store })
+    setBusy(false)
+    setPending(null)
+    setResult(null)
+  }
+
   useEffect(() => {
-    clear()
-    return () => { controller.current?.abort() }
+    return () => {
+      controller.current?.abort()
+      controller.current = null
+    }
   }, [event, source, config, adapter, store])
 
   async function approve() {

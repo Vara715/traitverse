@@ -175,10 +175,17 @@ export function GalleryView({
   }, [controller, session, syncStatus])
 
   useEffect(() => {
-    if (tab === 'browse' || tab === 'mine') {
-      void loadItems()
-    } else if (tab === 'moderation' && session.role === 'moderator') {
-      void loadModeration()
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      if (tab === 'browse' || tab === 'mine') {
+        void loadItems()
+      } else if (tab === 'moderation' && session.role === 'moderator') {
+        void loadModeration()
+      }
+    })
+    return () => {
+      active = false
     }
   }, [loadItems, loadModeration, session.role, tab])
 

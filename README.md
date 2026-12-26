@@ -2,7 +2,7 @@
 
 A free, open-source, offline-first 2D sandbox where 2–10 autonomous named circles navigate obstacle courses, cooperative gate arenas, and puzzle vaults using limited perception, memory, bounded planning, learning, social messages, and fictional behavioral traits.
 
-> **MVP status (2026-12-26): Hold phases 2–4.** Core simulation, Quick Start determinism, curated scenarios, editor, offline shell caching, bundle credential scanning, and 100-seed experiment batches are built and tested. Five annotated expected failures (IndexedDB v1→v2 upgrade blocker and long share-URL offline reload), software-rendered frame rate (16.17 FPS vs. 60 FPS target), team scoring, and end-to-end elimination remain open gates. See [docs/acceptance/mvp.md](docs/acceptance/mvp.md), [docs/releases/mvp-notes.md](docs/releases/mvp-notes.md), and [HANDOFF.md](HANDOFF.md).
+> **Release status (2026-12-26): Hold Phases 0–7 (full-product candidate).** Phases 5–7 are integrated in source (seven modes, four creation methods, optional AI assistant + `services/ai-proxy`, local-first gallery + `services/gallery`, tabular Q-learning policies, video export, and minimal Tauri 2 desktop wrapper) and covered by new acceptance tests pending verifier install/build/test/E2E and native desktop runner builds. Known open defects: long share-URL offline reload (`sw.js` 2,048-char limit), software-rendered frame rate (`16.17` FPS vs. `60` FPS target), and unverified native desktop installers. See [docs/acceptance/full-product.md](docs/acceptance/full-product.md), [docs/releases/full-product-rc-notes.md](docs/releases/full-product-rc-notes.md), and [HANDOFF.md](HANDOFF.md).
 
 All traits (**Ego**, **Discipline**, **Talent**, **Hard Work**, **Obsession**, **Motivation**), capabilities, states, rewards, and emergence rules are **fictional game mechanics** designed for repeatable sandbox experiments—not psychological models or measurements.
 
@@ -27,9 +27,9 @@ All traits (**Ego**, **Discipline**, **Talent**, **Hard Work**, **Obsession**, *
 - **Team scoring & end-to-end elimination**: objective adapter currently sets `teams: []`, `teamRule: null`, and `eliminationWhen: null`.
 - **Procedural generation in UI & manual review**: deterministic lane/gauntlet/courtyard generation passes in headless tests; browser generation UI, drag-pan/touch, screen-reader/contrast checks, and indefinite heap soak remain open.
 
-### Later phases (not shipped)
+### Later phases (implemented in source; pending full verifier & native runner checks)
 
-- **Phases 5–7**: broader survival, resource competition, and custom scoring modes; long-run soak/storage-quota hardening; optional AI/learning integrations (opt-in with explicit user consent); Tauri 2 desktop packaging; video export; and an opt-in moderated gallery.
+- **Phases 5–7**: seven playable modes (`obstacle-course`, `coop-gate`, `maze-puzzle`, `resource-survival`, `resource-competition`, `long-term-progression`, `custom-sandbox`), configurable long-run compaction/checkpoint bounds, four creation methods (curated, procedural, drag-and-drop editor with rules panel, optional AI assistant with explicit consent & secret scan), optional tabular Q-learning policies (`heuristic-utility@1.0.0` remains default), local-first gallery with opt-in `services/gallery` reference adapter, live/replay video export (`webm`/`mp4` when browser codecs exist), and minimal unsigned Tauri 2 desktop wrapper (`apps/desktop/`). External deployment, signing, notarization, and hosted services remain separate and NOT authorized.
 
 ## Prerequisites
 
@@ -99,7 +99,10 @@ pnpm typecheck
 pnpm build
 pnpm test
 node --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
+node --test apps/desktop/scripts/verify-config.mjs
+node --test services/ai-proxy/test/*.test.mjs services/gallery/test/*.test.mjs
 node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+rustc --edition 2021 -D warnings --test apps/desktop/src-tauri/src/security.rs -o /tmp/security_tests && /tmp/security_tests && rm -f /tmp/security_tests
 pnpm test:e2e
 ```
 
@@ -117,7 +120,7 @@ pnpm exec playwright test --config tests/e2e/benchmark/playwright.config.ts --wo
 
 ### Top-level views
 
-`Setup & Demo` · `Editor` · `Replays` · `Sharing` · `Experiments`
+`Setup & Demo` · `Create` · `Gallery` · `Editor` · `Replays` · `Sharing` · `Experiments` · `Settings`
 
 ### Arena playback bar
 
@@ -188,8 +191,9 @@ After editing or adding JSON content, run `pnpm typecheck`, `pnpm test`, and `pn
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — package boundaries, worker pools, storage, offline base paths, tick rules
 - [docs/deployment/static-hosting.md](docs/deployment/static-hosting.md) — base path config, local artifact prep, headers, publication gate
-- [docs/releases/mvp-notes.md](docs/releases/mvp-notes.md) — MVP release notes tied to verified 2026-12-26 results
-- [docs/acceptance/mvp.md](docs/acceptance/mvp.md) & [docs/benchmarks/ten-agents.md](docs/benchmarks/ten-agents.md) — phase acceptance matrix & ten-agent timings
+- [docs/releases/full-product-rc-notes.md](docs/releases/full-product-rc-notes.md) & [docs/releases/mvp-notes.md](docs/releases/mvp-notes.md) — full-product and MVP release notes
+- [docs/acceptance/full-product.md](docs/acceptance/full-product.md), [docs/acceptance/mvp.md](docs/acceptance/mvp.md), [docs/benchmarks/long-runs-and-storage.md](docs/benchmarks/long-runs-and-storage.md) & [docs/benchmarks/ten-agents.md](docs/benchmarks/ten-agents.md) — acceptance matrices & measurements
+- [docs/desktop.md](docs/desktop.md), [docs/ai-providers.md](docs/ai-providers.md), [docs/gallery.md](docs/gallery.md), [docs/policy-evaluation.md](docs/policy-evaluation.md) — desktop wrapper, opt-in services & policy evaluation guides
 - [docs/content-schema.md](docs/content-schema.md) — configuration, rule language, worker protocol & replay limits
 - [docs/personality.md](docs/personality.md), [docs/decision-model.md](docs/decision-model.md), [docs/learning.md](docs/learning.md) — simulation models
 - [docs/replay.md](docs/replay.md), [docs/experiments.md](docs/experiments.md) — replay/sharing & batch experiment guides

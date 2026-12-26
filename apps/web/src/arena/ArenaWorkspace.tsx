@@ -215,13 +215,14 @@ export function ArenaWorkspace({
   )
   const isReplayPresentation = captureSourceKind === 'replay'
   const isShowingReplay = isReplayPresentation && replayPlayer !== null
+  const replayConfig = isShowingReplay ? (replayState?.config ?? null) : null
   const activeMetadata = useMemo(
-    () => (isShowingReplay && replayState?.config ? buildRendererMetadata(replayState.config) : metadata),
-    [isShowingReplay, replayState?.config, metadata],
+    () => (replayConfig ? buildRendererMetadata(replayConfig) : metadata),
+    [replayConfig, metadata],
   )
   const activeIndexes = useMemo(
-    () => (isShowingReplay && replayState?.config ? buildConfigIndexes(replayState.config) : indexes),
-    [isShowingReplay, replayState?.config, indexes],
+    () => (replayConfig ? buildConfigIndexes(replayConfig) : indexes),
+    [replayConfig, indexes],
   )
   const activeSnapshot = isShowingReplay ? (replayState?.snapshot ?? null) : (isReplayPresentation ? null : state.snapshot)
   const canvasSnapshot = isShowingReplay ? (replayState?.snapshot ?? null) : state.snapshot

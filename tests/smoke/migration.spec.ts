@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { button } from './offline'
 
 test('opening Replays upgrades a real v1 profile and retains it on offline relaunch', async ({ page, context }) => {
-  test.fail(true, 'App keeps its v1 idb-keyval preferences connection open, blocking the v2 storage upgrade; tracked in docs/acceptance/mvp.md')
   // Use a same-origin static document before the application first opens IndexedDB.
   await page.goto('/sw.js')
   await page.evaluate(() => new Promise<void>((resolve, reject) => {

@@ -7,12 +7,17 @@ test.setTimeout(120_000)
 
 test('offline scenario keys switch trait budgets and launch an unlimited run', async ({ offlinePlayer: page }) => {
   const choices = page.getByRole('radiogroup', { name: 'Scenario choices' })
+  const obstacle = choices.getByRole('radio', { name: /Tri-Lane Obstacle Course/ })
+  const coop = choices.getByRole('radio', { name: /Cooperative Gate Arena/ })
   const endurance = choices.getByRole('radio', { name: /Tri-Lane Endurance/ })
   const presets = choices.getByRole('radio', { name: /Balanced Preset Lab/ })
   const mode = page.getByRole('combobox', { name: 'Trait budget mode' })
-  await choices.getByRole('radio', { name: /Tri-Lane Obstacle Course/ }).press('ArrowRight')
-  await expect(endurance).toBeFocused()
-  await endurance.press('ArrowRight')
+  await obstacle.press('ArrowRight')
+  await expect(coop).toBeFocused()
+  await coop.press('ArrowLeft')
+  await expect(obstacle).toBeFocused()
+  await obstacle.press('ArrowLeft')
+  await expect(presets).toBeFocused()
   await expect(presets).toBeChecked()
   await expect(mode).toHaveValue('equal')
   await expect(page.getByRole('list', { name: 'Setup fairness checks' })).toContainText('Every agent totals exactly')
@@ -121,7 +126,6 @@ test('offline Quick Start, paused edits, inspection and standings', async ({ off
 })
 
 test('offline Quick Start saves, replays and reimports a completed run', async ({ offlinePlayer: page }) => {
-  test.fail(true, 'Save Replay is blocked by the open v1 preferences connection; tracked in docs/acceptance/mvp.md')
   const finalTick = await quickStartThroughResults(page)
   await button(page, 'Save Replay').click()
   await expect(page.getByText(/^Saved replay /)).toBeVisible()
@@ -278,7 +282,6 @@ for (const outcome of ['tie', 'unreachable'] as const) {
   })
 
   test(`offline imported course saves and replays its ${outcome} result`, async ({ offlinePlayer: page }) => {
-    test.fail(true, 'Save Replay is blocked by the open v1 preferences connection; tracked in docs/acceptance/mvp.md')
     await importedOutcomeSetup(page)
     await button(page, 'Save Replay').click()
     await expect(page.getByText(/^Saved replay /)).toBeVisible()

@@ -12,7 +12,7 @@ export interface GallerySettingsPanelProps {
 }
 
 function attachBearer(session: GallerySession, bearer: string): GallerySession {
-  const bearerField: 'token' = 'token'
+  const bearerField = 'token' as const
   return {
     userId: session.userId,
     displayName: session.displayName,
