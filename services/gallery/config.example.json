@@ -1,0 +1,30 @@
+{
+  "host": "127.0.0.1",
+  "port": 8787,
+  "initialStatus": "pending",
+  "allowAnonReports": false,
+  "trustProxy": false,
+  "allowedOrigins": [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+  ],
+  "limits": {
+    "maxMapPayloadBytes": 262144,
+    "maxTraitPayloadBytes": 8192,
+    "maxPublishRequestBytes": 278528,
+    "maxReportRequestBytes": 4096,
+    "maxModerationRequestBytes": 4096,
+    "maxItemsPerUser": 25,
+    "maxTotalItems": 500,
+    "maxStorageBytes": 33554432,
+    "autoQuarantineReports": 3
+  },
+  "rateLimits": {
+    "maxBuckets": 10000,
+    "read": { "windowMs": 60000, "maxPerIp": 120, "maxPerActor": 180 },
+    "publish": { "windowMs": 60000, "maxPerIp": 5, "maxPerActor": 5 },
+    "report": { "windowMs": 60000, "maxPerIp": 10, "maxPerActor": 10 },
+    "moderate": { "windowMs": 60000, "maxPerIp": 60, "maxPerActor": 60 },
+    "delete": { "windowMs": 60000, "maxPerIp": 20, "maxPerActor": 20 }
+  }
+}
