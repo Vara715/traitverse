@@ -1,7 +1,12 @@
 import { createContext } from 'react'
-import { parseConfiguration, type Configuration, type TraitDefinition } from '@traitverse/schema/index'
+import { parseConfiguration, type CharacterTemplate, type Configuration, type TraitDefinition } from '@traitverse/schema/index'
+import type { TraitBudgetMode } from '@traitverse/content/characters/index'
 import { DEFAULT_CUSTOM_EMERGENCE_PACK, SCENARIO_EXTENSIONS_BY_ID, type CuratedScenarioMeta, type CourseRulesetSpec,
   type ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
+import type { CapabilityEditorState } from '../setup/CapabilitySettingsPanel'
+import type { ScenarioId } from '../setup/ScenarioBrowser'
+import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
+import type { CourseTemplateSetId } from './courseCatalog'
 
 export interface ActiveRun {
   readonly config: Configuration
@@ -9,9 +14,27 @@ export interface ActiveRun {
   readonly autoResume: boolean
 }
 
+export interface SetupDraft {
+  readonly templateSetId: CourseTemplateSetId
+  readonly scenarioId: ScenarioId
+  readonly characters: readonly CharacterTemplate[]
+  readonly customCharacters: readonly CharacterTemplate[]
+  readonly selectedCharacterId: string | null
+  readonly customTraits: readonly TraitDefinition[]
+  readonly rosterCustomized: boolean
+  readonly budgetMode: TraitBudgetMode
+  readonly randomizeOrder: boolean
+  readonly capabilityState: CapabilityEditorState
+  readonly seedText: string
+  readonly autoResume: boolean
+  readonly rules: SetupRulesOverrides | undefined
+}
+
 export const SetupContext = createContext<{
   launch: (run: ActiveRun, demo?: boolean) => void
   importedTraits: readonly TraitDefinition[]
+  draft: SetupDraft | null
+  setDraft: (draft: SetupDraft) => void
 } | null>(null)
 
 export function withRules(config: Configuration, ruleset?: CourseRulesetSpec, extensions?: ScenarioAuthoringExtensions) {

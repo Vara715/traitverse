@@ -19,7 +19,7 @@ import { getStorage } from '../storage/index'
 import { BASE_TRAITS } from '../setup/setupModel'
 import { CreateView } from './CreateView'
 import { ModeStandings } from './ModeStandings'
-import { SetupContext, withPolicy, type ActiveRun } from './launch'
+import { SetupContext, withPolicy, type ActiveRun, type SetupDraft } from './launch'
 
 // Queue the versioned open before main.tsx invokes the legacy unversioned
 // profile reader. IndexedDB orders opens for the same database. Never block paint.
@@ -42,6 +42,7 @@ export function AppShell() {
   const [policy, setPolicy] = useState<Policy>()
   const [notice, setNotice] = useState<{ readonly kind: 'info' | 'error'; readonly text: string } | null>(null)
   const [importedTraits, setImportedTraits] = useState<readonly TraitDefinition[]>([])
+  const [setupDraft, setSetupDraft] = useState<SetupDraft | null>(null)
   const [galleryDraft, setGalleryDraft] = useState<Configuration | null>(null)
   const capabilities = desktopCapabilities()
   const [view, setView] = useState<AppView>('setup')
@@ -229,7 +230,7 @@ export function AppShell() {
         {view === 'setup' && (
           <>
             {policy && <p className="mx-auto max-w-4xl px-6 pt-4 text-sm">New runs use Q-policy {policy.version}. Change it in Settings.</p>}
-            <SetupContext.Provider value={{ launch: handleLaunchScenario, importedTraits }}>
+            <SetupContext.Provider value={{ launch: handleLaunchScenario, importedTraits, draft: setupDraft, setDraft: setSetupDraft }}>
               <App />
             </SetupContext.Provider>
             <CuratedMapsPanel

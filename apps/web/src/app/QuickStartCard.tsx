@@ -1,7 +1,8 @@
 import { SetupContext, withRules } from './launch'
 import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import { getCuratedScenario, SCENARIO_EXTENSIONS_BY_ID } from '@traitverse/content/catalog/index'
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { CharacterTemplateSchema } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
 import {
@@ -21,14 +22,15 @@ import {
   MAX_ROSTER,
   MIN_ROSTER,
   ROSTER_POOL,
+  buildCustomCharacter,
   buildSetupConfiguration,
   deriveCapabilitySpreads,
   deriveFairnessIndicators,
   fitCharacterToBudget,
-  getRosterPoolCharacter,
   makeBalancedTraitMix,
   pruneCapabilityConfig,
   resolveTraitCatalog,
+  type CustomCharacterDraft,
 } from '../setup/setupModel'
 import { FairnessIndicators } from '../setup/FairnessIndicators'
 import { RosterEditor } from '../setup/RosterEditor'
@@ -74,6 +76,7 @@ function sameRoster(a: readonly CharacterTemplate[], b: readonly CharacterTempla
     return other !== undefined
       && character.id === other.id
       && character.name === other.name
+      && character.color === other.color
       && sameTraits(character.traits, other.traits)
   })
 }
@@ -95,35 +98,101 @@ function buildCapabilityConfig(
 
 export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const setup = useContext(SetupContext)
-  const [rules, setRules] = useState<SetupRulesOverrides>()
-  const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>('course')
-  const [scenarioId, setScenarioId] = useState<ScenarioId>('obstacle-course')
+  const initialDraft = setup?.draft ?? null
+  const [rules, setRules] = useState<SetupRulesOverrides | undefined>(initialDraft?.rules)
+  const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>(
+    initialDraft?.templateSetId ?? 'course',
+  )
+  const [scenarioId, setScenarioId] = useState<ScenarioId>(
+    initialDraft?.scenarioId ?? 'obstacle-course',
+  )
   const [characters, setCharacters] = useState<CharacterTemplate[]>(() =>
-    OBSTACLE_COURSE_CONFIGURATION_ROSTER().map(cloneCharacter))
+    initialDraft
+      ? initialDraft.characters.map(cloneCharacter)
+      : OBSTACLE_COURSE_CONFIGURATION_ROSTER().map(cloneCharacter))
+  const [customCharacters, setCustomCharacters] = useState<CharacterTemplate[]>(() =>
+    initialDraft ? initialDraft.customCharacters.map(cloneCharacter) : [])
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(() =>
-    OBSTACLE_COURSE_CONFIGURATION_ROSTER()[0]?.id ?? null)
-  const [customTraits, setCustomTraits] = useState<TraitDefinition[]>(() =>
-    setup?.importedTraits ? [...setup.importedTraits] : [])
+    initialDraft?.selectedCharacterId
+      ?? (initialDraft?.characters[0]?.id ?? OBSTACLE_COURSE_CONFIGURATION_ROSTER()[0]?.id ?? null))
+  const [customTraits, setCustomTraits] = useState<TraitDefinition[]>(() => {
+    const base = initialDraft ? [...initialDraft.customTraits] : []
+    const existing = new Set(base.map((trait) => trait.id))
+    for (const trait of setup?.importedTraits ?? []) {
+      if (!existing.has(trait.id)) {
+        base.push(trait)
+        existing.add(trait.id)
+      }
+    }
+    return base
+  })
+  const [rosterCustomized, setRosterCustomized] = useState<boolean>(
+    initialDraft?.rosterCustomized ?? false,
+  )
   const importedTraits = setup?.importedTraits
   const [prevImportedTraits, setPrevImportedTraits] = useState(importedTraits)
   if (importedTraits !== prevImportedTraits) {
     setPrevImportedTraits(importedTraits)
     if (importedTraits && importedTraits.length > 0) {
-      setCustomTraits((previous) => {
-        const existing = new Set(previous.map((trait) => trait.id))
-        const additions = importedTraits.filter((trait) => !existing.has(trait.id))
-        return additions.length === 0 ? previous : [...previous, ...additions]
-      })
+      const existing = new Set(customTraits.map((trait) => trait.id))
+      const additions = importedTraits.filter((trait) => !existing.has(trait.id))
+      if (additions.length > 0) {
+        setCustomTraits([...customTraits, ...additions])
+        setRosterCustomized(true)
+      }
     }
   }
-  const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>({ mode: 'unrestricted' })
-  const [randomizeOrder, setRandomizeOrder] = useState(false)
+  const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>(
+    initialDraft?.budgetMode ?? { mode: 'unrestricted' },
+  )
+  const [randomizeOrder, setRandomizeOrder] = useState(initialDraft?.randomizeOrder ?? false)
   const [capabilityState, setCapabilityState] = useState<CapabilityEditorState>(
-    INITIAL_CAPABILITY_EDITOR)
-  const [seedText, setSeedText] = useState(String(DEFAULT_OBSTACLE_SEED))
-  const [autoResume, setAutoResume] = useState(true)
+    initialDraft?.capabilityState ?? INITIAL_CAPABILITY_EDITOR,
+  )
+  const [seedText, setSeedText] = useState(initialDraft?.seedText ?? String(DEFAULT_OBSTACLE_SEED))
+  const [autoResume, setAutoResume] = useState(initialDraft?.autoResume ?? true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [launchMessage, setLaunchMessage] = useState<string | null>(null)
+
+  const setDraft = setup?.setDraft
+  useEffect(() => {
+    if (!setDraft) return
+    setDraft({
+      templateSetId,
+      scenarioId,
+      characters,
+      customCharacters,
+      selectedCharacterId,
+      customTraits,
+      rosterCustomized,
+      budgetMode,
+      randomizeOrder,
+      capabilityState,
+      seedText,
+      autoResume,
+      rules,
+    })
+  }, [
+    setDraft,
+    templateSetId,
+    scenarioId,
+    characters,
+    customCharacters,
+    selectedCharacterId,
+    customTraits,
+    rosterCustomized,
+    budgetMode,
+    randomizeOrder,
+    capabilityState,
+    seedText,
+    autoResume,
+    rules,
+  ])
+
+  const rosterPool = useMemo(() => {
+    const seen = new Set(ROSTER_POOL.map((character) => character.id))
+    return [...ROSTER_POOL, ...customCharacters.filter((character) => !seen.has(character.id))]
+  }, [customCharacters])
 
   const selectedSet = getTemplateSet(templateSetId)
   const scenario = getScenario(scenarioId)
@@ -172,6 +241,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const handleTemplateSet = (id: CourseTemplateSetId) => {
     setRules(undefined)
     setTemplateSetId(id)
+    setRosterCustomized(false)
     const set = getTemplateSet(id)
     applyRoster(set.characters)
     setBudgetMode(id === 'presets' ? { mode: 'equal', budget: DEFAULT_TRAIT_BUDGET } : { mode: 'unrestricted' })
@@ -185,7 +255,29 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const handleScenarioSelect = (id: ScenarioId) => {
     setRules(undefined)
     setScenarioId(id)
-    const next = getScenario(id)
+    if (!rosterCustomized) {
+      const next = getScenario(id)
+      applyRoster(scenarioRoster(next.rosterSource))
+      if (next.rosterSource === 'presets') {
+        setTemplateSetId('presets')
+        setBudgetMode({ mode: 'equal', budget: DEFAULT_TRAIT_BUDGET })
+      } else {
+        setTemplateSetId('course')
+        setBudgetMode({ mode: 'unrestricted' })
+      }
+    }
+    setErrorMessage(null)
+    setLaunchMessage(null)
+  }
+
+  const handleResetDefaults = () => {
+    const next = getScenario(scenarioId)
+    setRules(undefined)
+    setCustomCharacters([])
+    setCustomTraits([])
+    setRosterCustomized(false)
+    setCapabilityState(INITIAL_CAPABILITY_EDITOR)
+    setRandomizeOrder(false)
     applyRoster(scenarioRoster(next.rosterSource))
     if (next.rosterSource === 'presets') {
       setTemplateSetId('presets')
@@ -194,12 +286,69 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       setTemplateSetId('course')
       setBudgetMode({ mode: 'unrestricted' })
     }
-    setErrorMessage(null)
-    setLaunchMessage(null)
+    setLaunchMessage('Reset roster and traits to scenario defaults.')
+  }
+
+  const handleCreateCharacter = (draft: CustomCharacterDraft) => {
+    const existingIds = new Set([
+      ...rosterPool.map((character) => character.id),
+      ...characters.map((character) => character.id),
+    ])
+    const result = buildCustomCharacter(draft, existingIds, catalog)
+    if (!result.ok) {
+      return { ok: false, message: result.message }
+    }
+    setCustomCharacters((previous) => [...previous, result.character])
+    setRosterCustomized(true)
+    clearFeedback()
+    if (characters.length < MAX_ROSTER) {
+      setCharacters((previous) =>
+        previous.some((character) => character.id === result.character.id)
+          ? previous
+          : [...previous, result.character])
+      setSelectedCharacterId(result.character.id)
+      const budgetNote = budgetMode.mode === 'equal' && budgetMode.budget > 1
+        ? ' Switch Trait budget mode to Unrestricted (or lower the budget to 1) before launching with 1 trait.'
+        : ''
+      return { ok: true, message: `Added "${result.character.name}" to the roster.${budgetNote}` }
+    }
+    return {
+      ok: true,
+      message: `Saved "${result.character.name}" to the pool. Uncheck one agent first (max ${MAX_ROSTER}) to include it.`,
+    }
+  }
+
+  const handleUpdateCharacter = (
+    characterId: string,
+    patch: { readonly name: string; readonly color: string },
+  ) => {
+    const existing = characters.find((character) => character.id === characterId)
+      ?? rosterPool.find((character) => character.id === characterId)
+    if (!existing) {
+      return { ok: false, message: 'Character not found.' }
+    }
+    const parsed = CharacterTemplateSchema.safeParse({
+      id: existing.id,
+      name: patch.name.trim(),
+      color: patch.color.trim(),
+      traits: existing.traits,
+    })
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      return { ok: false, message: issue?.message ?? 'Invalid character name or color.' }
+    }
+    setCharacters((previous) =>
+      previous.map((character) => (character.id === characterId ? parsed.data : character)))
+    setCustomCharacters((previous) =>
+      previous.map((character) => (character.id === characterId ? parsed.data : character)))
+    setRosterCustomized(true)
+    clearFeedback()
+    return { ok: true, message: `Updated "${parsed.data.name}".` }
   }
 
   const handleCountChange = (count: number) => {
     const target = Math.max(MIN_ROSTER, Math.min(MAX_ROSTER, Math.round(count)))
+    setRosterCustomized(true)
     setCharacters((previous) => {
       if (target === previous.length) return previous
       if (target < previous.length) {
@@ -210,7 +359,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       }
       const next = [...previous]
       const included = new Set(next.map((character) => character.id))
-      for (const candidate of ROSTER_POOL) {
+      for (const candidate of rosterPool) {
         if (next.length >= target) break
         if (included.has(candidate.id)) continue
         const candidateCopy = cloneCharacter(candidate)
@@ -227,11 +376,12 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleToggleCharacter = (characterId: string, checked: boolean) => {
+    setRosterCustomized(true)
     setCharacters((previous) => {
       if (checked) {
         if (previous.length >= MAX_ROSTER) return previous
         if (previous.some((character) => character.id === characterId)) return previous
-        const candidate = getRosterPoolCharacter(characterId)
+        const candidate = rosterPool.find((character) => character.id === characterId)
         if (!candidate) return previous
         const candidateCopy = cloneCharacter(candidate)
         const copy = budgetMode.mode === 'equal'
@@ -249,12 +399,16 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleChangeCharacter = (updated: CharacterTemplate) => {
+    setRosterCustomized(true)
     setCharacters((previous) =>
+      previous.map((character) => character.id === updated.id ? updated : character))
+    setCustomCharacters((previous) =>
       previous.map((character) => character.id === updated.id ? updated : character))
     clearFeedback()
   }
 
   const handleAddTrait = (trait: TraitDefinition) => {
+    setRosterCustomized(true)
     setCustomTraits((previous) =>
       previous.some((existing) => existing.id === trait.id) ? previous : [...previous, trait])
     setCharacters((previous) => previous.map((character) => {
@@ -272,6 +426,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleRemoveCustomTrait = (traitId: string) => {
+    setRosterCustomized(true)
     setCustomTraits((previous) => previous.filter((trait) => trait.id !== traitId))
     const fallbackTraitId = catalog.find((trait) => trait.id !== traitId)?.id
     setCharacters((previous) => previous.map((character) => {
@@ -289,6 +444,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleApplySeededMix = (scope: 'selected' | 'all') => {
+    setRosterCustomized(true)
     setCharacters((previous) => previous.map((character, index) => {
       if (scope === 'selected' && character.id !== activeCharacterId) return character
       const localSeed = (effectiveSeed + index * 101) >>> 0
@@ -298,6 +454,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleBudgetModeChange = (nextMode: TraitBudgetMode) => {
+    setRosterCustomized(true)
     setBudgetMode(nextMode)
     if (nextMode.mode === 'equal') {
       setCharacters((previous) => previous.map((character) =>
@@ -374,16 +531,6 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       return
     }
     const demoCharacters = result.templateSet.characters.map(cloneCharacter)
-    setTemplateSetId('course')
-    setScenarioId('obstacle-course')
-    setCharacters(demoCharacters)
-    setSelectedCharacterId(demoCharacters[0]?.id ?? null)
-    setCustomTraits([])
-    setBudgetMode({ mode: 'unrestricted' })
-    setRandomizeOrder(false)
-    setCapabilityState(INITIAL_CAPABILITY_EDITOR)
-    setSeedText(String(DEFAULT_OBSTACLE_SEED))
-    setAutoResume(true)
     setErrorMessage(null)
     setLaunchMessage(null)
     const ids = result.config.characters.map((character) => character.id)
@@ -559,13 +706,19 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
         <div className="grid gap-3 lg:grid-cols-2">
           <RosterEditor
             characters={characters}
+            pool={rosterPool}
+            catalog={catalog}
             selectedCharacterId={activeCharacterId}
+            rosterCustomized={rosterCustomized}
             onCountChange={handleCountChange}
             onToggleCharacter={handleToggleCharacter}
             onSelectCharacter={(id) => {
               setSelectedCharacterId(id)
               clearFeedback()
             }}
+            onCreateCharacter={handleCreateCharacter}
+            onUpdateCharacter={handleUpdateCharacter}
+            onResetDefaults={handleResetDefaults}
           />
           <div className="flex flex-col gap-3">
             <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-medium text-stone-700">
