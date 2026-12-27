@@ -31,7 +31,7 @@ import {
 } from '@traitverse/content/catalog/index'
 import type { CourseRulesetSpec, ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
 import type { SetupRulesOverrides } from './SetupRulesPanel'
-import { TraitDefinitionSchema } from '@traitverse/schema/index'
+import { CharacterTemplateSchema, TraitDefinitionSchema } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import { SeedSchema } from '@traitverse/schema/shared'
 import { computeEffectiveDimensionsFromTraits } from '@traitverse/core/personality/index'
@@ -132,6 +132,66 @@ export function slugifyTraitId(value: string): string {
   if (!raw) return ''
   const prefixed = /^[a-z]/.test(raw) ? raw : `trait-${raw}`
   return prefixed.slice(0, 48).replace(/-+$/g, '')
+}
+
+export function slugifyCharacterId(value: string): string {
+  const raw = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+  if (!raw) return ''
+  const prefixed = /^[a-z]/.test(raw) ? raw : `agent-${raw}`
+  return prefixed.slice(0, 48).replace(/-+$/g, '')
+}
+
+export interface CustomCharacterDraft {
+  readonly name: string
+  readonly id?: string
+  readonly color: string
+  readonly traitId?: string
+  readonly intensity?: number
+}
+
+export type CustomCharacterResult =
+  | { readonly ok: true; readonly character: CharacterTemplate }
+  | { readonly ok: false; readonly message: string }
+
+export function buildCustomCharacter(
+  draft: CustomCharacterDraft,
+  existingIds: ReadonlySet<string>,
+  catalog: readonly TraitDefinition[],
+): CustomCharacterResult {
+  const name = draft.name.trim()
+  if (!name) return { ok: false, message: 'Enter a character name.' }
+  const id = (draft.id?.trim() || slugifyCharacterId(name)).toLowerCase()
+  if (!id) return { ok: false, message: 'Enter a character ID or a name that can form one.' }
+  if (existingIds.has(id)) {
+    return { ok: false, message: `Character ID "${id}" already exists. Choose a unique ID.` }
+  }
+  const chosenTrait = (draft.traitId
+    ? catalog.find((trait) => trait.id === draft.traitId)
+    : undefined) ?? catalog[0]
+  if (!chosenTrait) {
+    return { ok: false, message: 'At least one trait must exist in the catalog.' }
+  }
+  const intensityRaw = draft.intensity ?? 1
+  const intensity = Number.isFinite(intensityRaw)
+    ? Math.max(0, Math.min(1, Number(intensityRaw.toFixed(2))))
+    : 1
+  const parsed = CharacterTemplateSchema.safeParse({
+    id,
+    name,
+    color: draft.color.trim(),
+    traits: [{ traitId: chosenTrait.id, intensity }],
+  })
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const path = issue?.path.length ? `${issue.path.join('.')}: ` : ''
+    return { ok: false, message: `${path}${issue?.message ?? 'Invalid custom character.'}` }
+  }
+  return { ok: true, character: parsed.data }
 }
 
 export interface CustomTraitDraft {

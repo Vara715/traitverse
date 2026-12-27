@@ -7,6 +7,7 @@ import type { CapabilityConfig } from '@traitverse/content/characters/index'
 import type { TraitDefinition } from '@traitverse/schema/index'
 import { fitTraitsToBudget } from './TraitEditor'
 import {
+  buildCustomCharacter,
   buildSetupConfiguration,
   characterTraitTotal,
   deriveCapabilitySpreads,
@@ -15,6 +16,7 @@ import {
   previewTraitEffect,
   pruneCapabilityConfig,
   resolveTraitCatalog,
+  slugifyCharacterId,
 } from './setupModel'
 import { OBSTACLE_COURSE_MAP } from '../app/courseCatalog'
 
@@ -217,5 +219,35 @@ describe('capability settings and launch validation', () => {
       expect(overridden.extensions?.longDuration.checkpointIntervalTicks).toBe(900)
       expect(overridden.extensions?.customEmergenceRules.every((r) => !r.enabled)).toBe(true)
     }
+  })
+})
+
+describe('custom character creation', () => {
+  it('slugifies character names to valid lowercase content IDs', () => {
+    expect(slugifyCharacterId('Nova Prime!')).toBe('nova-prime')
+    expect(slugifyCharacterId('77 Runner')).toBe('agent-77-runner')
+    expect(slugifyCharacterId('   ')).toBe('')
+  })
+
+  it('builds a single-trait custom character and rejects duplicates or invalid inputs', () => {
+    const catalog = resolveTraitCatalog()
+    const created = buildCustomCharacter(
+      { name: 'Nova', color: '#e11d48', traitId: 'talent', intensity: 1 },
+      new Set(['ada']),
+      catalog,
+    )
+    expect(created.ok).toBe(true)
+    if (created.ok) {
+      expect(created.character).toEqual({
+        id: 'nova',
+        name: 'Nova',
+        color: '#e11d48',
+        traits: [{ traitId: 'talent', intensity: 1 }],
+      })
+    }
+
+    expect(buildCustomCharacter({ name: '   ', color: '#e11d48' }, new Set(), catalog).ok).toBe(false)
+    expect(buildCustomCharacter({ name: 'Ada', color: '#e11d48' }, new Set(['ada']), catalog).ok).toBe(false)
+    expect(buildCustomCharacter({ name: 'Nova', color: 'red' }, new Set(), catalog).ok).toBe(false)
   })
 })

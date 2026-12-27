@@ -364,3 +364,36 @@ for (const width of [390, 1280]) {
     expect(await overflow()).toBeLessThanOrEqual(0)
   })
 }
+
+test('offline custom character creation with single trait persists across scenario switches and runs', async ({ offlinePlayer: page }) => {
+  await page.locator('summary', { hasText: 'Create custom character' }).click()
+  await page.getByLabel('Character name').fill('Kairo')
+  await page.getByLabel('Initial trait').selectOption('talent')
+  await button(page, 'Add character').click()
+  await expect(page.getByRole('status').filter({ hasText: 'Added "Kairo" to the roster.' })).toBeVisible()
+
+  const roster = page.getByRole('list', { name: 'Templates launching in Quick Start' })
+  await expect(roster.getByRole('listitem').filter({ hasText: 'Kairo' })).toHaveCount(1)
+
+  const choices = page.getByRole('radiogroup', { name: 'Scenario choices' })
+  await choices.getByRole('radio', { name: /Balanced Preset Lab/ }).click()
+  await expect(roster.getByRole('listitem').filter({ hasText: 'Kairo' })).toHaveCount(1)
+  await expect(page.getByRole('combobox', { name: 'Trait budget mode' })).toHaveValue('unrestricted')
+
+  await page.getByLabel('Start playing immediately').uncheck()
+  await button(page, 'Quick Start').click()
+  await expect(canvas(page)).toBeVisible()
+  await button(page, 'Step +1').click()
+  const rankings = page.getByRole('list', { name: 'Agent rankings' })
+  await rankings.getByRole('button', { name: /Kairo/ }).click()
+  await page.getByRole('tab', { name: 'Inspector' }).click()
+  const traits = page.getByRole('region', { name: 'Configured template traits' })
+  await expect(traits.getByRole('listitem')).toHaveCount(1)
+  await expect(traits.getByRole('listitem').first()).toContainText('Talent')
+  await expect(traits.getByRole('listitem').first()).toContainText('1.00')
+
+  await button(page, 'Stop Run').click()
+  await button(page, 'Setup').click()
+  await expect(roster.getByRole('listitem').filter({ hasText: 'Kairo' })).toHaveCount(1)
+  await expect(page.getByRole('group', { name: 'Trait assignments for Kairo' }).getByRole('checkbox', { checked: true })).toHaveCount(1)
+})

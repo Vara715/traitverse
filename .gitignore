@@ -6,4 +6,5 @@ playwright-report/
 *.log
 /apps/web/.bootstrap/
 /DEVELOPMENT_PROMPT.md
+/traitverse_v2.md
 /.hybriddev/
