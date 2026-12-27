@@ -52,7 +52,7 @@ export function execute(actor: Actor, intention: Intention | null, tick: number,
     objects: [...objects.values()].map(objectState) }, target, reserved, cooldown)
   if (outcome.status === 'rejected') {
     failed(actor, action.id, tick)
-    actor.lastFailure = { tick, actionId: action.id, reason: outcome.reason }
+    actor.lastFailure = { tick, actionId: action.id, reason: outcome.reason, targetId: target?.id ?? null }
     onSummary?.({
       changed: false,
       applied: false,
@@ -120,10 +120,11 @@ export function steer(actor: Actor, tick: number, walls: readonly WorldObject[],
     target = step.targetPoint
     actor.route = step.arrived ? null : step.route
   }
-  const path = move(actor, target, width, height, walls, actors)
+  const speedScale = 0.75 + 0.5 * actor.abilities.moveSpeed
+  const path = move(actor, target, width, height, walls, actors, speedScale)
   const displacement = Math.hypot(actor.position.x - path[0]!.x, actor.position.y - path[0]!.y)
   const check = updateStuckDetector(actor.stuck, { tick, position: actor.position,
-    expectedDistance: actor.radius * 12 / TICKS_PER_SECOND, active: target !== null, intendedTarget: target }, { agentRadius: actor.radius })
+    expectedDistance: actor.radius * 12 * speedScale / TICKS_PER_SECOND, active: target !== null, intendedTarget: target }, { agentRadius: actor.radius })
   actor.stuck = check.state
   if (target && actor.lastAction) {
     const id = actor.lastAction.id
@@ -131,7 +132,7 @@ export function steer(actor: Actor, tick: number, walls: readonly WorldObject[],
       actor.route = null
       actor.remaining = 0
       failed(actor, id, tick)
-      actor.lastFailure = { tick, actionId: id, reason: 'stuck' }
+      actor.lastFailure = { tick, actionId: id, reason: 'stuck', targetId: actor.lastActionTargetId }
       onStuck?.(id)
     } else if (displacement > actor.radius * 0.1) {
       actor.failures.set(id, 0)

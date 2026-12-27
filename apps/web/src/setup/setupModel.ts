@@ -1,3 +1,4 @@
+import { BUDGET_EPSILON, fitTraitsToBudget } from './allocation'
 import {
   BUILTIN_TRAITS,
   CAPABILITY_KEYS,
@@ -23,6 +24,7 @@ import {
   DEFAULT_OBSTACLE_SEED,
   DEFAULT_TRAITS,
   OBSTACLE_COURSE_CONFIGURATION,
+  OBSTACLE_COURSE_TEAMS,
   RESERVE_CHARACTERS,
   SCENARIO_EXTENSIONS_BY_ID,
   buildObstacleCourseConfiguration,
@@ -31,7 +33,7 @@ import {
 } from '@traitverse/content/catalog/index'
 import type { CourseRulesetSpec, ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
 import type { SetupRulesOverrides } from './SetupRulesPanel'
-import { CharacterTemplateSchema, TraitDefinitionSchema } from '@traitverse/schema/index'
+import { CharacterTemplateSchema, TraitDefinitionSchema, parseConfiguration } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import { SeedSchema } from '@traitverse/schema/shared'
 import { computeEffectiveDimensionsFromTraits } from '@traitverse/core/personality/index'
@@ -41,7 +43,7 @@ import { getScenario, scenarioRoster } from './ScenarioBrowser'
 
 export const MIN_ROSTER = 2
 export const MAX_ROSTER = 10
-export const BUDGET_EPSILON = 1e-9
+export { BUDGET_EPSILON } from './allocation'
 
 export const TRAIT_DIMENSION_KEYS = [
   'persistence',
@@ -271,6 +273,37 @@ export function previewTraitEffect(trait: TraitDefinition): {
   return { rows, summary }
 }
 
+/** Course templates predate the six-trait catalog and spell Hard Work differently. */
+export function balancedCharacter(character: CharacterTemplate, budget: number): CharacterTemplate {
+  const traits = BUILTIN_TRAITS.map(({ id }) => ({
+    traitId: id,
+    intensity: character.traits.find(entry => entry.traitId === id
+      || (id === 'hard-work' && entry.traitId === 'hard_work'))?.intensity ?? 0,
+  }))
+  return fitCharacterToBudget({ ...character, traits }, budget)
+}
+
+/** Resolve against roster order before the seeded spawn shuffle. */
+export function resolveTeams(
+  characters: readonly CharacterTemplate[],
+  assignments: Readonly<Record<string, string>>,
+  teams: CourseRulesetSpec['teams'],
+): CourseRulesetSpec['teams'] {
+  const options = teams.length ? teams : OBSTACLE_COURSE_TEAMS
+  const members = characters.map(({ id }, index) => {
+    const chosen = Object.hasOwn(assignments, id) ? assignments[id] : undefined
+    const original = options.find(team => team.memberTemplateIds.includes(id))
+    return {
+      id,
+      team: chosen ?? original?.id ?? options[index % options.length]!.id,
+    }
+  })
+  return options.map(team => ({
+    ...team,
+    memberTemplateIds: members.filter(member => member.team === team.id).map(member => member.id),
+  }))
+}
+
 export interface SetupLaunchInput {
   readonly scenarioId: ScenarioId
   readonly seed: number
@@ -279,6 +312,7 @@ export interface SetupLaunchInput {
   readonly budgetMode?: TraitBudgetMode
   readonly randomizeOrder?: boolean
   readonly capabilityConfig?: CapabilityConfig
+  readonly teamAssignments?: Readonly<Record<string, string>>
   readonly pristineTemplateSet?: 'course' | 'presets' | null
   readonly rulesOverrides?: SetupRulesOverrides | undefined
 }
@@ -295,6 +329,14 @@ export type SetupBuildResult =
   | { readonly ok: false; readonly message: string }
 
 export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResult {
+  try {
+    return buildValidatedSetup(input)
+  } catch (reason) {
+    return { ok: false, message: reason instanceof Error ? reason.message : 'Invalid setup.' }
+  }
+}
+
+function buildValidatedSetup(input: SetupLaunchInput): SetupBuildResult {
   const parsedSeed = SeedSchema.safeParse(input.seed)
   if (!parsedSeed.success) {
     return { ok: false, message: 'Seed must be a whole number from 0 to 4294967295.' }
@@ -303,7 +345,7 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
   const customTraits = input.customTraits ?? []
   let catalog: readonly TraitDefinition[]
   try {
-    catalog = resolveTraitCatalog(customTraits)
+    catalog = input.budgetMode?.mode === 'equal' ? BUILTIN_TRAITS : resolveTraitCatalog(customTraits)
   } catch (error) {
     return {
       ok: false,
@@ -335,6 +377,25 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     }
   }
 
+  const profiles = Object.values(capabilitiesByCharacterId)
+  if (budgetMode.mode === 'equal' && profiles.some(profile =>
+    CAPABILITY_KEYS.some(key => profile[key] !== profiles[0]![key]))) {
+    return { ok: false, message: 'Balanced mode requires identical starting capabilities. Use a shared baseline or switch to Sandbox.' }
+  }
+  const tuned = profiles.some(profile => CAPABILITY_KEYS.some(key => profile[key] !== DEFAULT_CAPABILITY_VALUE))
+  const configure = (config: Configuration, adaptive: boolean): Configuration => {
+    if (!tuned && !adaptive) return config
+    return parseConfiguration({
+      ...config,
+      runtime: {
+        version: 1,
+        ...config.runtime,
+        adaptive: true,
+        ...(tuned ? { capabilitiesByCharacterId } : {}),
+      },
+    })
+  }
+
   const orderedCharacters = input.randomizeOrder
     ? shuffleStartingOrder(validatedCharacters, parsedSeed.data)
     : validatedCharacters
@@ -348,18 +409,21 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
   // Preserve the exact canonical Quick Start configuration for untouched rosters and default rules.
   if (
     !overrides &&
+    !Object.keys(input.teamAssignments ?? {}).length &&
     input.pristineTemplateSet &&
     !input.randomizeOrder &&
     customTraits.length === 0 &&
-    (budgetMode.mode === 'unrestricted' || input.pristineTemplateSet === 'presets')
+    ((budgetMode.mode === 'unrestricted' && input.pristineTemplateSet === 'course') ||
+      (budgetMode.mode === 'equal' && input.pristineTemplateSet === 'presets'))
   ) {
     const quick = getQuickStartConfiguration(input.pristineTemplateSet, parsedSeed.data)
     if (!quick.ok) return { ok: false, message: quick.message }
     const defaultScenario = scenario.id === 'obstacle-course' || scenario.id === 'preset-lab'
-    if (defaultScenario && quick.config.scenario.tickLimit === effectiveTickLimit) {
+    if (defaultScenario && quick.config.scenario.tickLimit === effectiveTickLimit &&
+      JSON.stringify(quick.config.characters) === JSON.stringify(validatedCharacters)) {
       return {
         ok: true,
-        config: quick.config,
+        config: configure(quick.config, false),
         templateSetLabel: quick.templateSet.label,
         capabilitiesByCharacterId,
       }
@@ -386,25 +450,23 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
     }
   }
 
-  // Build aligned ruleset & extensions (filtering team rosters to active character IDs).
-  const activeCharIds = new Set(orderedCharacters.map(c => c.id))
   const baseRuleset = curated.ruleset
-  const mode = overrides?.primaryMode ?? baseRuleset.primaryMode
-  const filteredTeams = baseRuleset.teams
-    .map(team => ({
-      ...team,
-      memberTemplateIds: team.memberTemplateIds.filter(id => activeCharIds.has(id)),
-    }))
-    .filter(team => team.memberTemplateIds.length > 0)
-  const baseTeams = (mode === 'teamObjective' || baseRuleset.teams.length > 0) && filteredTeams.length === 0
-    ? [
-        { id: 'cobalt', name: 'Cobalt Squad', memberTemplateIds: orderedCharacters.filter((_, i) => i % 2 === 0).map(c => c.id) },
-        { id: 'amber', name: 'Amber Squad', memberTemplateIds: orderedCharacters.filter((_, i) => i % 2 === 1).map(c => c.id) },
-      ].filter(team => team.memberTemplateIds.length > 0)
-    : filteredTeams
+  const mode = overrides?.primaryMode ?? scenario.primaryRankingMode ?? baseRuleset.primaryMode
+  const useTeams = mode === 'teamObjective'
+  const teams = useTeams || baseRuleset.teams.length
+    ? resolveTeams(validatedCharacters, useTeams ? input.teamAssignments ?? {} : {}, baseRuleset.teams)
+    : []
+  const baseTeams = teams.filter(team => team.memberTemplateIds.length > 0)
+  if (useTeams && (baseTeams.length < 2 ||
+    baseTeams.flatMap(team => team.memberTemplateIds).length !== validatedCharacters.length)) {
+    return { ok: false, message: 'Assign each character to a squad and keep both squads represented.' }
+  }
+  if (useTeams && !baseRuleset.objectives.some(o => o.teamRule || o.terminal)) {
+    return { ok: false, message: 'Choose a map with a finish objective for team play.' }
+  }
   const resolvedCompletion = overrides?.unlimited === true
     ? 'never'
-    : overrides?.primaryMode === 'teamObjective'
+    : useTeams
       ? 'teamCompleted'
       : overrides?.primaryMode === 'lastActive'
         ? 'lastActive'
@@ -416,6 +478,18 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
   const resolvedRuleset: CourseRulesetSpec = {
     ...baseRuleset,
     primaryMode: mode,
+    objectives: baseRuleset.objectives.map(objective => {
+      if (useTeams && objective.terminal && !objective.teamRule) {
+        return {
+          ...objective, mode: 'teamObjective' as const,
+          teamRule: { aggregation: 'allMembers' as const, quorumCount: null, requireActiveOnly: false },
+        }
+      }
+      if (!useTeams && objective.mode === 'teamObjective') {
+        return { ...objective, mode: 'completionOrder' as const, teamRule: null }
+      }
+      return objective
+    }),
     teams: baseTeams,
     recoveryPolicy: {
       ...baseRuleset.recoveryPolicy,
@@ -465,9 +539,9 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
       effectiveTickLimit === null
         ? (baseExt.unlimitedRunPolicy ?? 'Unlimited run (tickLimit: null) with bounded runtime buffers until manually stopped.')
         : null,
-    teamStrategies: overrides?.teamStrategyId
-      ? baseExt.teamStrategies.map(strat => ({ ...strat, strategyId: overrides.teamStrategyId! }))
-      : baseExt.teamStrategies,
+    teamStrategies: baseExt.teamStrategies
+      .filter(strat => baseTeams.some(team => team.id === strat.teamId))
+      .map(strat => ({ ...strat, strategyId: overrides?.teamStrategyId ?? strat.strategyId })),
     customEmergenceRules: overrides?.customEmergenceEnabled !== undefined
       ? baseExt.customEmergenceRules.map(rule => ({ ...rule, enabled: overrides.customEmergenceEnabled! }))
       : baseExt.customEmergenceRules,
@@ -495,7 +569,7 @@ export function buildSetupConfiguration(input: SetupLaunchInput): SetupBuildResu
 
   return {
     ok: true,
-    config: built.value,
+    config: configure(built.value, true),
     templateSetLabel: label,
     capabilitiesByCharacterId,
     ruleset: resolvedRuleset,
@@ -677,38 +751,7 @@ export function deriveFairnessIndicators(input: SetupFairnessInput): readonly Fa
 
 /** Return a new character whose included intensities total `budget` (or 1.0 each when budget exceeds trait count). */
 export function fitCharacterToBudget(character: CharacterTemplate, budget: number): CharacterTemplate {
-  if (character.traits.length === 0) return character
-  const target = Math.max(0, Math.min(budget, character.traits.length))
-  const total = characterTraitTotal(character)
-  if (Math.abs(total - target) <= BUDGET_EPSILON) return character
-  if (total <= BUDGET_EPSILON) {
-    const each = target / character.traits.length
-    return {
-      ...character,
-      traits: character.traits.map((entry) => ({ ...entry, intensity: each })),
-    }
-  }
-  const scale = target / total
-  const scaled = character.traits.map((entry) => ({
-    ...entry,
-    intensity: Math.max(0, Math.min(1, entry.intensity * scale)),
-  }))
-  const sum = scaled.reduce((acc, entry) => acc + entry.intensity, 0)
-  let remaining = target - sum
-  for (const entry of scaled) {
-    if (Math.abs(remaining) <= BUDGET_EPSILON) break
-    if (remaining > 0) {
-      const room = 1 - entry.intensity
-      const add = Math.min(room, remaining)
-      entry.intensity += add
-      remaining -= add
-    } else {
-      const cut = Math.min(entry.intensity, -remaining)
-      entry.intensity -= cut
-      remaining += cut
-    }
-  }
-  return { ...character, traits: scaled }
+  return { ...character, traits: fitTraitsToBudget(character.traits, budget) }
 }
 
 export function makeBalancedTraitMix(

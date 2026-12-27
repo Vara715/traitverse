@@ -44,6 +44,7 @@ export interface ArenaCanvasProps {
   readonly showBubbles?: boolean | undefined
   readonly dialogueBubbles?: readonly DialogueBubble[] | undefined
   readonly showTrails: boolean
+  readonly showFov?: boolean | undefined
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
   readonly layoutId?: PresentationLayoutId | undefined
@@ -83,6 +84,7 @@ export function ArenaCanvas({
   showBubbles = true,
   dialogueBubbles,
   showTrails,
+  showFov = false,
   showGrid,
   viewMode,
   layoutId = 'standard',
@@ -120,6 +122,7 @@ export function ArenaCanvas({
     showLabels,
     showBubbles,
     showTrails,
+    showFov,
     showGrid,
     followSelected: layoutId === 'standard' && followSelected,
     viewMode,
@@ -156,6 +159,7 @@ export function ArenaCanvas({
       showLabels: initial.showLabels,
       showBubbles: initial.showBubbles,
       showTrails: initial.showTrails,
+      showFov: initial.showFov,
       showGrid: initial.showGrid,
       followSelected: initial.followSelected,
       viewMode: initial.viewMode,
@@ -219,6 +223,10 @@ export function ArenaCanvas({
   useEffect(() => {
     rendererRef.current?.setShowTrails(showTrails)
   }, [showTrails])
+
+  useEffect(() => {
+    rendererRef.current?.setShowFov?.(showFov)
+  }, [showFov])
 
   useEffect(() => {
     rendererRef.current?.setShowGrid(showGrid)
@@ -294,7 +302,7 @@ export function ArenaCanvas({
   // Re-engage presentation auto-framing on layout change, explicit action, or selection in portrait/cinematic modes.
   useEffect(() => {
     autoFrameActiveRef.current = layoutId !== 'standard'
-  }, [layoutId, autoFrameNonce, selectedAgentId])
+  }, [layoutId, autoFrameNonce, selectedAgentId, viewMode])
 
   // Presentation-only framing loop for cinematic 16:9 and vertical 9:16 layouts.
   // Never steps, pauses, or mutates simulation ticks.
@@ -302,6 +310,7 @@ export function ArenaCanvas({
     client,
     useExternalSnapshot,
     metadata,
+    viewMode,
     selectedAgentId,
     reducedMotion,
     layoutId,
@@ -311,6 +320,7 @@ export function ArenaCanvas({
       client,
       useExternalSnapshot,
       metadata,
+      viewMode,
       selectedAgentId,
       reducedMotion,
       layoutId,
@@ -344,7 +354,7 @@ export function ArenaCanvas({
       )
       const frame = snapshot
         ? {
-            agents: snapshot.agents.map((agent) => ({
+            agents: snapshot.agents.filter(agent => cfg.viewMode !== 'knowledge' || agent.id === cfg.selectedAgentId).map((agent) => ({
               id: agent.id,
               x: agent.position.x,
               y: agent.position.y,
@@ -388,7 +398,7 @@ export function ArenaCanvas({
     return () => {
       cancelAnimationFrame(rafId)
     }
-  }, [layoutId, autoFrameNonce, selectedAgentId])
+  }, [layoutId, autoFrameNonce, selectedAgentId, viewMode])
 
   // Yield auto-framing when the user manually pans or zooms the arena canvas.
   const pauseAutoFrame = () => {

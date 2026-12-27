@@ -28,6 +28,8 @@ import {
   saveReplayToLibrary,
 } from '../replays/index'
 import type { ReplayLibraryItem, ReplayPlayer } from '../replays/index'
+import { RunAwards } from '../progression/RunAwards'
+import { ArenaStrip } from './ArenaStrip'
 import { ResultsPanel } from '../results/ResultsPanel'
 import { SettingsPanel } from '../settings/SettingsPanel'
 import { useEffectiveReducedMotion, useUiSettings } from '../settings/settingsStore'
@@ -114,6 +116,7 @@ export interface ArenaWorkspaceProps {
   readonly templateSetLabel: string
   readonly initialSpeed?: SpeedMultiplier | undefined
   readonly autoResume?: boolean | undefined
+  readonly onRematchWithSeed?: ((seed: number) => void) | undefined
   readonly onExit: () => void
 }
 
@@ -122,6 +125,7 @@ export function ArenaWorkspace({
   templateSetLabel,
   initialSpeed = 1,
   autoResume = true,
+  onRematchWithSeed,
   onExit,
 }: ArenaWorkspaceProps) {
   const [handleSlot] = useState(() => {
@@ -158,13 +162,16 @@ export function ArenaWorkspace({
     client ? client.getState : () => EMPTY_CLIENT_STATE,
     () => EMPTY_CLIENT_STATE,
   )
-  const telemetry: SimulationTelemetry | null = useSyncExternalStore(
+  const latestTelemetry: SimulationTelemetry | null = useSyncExternalStore(
     handle ? handle.subscribeTelemetry : NOOP_SUBSCRIBE,
     handle ? handle.getTelemetry : () => null,
     () => null,
   )
+  // Telemetry and simulation frames arrive on independent ports.
+  const telemetry = latestTelemetry && latestTelemetry.runId === state.runId ? latestTelemetry : null
   const rendererRef = useRef<ArenaRenderer | null>(null)
   const [showBubbles, setShowBubbles] = useState(true)
+  const [showFov, setShowFov] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
 
@@ -279,13 +286,19 @@ export function ArenaWorkspace({
 
   const summary = useMemo(() => deriveRunSummary(state, config), [state, config])
   const availability = useMemo(() => derivePlaybackAvailability(state), [state])
+  const shownTab: DockTab =
+    summary.ended && state.runId !== null && dismissedResultsRunId !== state.runId
+      ? 'results'
+      : activeTab
+  const needsAgent = shownTab === 'inspector' || viewMode === 'knowledge'
+  const finalTelemetry = summary.ended && telemetry?.tick === summary.terminalTick ? telemetry : null
   const selectedAgent = useMemo(
-    () => deriveSelectedAgent(state, config, selectedAgentId),
-    [state, config, selectedAgentId],
+    () => needsAgent ? deriveSelectedAgent(state, config, selectedAgentId) : null,
+    [state, config, selectedAgentId, needsAgent],
   )
   const feedItems = useMemo(
-    () => deriveEventFeed(state, config, eventFilters),
-    [state, config, eventFilters],
+    () => shownTab === 'events' ? deriveEventFeed(state, config, eventFilters) : [],
+    [state, config, eventFilters, shownTab],
   )
   const dialogueBubbles: readonly DialogueBubble[] = useMemo(() => {
     if (!telemetry) return []
@@ -302,8 +315,9 @@ export function ArenaWorkspace({
   }, [telemetry])
   const activeBubbles = isShowingReplay ? [] : dialogueBubbles
   const actionOverlay = useMemo(
-    () => deriveActionOverlay(canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames),
-    [canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames],
+    () => viewMode === 'knowledge' && !canvasSnapshot?.agents.some(agent => agent.id === selectedAgentId)
+      ? null : deriveActionOverlay(canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames),
+    [canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames, viewMode],
   )
   const statusLabel = useMemo(
     () => deriveStatusLabel({
@@ -431,11 +445,6 @@ export function ArenaWorkspace({
       setActionNotice(error instanceof Error ? error.message : 'Unable to create share link.')
     }
   }, [config])
-
-  const shownTab: DockTab =
-    summary.ended && state.runId !== null && dismissedResultsRunId !== state.runId
-      ? 'results'
-      : activeTab
 
   useEffect(() => {
     if (!client) return
@@ -626,7 +635,7 @@ export function ArenaWorkspace({
   const latestNonLagError = nonLagErrors.at(-1) ?? null
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1480px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
+    <div data-motion={reducedMotion ? 'reduced' : 'full'} className="game-arena mx-auto flex min-h-screen max-w-[1480px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-300 pb-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-lg font-bold tracking-tight text-stone-900">Traitverse</span>
@@ -756,7 +765,10 @@ export function ArenaWorkspace({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => selectDockTab('results')}
+              onClick={() => {
+                selectDockTab('results')
+                document.getElementById('arena-tab-results')?.focus()
+              }}
               className="rounded-md border border-current/25 bg-white/80 px-2.5 py-1 text-xs font-semibold hover:bg-white"
             >
               View Results
@@ -772,6 +784,10 @@ export function ArenaWorkspace({
         </div>
       )}
 
+      {summary.ended && state.runId && (
+        <RunAwards key={state.runId} summary={summary} telemetry={finalTelemetry} />
+      )}
+
       <div className="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <section
           aria-label="Obstacle course arena"
@@ -785,6 +801,7 @@ export function ArenaWorkspace({
             showLabels={showLabels}
             showBubbles={showBubbles}
             showTrails={showTrails}
+            showFov={showFov}
             showGrid={showGrid}
             viewMode={viewMode}
             layoutId={layoutId}
@@ -814,6 +831,7 @@ export function ArenaWorkspace({
             onToggleLabels={() => setSetting('showLabels', !showLabels)}
             onToggleBubbles={() => setShowBubbles((prev) => !prev)}
             onToggleTrails={() => setSetting('showTrails', !showTrails)}
+            onToggleFov={() => setShowFov((prev) => !prev)}
             onToggleGrid={() => setSetting('showGrid', !showGrid)}
           />
 
@@ -859,7 +877,7 @@ export function ArenaWorkspace({
               <p>
                 <span className="font-semibold">Agent knowledge view.</span>{' '}
                 {selectedAgent
-                  ? `Only ${selectedAgent.name} and the objects, agents, and reports recorded in their observations are shown.`
+                  ? `Only ${selectedAgent.name} and recorded observations are shown. Teal rays mark sightings and violet rays mark reports.`
                   : 'Select an agent in Ranking or the inspector to reveal only what their recorded observations show.'}
               </p>
               <button
@@ -870,6 +888,11 @@ export function ArenaWorkspace({
                 Show spectator view
               </button>
             </div>
+          )}
+
+          {!isShowingReplay && layoutId === 'standard' && (
+            <ArenaStrip config={config} telemetry={telemetry} selected={selectedAgentId}
+              snapshot={state.snapshot} knowledge={viewMode === 'knowledge'} />
           )}
 
           <div className="flex flex-1 flex-col min-h-[360px] lg:min-h-[460px]">
@@ -888,6 +911,7 @@ export function ArenaWorkspace({
               showBubbles={showBubbles && !isShowingReplay}
               dialogueBubbles={activeBubbles}
               showTrails={showTrails}
+              showFov={showFov}
               showGrid={showGrid}
               viewMode={viewMode}
               layoutId={layoutId}
@@ -994,6 +1018,8 @@ export function ArenaWorkspace({
           >
             {shownTab === 'ranking' && (
               <RankingPanel
+                snapshot={state.snapshot}
+                actionNames={indexes.actionNames}
                 summary={summary}
                 selectedAgentId={selectedAgentId}
                 onSelectAgent={handleSelectAgentFromPanel}
@@ -1046,6 +1072,10 @@ export function ArenaWorkspace({
 
             {shownTab === 'results' && (
               <ResultsPanel
+                snapshot={state.snapshot}
+                config={config}
+                telemetry={finalTelemetry}
+                onSaveReplay={handleSaveReplay}
                 summary={summary}
                 runId={state.runId}
                 seed={config.seed}
@@ -1055,6 +1085,7 @@ export function ArenaWorkspace({
                 selectedAgentId={selectedAgentId}
                 onSelectAgent={handleSelectAgentFromPanel}
                 onRequestRestart={handleRequestRestart}
+                onRematchNewSeed={onRematchWithSeed ? () => onRematchWithSeed((config.seed + 1) >>> 0) : undefined}
                 onRequestExit={handleRequestExit}
               />
             )}

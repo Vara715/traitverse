@@ -54,6 +54,7 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
   let showBubbles = options.showBubbles ?? true
   let dialogueBubbles: readonly DialogueBubble[] = []
   let showTrails = options.showTrails ?? true
+  let showFov = options.showFov ?? false
   let showGrid = options.showGrid ?? true
   let reducedMotion = options.reducedMotion ?? false
   let viewMode: ArenaViewMode = options.viewMode ?? 'spectator'
@@ -329,6 +330,7 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
       getShowBubbles: () => showBubbles,
       getDialogueBubbles: () => dialogueBubbles,
       getShowTrails: () => showTrails,
+      getShowFov: () => showFov,
       getShowGrid: () => showGrid,
       getViewMode: () => viewMode,
       getHighContrastLabels: () => highContrastLabels,
@@ -454,6 +456,12 @@ export function createArenaRenderer(options: ArenaRendererOptions): ArenaRendere
     setShowTrails(enabled: boolean): void {
       if (destroyed) return
       showTrails = enabled
+      scene?.notifyVisualOptionsChanged()
+    },
+
+    setShowFov(enabled: boolean): void {
+      if (destroyed) return
+      showFov = enabled
       scene?.notifyVisualOptionsChanged()
     },
 

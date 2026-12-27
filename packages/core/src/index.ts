@@ -19,6 +19,7 @@ export function createSimulation(config: Configuration, runId: RunId = 'run:loca
     step: () => run.step(),
     dispatch: (envelope: CommandEnvelope) => run.dispatch(envelope),
     snapshot: () => run.snapshot(),
+    telemetry: () => run.telemetry(),
     events: () => run.drain(),
     serialize: () => save(run),
     serializeReplay: () => committedReplay(run),

@@ -1,7 +1,13 @@
-import type { AgentId, RunId } from '@traitverse/schema/index'
+import { RunStory } from './RunStory'
+import type { SimulationTelemetry } from '../worker/index'
+import type { AgentId, Configuration, RunId, Snapshot } from '@traitverse/schema/index'
 import type { RunSummary } from '../arena/deriveViewModel'
 
 export interface ResultsPanelProps {
+  readonly snapshot: Snapshot | null
+  readonly config: Configuration
+  readonly telemetry: SimulationTelemetry | null
+  readonly onSaveReplay: () => Promise<void>
   readonly summary: RunSummary
   readonly runId: RunId | null
   readonly seed: number
@@ -11,6 +17,7 @@ export interface ResultsPanelProps {
   readonly selectedAgentId: AgentId | null
   readonly onSelectAgent: (agentId: AgentId) => void
   readonly onRequestRestart: () => void
+  readonly onRematchNewSeed?: (() => void) | undefined
   readonly onRequestExit: () => void
 }
 
@@ -41,6 +48,10 @@ function bannerStyle(summary: RunSummary): {
 }
 
 export function ResultsPanel({
+  snapshot,
+  config,
+  telemetry,
+  onSaveReplay,
   summary,
   runId,
   seed,
@@ -50,6 +61,7 @@ export function ResultsPanel({
   selectedAgentId,
   onSelectAgent,
   onRequestRestart,
+  onRematchNewSeed,
   onRequestExit,
 }: ResultsPanelProps) {
   const banner = bannerStyle(summary)
@@ -72,6 +84,10 @@ export function ResultsPanel({
         </p>
       </section>
 
+      {summary.ended && (
+        <RunStory snapshot={snapshot} config={config} telemetry={telemetry} summary={summary}
+          selected={selectedAgentId} onSelect={onSelectAgent} />
+      )}
       <dl className="grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-stone-200 bg-white p-2.5">
           <dt className="text-[11px] text-stone-500">Finished</dt>
@@ -105,6 +121,7 @@ export function ResultsPanel({
         </div>
       </dl>
 
+      {config.runtime?.ruleset && <h3 className="font-bold">Individual finish order</h3>}
       <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">Simulation objective standings</caption>
@@ -202,6 +219,10 @@ export function ResultsPanel({
       )}
 
       <div className="flex flex-wrap gap-2">
+        {summary.ended && <button type="button" onClick={() => void onSaveReplay()}
+          className="rounded-lg border border-teal-700 px-3 py-2 font-bold text-teal-900 hover:bg-teal-50">
+          Keep replay
+        </button>}
         <button
           type="button"
           onClick={onRequestRestart}
@@ -209,6 +230,15 @@ export function ResultsPanel({
         >
           {summary.ended ? 'Run Again' : 'Restart Run'}
         </button>
+        {summary.ended && onRematchNewSeed && (
+          <button
+            type="button"
+            onClick={onRematchNewSeed}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          >
+            Rematch (new seed)
+          </button>
+        )}
         <button
           type="button"
           onClick={onRequestExit}

@@ -1,7 +1,12 @@
-import type { AgentId } from '@traitverse/schema/index'
+import { useState } from 'react'
+import { loadCollection, medals } from '../progression/collection'
+import { readable } from '../results/story'
+import type { AgentId, Snapshot } from '@traitverse/schema/index'
 import type { RunSummary } from './deriveViewModel'
 
 export interface RankingPanelProps {
+  readonly snapshot: Snapshot | null
+  readonly actionNames: ReadonlyMap<string, string>
   readonly summary: RunSummary
   readonly selectedAgentId: AgentId | null
   readonly onSelectAgent: (agentId: AgentId) => void
@@ -14,10 +19,14 @@ function statusPillClass(status: 'active' | 'finished' | 'dnf'): string {
 }
 
 export function RankingPanel({
+  snapshot,
+  actionNames,
   summary,
   selectedAgentId,
   onSelectAgent,
 }: RankingPanelProps) {
+  const [collection] = useState(loadCollection)
+  const badge = collection.enabled ? medals.find(medal => medal.id === collection.equipped) : null
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
@@ -37,6 +46,8 @@ export function RankingPanel({
         <ol aria-label="Agent rankings" className="flex flex-col gap-1.5">
           {summary.rows.map((row) => {
             const selected = row.agentId === selectedAgentId
+            const actionId = snapshot?.agents.find(item => item.id === row.agentId)?.lastDecision?.selected
+            const actionName = actionId ? actionNames.get(actionId) ?? readable(actionId) : null
             const rankLabel =
               row.rank === null
                 ? '—'
@@ -62,13 +73,14 @@ export function RankingPanel({
                   <span
                     aria-hidden="true"
                     className="size-4 shrink-0 rounded-full border border-stone-900/60"
-                    style={{ backgroundColor: row.color }}
+                    style={{ backgroundColor: row.color, boxShadow: selected && badge ? `0 0 0 3px white, 0 0 0 5px ${badge.color}, 0 0 13px 6px ${badge.color}55` : undefined }}
                   />
 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-semibold text-stone-900">
                         {row.name}
+                        {selected && badge && <span className="ml-1 text-xs" style={{ color: badge.color }}>· {badge.title}</span>}
                       </span>
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${statusPillClass(row.status)}`}
@@ -81,12 +93,15 @@ export function RankingPanel({
                       <span className="truncate tabular-nums">
                         {row.finishTick !== null
                           ? `t=${row.finishTick} · ${row.finishTime ?? ''}${row.objectiveId ? ` · ${row.objectiveId}` : ''}`
-                          : (row.incompleteReason ?? 'No crossing recorded')}
+                          : row.status === 'active' && actionName ? actionName : (row.incompleteReason ?? 'No crossing recorded')}
                       </span>
                       <span className="shrink-0 font-mono tabular-nums text-stone-500">
                         {row.energy !== null ? `Energy ${Math.round(row.energy * 100)}%` : 'Energy —'}
                       </span>
                     </span>
+                    {row.energy !== null && <span className="arena-energy mt-1.5" aria-hidden="true">
+                      <span style={{ width: `${row.energy * 100}%`, backgroundColor: row.energy < 0.25 ? '#b45309' : '#0f8978' }} />
+                    </span>}
                   </span>
                 </button>
               </li>
@@ -96,7 +111,7 @@ export function RankingPanel({
       )}
 
       <p className="text-[11px] leading-relaxed text-stone-500">
-        Rankings reflect recorded core <code className="font-mono">goalCrossed</code> events and authoritative snapshot status—never screen position.
+        Finish order follows objective crossing times. Select a character to see their latest action.
         {summary.nonFinalObjectiveCrossings > 0
           ? ' Note: core currently marks an agent finished on the first matched scenario objective.'
           : ''}

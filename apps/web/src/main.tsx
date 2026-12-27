@@ -4,6 +4,7 @@ import { registerOfflineServiceWorker } from './offline/register'
 import { loadPreference } from './preferences'
 import './style.css'
 import './styles/arena.css'
+import './styles/game.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')

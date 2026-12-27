@@ -1,3 +1,4 @@
+import { MapPreview } from './MapPreview'
 import { useEffect, useState } from 'react'
 import { generateSeededCourse, GENERATION_TEMPLATES, isGenerationTemplateId } from '@traitverse/content/generation/index'
 import { parseConfiguration, type Configuration } from '@traitverse/schema/index'
@@ -80,22 +81,7 @@ export function CreateView({ launch, edit, gallery }: {
             {preview.runtime?.procedural?.usedFallback && ' · Used validated fallback'}
             {preview.runtime?.generation && ` · Confirmed ${preview.runtime.generation.task} · ${preview.runtime.generation.source}`}
           </p>
-          <svg className="h-60 w-full rounded bg-stone-100" viewBox={`0 0 ${preview.scenario.width} ${preview.scenario.height}`} aria-label="Course layout">
-            {preview.scenario.objects.map(o => <rect key={o.id} x={o.position.x} y={o.position.y} width={o.width} height={o.height}
-              fill={
-                o.kind === 'wall' ? '#334155'
-                  : o.kind === 'goal' ? '#16a34a'
-                    : o.kind === 'gate' ? (o.active ? '#d97706' : '#bbf7d0')
-                      : o.kind === 'switch' ? (o.active ? '#16a34a' : '#7c3aed')
-                        : o.kind === 'resource' ? '#0d9488'
-                          : o.kind === 'puzzle' ? '#6366f1'
-                            : o.kind === 'rest' ? '#0284c7'
-                              : '#14b8a6'
-              }
-              opacity={o.active || o.kind === 'gate' || o.kind === 'switch' ? 0.9 : 0.35}><title>{o.id}</title></rect>)}
-            {preview.scenario.starts.map(s => <circle key={s.templateId} cx={s.position.x} cy={s.position.y} r={1.4}
-              fill={preview.characters.find(c => c.id === s.templateId)?.color}><title>{s.templateId}</title></circle>)}
-          </svg>
+          <MapPreview label="Course layout" config={preview} />
           <div className="flex flex-wrap gap-3">
             <button className="rounded bg-teal-800 p-2 text-white" onClick={() => launch({ config: preview, templateSetLabel: preview.scenario.name, autoResume: true })}>Play preview</button>
             <button className="rounded border p-2" onClick={() => edit(preview)}>Open in editor</button>

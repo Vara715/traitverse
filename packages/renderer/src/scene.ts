@@ -172,6 +172,7 @@ export interface ArenaSceneHooks {
   readonly getShowBubbles: () => boolean
   readonly getDialogueBubbles: () => readonly DialogueBubble[]
   readonly getShowTrails: () => boolean
+  readonly getShowFov?: () => boolean
   readonly getShowGrid: () => boolean
   readonly getViewMode: () => ArenaViewMode
   readonly getHighContrastLabels: () => boolean
@@ -188,6 +189,7 @@ export class ArenaScene extends Phaser.Scene {
   private bgGraphics: Phaser.GameObjects.Graphics | null = null
   private objectsGraphics: Phaser.GameObjects.Graphics | null = null
   private objectsLabelGroup: Phaser.GameObjects.Container | null = null
+  private fovGraphics: Phaser.GameObjects.Graphics | null = null
   private trailsGraphics: Phaser.GameObjects.Graphics | null = null
   private knowledgeGraphics: Phaser.GameObjects.Graphics | null = null
   private knowledgeLabelGroup: Phaser.GameObjects.Container | null = null
@@ -200,9 +202,15 @@ export class ArenaScene extends Phaser.Scene {
 
   private lastObjectsKey = ''
   private lastGridKey = ''
+  private lastFovKey = ''
+  private lastTrailsKey = ''
   private lastKnowledgeKey = ''
   private lastPreviewKey = ''
-  private lastBubblesKey = ''
+  private readonly visibleBubbles = new Map<AgentId, {
+    readonly key: string
+    readonly container: Phaser.GameObjects.Container
+  }>()
+  private lastObservationLabels = ''
   private lastReportedStatsKey = ''
   private currentFrame: InterpolatedFrame | null = null
 
@@ -221,6 +229,7 @@ export class ArenaScene extends Phaser.Scene {
     this.bgGraphics = this.add.graphics().setDepth(0)
     this.objectsGraphics = this.add.graphics().setDepth(10)
     this.objectsLabelGroup = this.add.container(0, 0).setDepth(15)
+    this.fovGraphics = this.add.graphics().setDepth(18)
     this.trailsGraphics = this.add.graphics().setDepth(20)
     this.knowledgeGraphics = this.add.graphics().setDepth(25)
     this.knowledgeLabelGroup = this.add.container(0, 0).setDepth(26)
@@ -268,8 +277,12 @@ export class ArenaScene extends Phaser.Scene {
 
   notifyMetadataChanged(): void {
     this.refreshMetadataIndex()
+    this.lastObservationLabels = ''
+    this.lastKnowledgeKey = ''
     this.lastGridKey = ''
     this.lastObjectsKey = ''
+    this.lastFovKey = ''
+    this.lastTrailsKey = ''
     for (const visual of this.agentVisuals.values()) {
       visual.lastSignature = ''
     }
@@ -282,9 +295,11 @@ export class ArenaScene extends Phaser.Scene {
   notifyVisualOptionsChanged(): void {
     this.lastGridKey = ''
     this.lastObjectsKey = ''
+    this.lastFovKey = ''
+    this.lastTrailsKey = ''
     this.lastKnowledgeKey = ''
     this.lastPreviewKey = ''
-    this.lastBubblesKey = ''
+    this.lastObservationLabels = ''
     for (const visual of this.agentVisuals.values()) {
       visual.lastSignature = ''
     }
@@ -410,6 +425,17 @@ export class ArenaScene extends Phaser.Scene {
       const h = obj.height * scale
       const cx = x + w / 2
       const cy = y + h / 2
+
+      if (visibleIds) {
+        // A sighting gives geometry at the last sweep. Do not expose a later
+        // activation, depletion or gate change from the spectator snapshot.
+        g.fillStyle(style.fill, 0.18)
+        g.fillRect(x, y, w, h)
+        g.lineStyle(1.6, style.stroke, 0.8)
+        g.strokeRect(x, y, w, h)
+        if (style.label) this.addObjectLabel(cx, cy, style.label, '#ffffff', '#134e4a', resolution, w, h, true)
+        continue
+      }
 
       if (obj.kind === 'wall') {
         if (obj.active) {
@@ -553,14 +579,68 @@ export class ArenaScene extends Phaser.Scene {
     this.objectsLabelGroup.add(label)
   }
 
+  private redrawFov(frame: InterpolatedFrame, viewMode: ArenaViewMode, selectedId: AgentId | null, scale: number): void {
+    if (!this.fovGraphics) return
+    const showFov = this.hooks.getShowFov?.() === true
+    if (!showFov || (viewMode === 'knowledge' && !selectedId)) {
+      if (this.lastFovKey !== 'hidden') {
+        this.lastFovKey = 'hidden'
+        this.fovGraphics.clear()
+      }
+      return
+    }
+    const targetAgents = selectedId
+      ? frame.agents.filter((agent) => agent.id === selectedId)
+      : frame.agents.filter((agent) => agent.result.status === 'active')
+    const key = `${frame.runId}:${frame.tick}:${frame.alpha.toFixed(2)}:${viewMode}:${selectedId ?? 'all'}:${scale}:` +
+      targetAgents.map((a) => `${a.id}:${a.x.toFixed(1)},${a.y.toFixed(1)}`).join('|')
+    if (key === this.lastFovKey) return
+    this.lastFovKey = key
+
+    const g = this.fovGraphics
+    g.clear()
+    const meta = this.hooks.getMetadata()
+    const worldW = meta.worldWidth * scale
+    const worldH = meta.worldHeight * scale
+    for (const agent of targetAgents) {
+      const rawId = stripPrefix(agent.id, 'agent:')
+      const charMeta = this.characterMetaMap.get(rawId)
+      // Matches core defaultSensorConfig(radius).range * (0.5 + perceptionRange).
+      const perception = charMeta?.perceptionRange ?? 0.5
+      const radiusPx = agent.radius * 80 * (0.5 + perception) * scale
+      const color = hexColorToNumber(this.resolveCharacter(agent.id).color)
+      const cx = agent.x * scale
+      const cy = agent.y * scale
+      const isSelected = agent.id === selectedId
+      if (radiusPx <= 0) continue
+      const clampedR = Math.min(radiusPx, Math.hypot(worldW, worldH))
+      g.fillStyle(color, isSelected ? 0.08 : 0.03)
+      g.fillCircle(cx, cy, clampedR)
+      g.lineStyle(isSelected ? 1.8 : 1.1, color, isSelected ? 0.6 : 0.28)
+      g.strokeCircle(cx, cy, clampedR)
+    }
+  }
+
   private redrawTrails(frame: InterpolatedFrame, onlyAgentId: AgentId | null): void {
     if (!this.trailsGraphics) return
+    const showTrails = this.hooks.getShowTrails()
+    const viewMode = this.hooks.getViewMode()
+    if (!showTrails || (viewMode === 'knowledge' && !onlyAgentId)) {
+      if (this.lastTrailsKey !== 'hidden') {
+        this.lastTrailsKey = 'hidden'
+        this.trailsGraphics.clear()
+      }
+      return
+    }
+    const selectedId = this.hooks.getSelectedAgentId()
+    const key = `${frame.runId}:${frame.tick}:${frame.alpha.toFixed(2)}:${viewMode}:${selectedId ?? 'none'}:${onlyAgentId ?? 'all'}:` +
+      frame.agents.map((a) => `${a.id}:${this.hooks.interpolator.getTrail(a.id).length}`).join('|')
+    if (key === this.lastTrailsKey) return
+    this.lastTrailsKey = key
+
     const g = this.trailsGraphics
     g.clear()
-    if (!this.hooks.getShowTrails()) return
-
     const scale = this.hooks.getWorldScale()
-    const selectedId = this.hooks.getSelectedAgentId()
     for (const agent of frame.agents) {
       if (onlyAgentId !== null && agent.id !== onlyAgentId) continue
       const points = this.hooks.interpolator.getTrail(agent.id)
@@ -599,16 +679,24 @@ export class ArenaScene extends Phaser.Scene {
   ): void {
     if (!this.knowledgeGraphics || !this.knowledgeLabelGroup) return
     const meta = this.hooks.getMetadata()
+    if (viewMode !== 'knowledge' && this.lastKnowledgeKey === 'spectator') return
     const obsKey = observations
       .map((o) => `${o.subject}:${o.position.x.toFixed(1)},${o.position.y.toFixed(1)}:${o.tick}:${o.confidence.toFixed(2)}:${o.source.type}`)
       .join('|')
-    const key = `${viewMode}:${selectedId ?? 'none'}:${selectedAgent ? `${selectedAgent.x.toFixed(1)},${selectedAgent.y.toFixed(1)}` : 'x'}:${frame.tick}:${highContrast ? 1 : 0}:${obsKey}`
+    const labelKey = `${frame.runId}:${selectedId}:${highContrast}:${this.hooks.getShowLabels()}:${obsKey}`
+    const key = viewMode === 'knowledge'
+      ? `${labelKey}:${selectedAgent?.x.toFixed(1)},${selectedAgent?.y.toFixed(1)}`
+      : 'spectator'
     if (key === this.lastKnowledgeKey) return
     this.lastKnowledgeKey = key
 
     const g = this.knowledgeGraphics
     g.clear()
-    this.knowledgeLabelGroup.removeAll(true)
+    const redrawLabels = labelKey !== this.lastObservationLabels || viewMode !== 'knowledge'
+    if (redrawLabels) {
+      this.lastObservationLabels = viewMode === 'knowledge' ? labelKey : ''
+      this.knowledgeLabelGroup.removeAll(true)
+    }
     if (viewMode !== 'knowledge') return
 
     const scale = this.hooks.getWorldScale()
@@ -657,13 +745,12 @@ export class ArenaScene extends Phaser.Scene {
         g.fillCircle(ox, oy, r)
         g.lineStyle(2.2, lineColor, 0.95)
         g.strokeCircle(ox, oy, r + 2)
-        if (showLabels || highContrast) {
-          const age = Math.max(0, frame.tick - obs.tick)
+        if (redrawLabels && (showLabels || highContrast)) {
           const srcTag = isReport ? 'RPT' : 'SIGHT'
           const label = this.add.text(
             ox,
             oy - r - 6,
-            `${agentMeta.name} · ${srcTag} t-${age} (${Math.round(obs.confidence * 100)}%)`,
+            `${agentMeta.name} · ${srcTag} t=${obs.tick} (${Math.round(obs.confidence * 100)}%)`,
             {
               fontFamily: 'system-ui, -apple-system, sans-serif',
               fontSize: '11px',
@@ -802,6 +889,11 @@ export class ArenaScene extends Phaser.Scene {
       const isDnf = agent.result.status === 'dnf'
       const isFinished = agent.result.status === 'finished'
 
+      if (!isDnf && !highContrast) {
+        g.fillStyle(fill, 0.14)
+        g.fillCircle(0, 0, r + 5)
+      }
+
       // Soft contact shadow.
       g.fillStyle(0x0f172a, 0.16)
       g.fillCircle(0, 2.5, r + 0.5)
@@ -919,7 +1011,7 @@ export class ArenaScene extends Phaser.Scene {
     if (viewMode === 'knowledge') {
       const set = new Set<string>()
       for (const obs of observations) {
-        if (obs.subject.startsWith('object:')) {
+        if (obs.source.type === 'sight' && obs.tick === selectedSnapAgent?.lastDecision?.tick && obs.subject.startsWith('object:')) {
           set.add(obs.subject)
         }
       }
@@ -954,6 +1046,7 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
+    this.redrawFov(frame, viewMode, selectedId, scale)
     this.redrawTrails(frame, viewMode === 'knowledge' ? selectedId : null)
     this.drawKnowledgeOverlay(frame, viewMode, selectedId, followTarget, observations, highContrast)
     this.drawPlacementPreview()
@@ -994,27 +1087,18 @@ export class ArenaScene extends Phaser.Scene {
     const latestBySpeaker = new Map<AgentId, DialogueBubble>()
     for (const bubble of raw) {
       if (frame.tick < bubble.tick || frame.tick >= bubble.expiresAtTick) continue
-      if (viewMode === 'knowledge') {
-        if (!selectedId) continue
-        if (bubble.speakerId !== selectedId && bubble.recipientId !== selectedId && bubble.recipientId !== null) {
-          continue
-        }
-      }
+      // Never anchor another speaker's message to an unseen live position.
+      if (viewMode === 'knowledge' && bubble.speakerId !== selectedId) continue
       const prev = latestBySpeaker.get(bubble.speakerId)
       if (!prev || bubble.tick >= prev.tick) latestBySpeaker.set(bubble.speakerId, bubble)
     }
     const agentPositions = new Map(frame.agents.map((a) => [a.id, a]))
-    const keyParts: string[] = [show ? '1' : '0', viewMode, selectedId ?? 'none', zoom.toFixed(2)]
-    for (const [speakerId, bubble] of [...latestBySpeaker.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const a = agentPositions.get(speakerId)
-      if (!a) continue
-      keyParts.push(`${speakerId}:${bubble.id}:${a.x.toFixed(1)},${a.y.toFixed(1)}`)
+    for (const [id, visual] of this.visibleBubbles) {
+      if (latestBySpeaker.has(id) && agentPositions.has(id)) continue
+      visual.container.destroy(true)
+      this.visibleBubbles.delete(id)
     }
-    const key = keyParts.join('|')
-    if (key === this.lastBubblesKey) return
-    this.lastBubblesKey = key
-    this.bubblesLayer.removeAll(true)
-    if (!show || latestBySpeaker.size === 0) return
+    if (latestBySpeaker.size === 0) return
 
     const toneColors: Record<DialogueBubbleTone, { bg: number; border: number; text: string }> = {
       cooperative: { bg: 0xecfdf5, border: 0x059669, text: '#064e3b' },
@@ -1033,7 +1117,16 @@ export class ArenaScene extends Phaser.Scene {
       const px = agent.x * scale
       const r = Math.max(8, agent.radius * scale)
       const py = agent.y * scale - r - 28 * bubbleScale
+      // Moving a speaker must not allocate a new texture on every frame.
+      const key = JSON.stringify([bubble.text, bubble.tone, resolution])
+      const visual = this.visibleBubbles.get(speakerId)
+      if (visual?.key === key) {
+        visual.container.setPosition(px, py).setScale(bubbleScale)
+        continue
+      }
+      visual?.container.destroy(true)
       const container = this.add.container(px, py).setScale(bubbleScale)
+      this.visibleBubbles.set(speakerId, { key, container })
       const text = this.add.text(0, 0, bubble.text.length > 44 ? `${bubble.text.slice(0, 41)}...` : bubble.text, {
         fontFamily: 'system-ui, -apple-system, sans-serif',
         fontSize: '10px',
@@ -1082,12 +1175,15 @@ export class ArenaScene extends Phaser.Scene {
     this.knowledgeLabelGroup = null
     this.previewLabel?.destroy()
     this.previewLabel = null
+    this.visibleBubbles.clear()
     this.bubblesLayer?.destroy(true)
     this.bubblesLayer = null
     this.bgGraphics?.destroy()
     this.bgGraphics = null
     this.objectsGraphics?.destroy()
     this.objectsGraphics = null
+    this.fovGraphics?.destroy()
+    this.fovGraphics = null
     this.trailsGraphics?.destroy()
     this.trailsGraphics = null
     this.knowledgeGraphics?.destroy()

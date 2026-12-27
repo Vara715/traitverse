@@ -2,9 +2,11 @@ import { CommandEnvelopeSchema, LIMITS } from '@traitverse/schema/index'
 import type { AgentId, CommandEnvelope, Configuration, Event, RunId, Snapshot, WorldObject } from '@traitverse/schema/index'
 import { executeSocialAction } from '../actions/social'
 import type { SocialActionExecutionPayload } from '../actions/social'
-import { stepLearningDecay } from '../learning'
+import { computeEffectiveDimensions } from '../personality/formula'
+import { createTemporaryState } from '../personality/state'
+import { getEffectiveCapabilities, stepLearningDecay } from '../learning'
 import { solid } from '../physics/movement'
-import { perceiveWorld, headingFromVelocity } from '../perception/sensor'
+import { defaultSensorConfig, perceiveWorld, headingFromVelocity } from '../perception/sensor'
 import { integratePerception } from '../memory/beliefs/store'
 import type { BeliefState } from '../memory/beliefs/types'
 import { createSocialRuntime, registerSocialAgent, stepSocialRuntime } from '../social'
@@ -304,6 +306,11 @@ export class Run {
     const result = executeSocialAction(this.social, payload, this.tick, worldView)
     if (result.status === 'rejected') {
       actor.lastFailure = { tick: this.tick, actionId: action.id, reason: result.reason ?? 'socialRejected' }
+      if (this.config.runtime?.adaptive) {
+        const failures = Math.min(3, (actor.failures.get(action.id) ?? 0) + 1)
+        actor.failures.set(action.id, failures)
+        actor.cooldown.set(action.id, this.tick + DECISION_INTERVAL * (1 + failures))
+      }
       recordSocialLearningEpisode(actor, {
         tick: this.tick,
         actionId: action.id,
@@ -318,6 +325,7 @@ export class Run {
     }
 
     // Apply authored action cost, duration, cooldown, and route (for syncPosition).
+    if (this.config.runtime?.adaptive) actor.failures.delete(action.id)
     if (spec.socialKind === 'acknowledge') {
       const inbox = this.social.messaging.inboxByAgent.get(actor.id)
       if (inbox && inbox.length > 0) inbox.shift()
@@ -448,6 +456,7 @@ export class Run {
       stepLearningDecay(actor.learning, this.tick)
     }
 
+    const adaptive = this.config.runtime?.adaptive === true
     // 4. Decision cadence: perception -> belief update -> decision/planning/social -> execution
     if ((this.tick - 1) % DECISION_INTERVAL === 0) {
       const world = { width, height, objects, agents: this.actors }
@@ -461,10 +470,22 @@ export class Run {
           }
         : undefined
       const offers = new Map(active.map(actor => {
+        // Apply only prior experience at the decision boundary. The resulting
+        // profile stays fixed until the next round, including steering ticks.
+        if (adaptive) {
+          const { runtimeConfig, traitChanges, practice } = actor.learning
+          actor.abilities = getEffectiveCapabilities(actor.personalityConfig.capabilities, practice).values
+          const frustration = actor.lastFailure
+            ? Math.max(0, 1 - (this.tick - actor.lastFailure.tick) / (DECISION_INTERVAL * 8)) : 0
+          const state = createTemporaryState({ ...actor.stats, frustration, commitment: actor.remaining ? 1 : 0.5 })
+          actor.dimensions = computeEffectiveDimensions(runtimeConfig, { traitChanges, context: { state } }).values
+        }
+        const sensor = defaultSensorConfig(actor.radius)
+        const range = sensor.range * (0.5 + actor.abilities.perceptionRange)
         const frame = perceiveWorld({ id: actor.id, position: actor.position, radius: actor.radius,
-          heading: headingFromVelocity(actor.velocity) }, world, this.tick)
+          heading: headingFromVelocity(actor.velocity) }, world, this.tick, { ...sensor, range })
         integratePerception(actor.memory, frame, actor.radius)
-        const ctx = decisionContext ? { ...decisionContext, learning: actor.learning } : undefined
+        const ctx = { ...decisionContext, learning: actor.learning, adaptive, abilities: actor.abilities }
         const { record, evidence, intention, planning } = decide(actor, this.registry, this.tick, this.hook, ctx)
         actor.lastDecision = record
         actor.lastEvidence = evidence
@@ -485,7 +506,10 @@ export class Run {
         }
         if (execute(actor, intention, this.tick, this.objects, this.actors, reserved, summary => {
           if (summary.actionId && summary.actionKind) {
+            // Selecting a destination does not prove that movement succeeded.
+            if (adaptive && summary.applied && (summary.actionKind === 'navigate' || summary.actionKind === 'explore')) return
             recordActionLearningEpisode(actor, {
+              adaptive,
               tick: this.tick,
               actionId: summary.actionId,
               actionKind: summary.actionKind,
@@ -513,13 +537,34 @@ export class Run {
         tick: this.tick,
         actionId,
         actionKind: 'navigate',
+        adaptive,
         targetId: a.lastActionTargetId,
-        targetKind: null,
+        targetKind: adaptive ? a.lastEvidence?.knownObjects.find(o => o.id === a.lastActionTargetId)?.kind ?? null : null,
         outcome: 'failure',
         eventSequence: this.eventSequence,
         detail: `Stuck while executing ${actionId}`,
       })
     })]))
+
+    if (adaptive) {
+      for (const actor of active) {
+        if (actor.lastDecision?.tick !== this.tick || actor.lastAction?.handler !== 'move' ||
+            actor.lastDecision.selected !== actor.lastAction.id || actor.lastFailure?.tick === this.tick) continue
+        const origin = paths.get(actor)?.[0]
+        if (!origin || Math.hypot(actor.position.x - origin.x, actor.position.y - origin.y) <= actor.radius * 0.05) continue
+        const actionId = actor.lastAction.id
+        const targetId = actor.lastActionTargetId
+        const discovery = this.tick > 1 && actor.lastDecision.observations.some(o =>
+          o.subject.startsWith('object:') && actor.memory.objects.get(o.subject as `object:${string}`)?.firstSeenTick === this.tick)
+        recordActionLearningEpisode(actor, {
+          adaptive, discovery, tick: this.tick, actionId, targetId,
+          actionKind: this.registry.find(entry => entry.definition.id === actionId)?.kind ?? 'navigate',
+          targetKind: actor.lastEvidence?.knownObjects.find(o => o.id === targetId)?.kind ?? null,
+          outcome: 'success', eventSequence: this.eventSequence,
+          detail: `Moved with ${actionId}${targetId ? ` toward ${targetId}` : ''}`,
+        })
+      }
+    }
 
     // 6. Emit decision events
     for (const actor of active) {

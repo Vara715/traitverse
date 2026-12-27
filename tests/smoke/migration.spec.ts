@@ -19,6 +19,7 @@ test('opening Replays upgrades a real v1 profile and retains it on offline relau
     }
   }))
   await page.goto('/')
+  await page.getByRole('button', { name: 'Play Simulation' }).click()
   await expect(page.getByRole('heading', { name: 'Focused trait weights' })).toBeVisible()
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   await context.setOffline(true)
@@ -44,5 +45,6 @@ test('opening Replays upgrades a real v1 profile and retains it on offline relau
     rows: [{ key: 'profile', value: 'Focused', updatedAt: expect.any(Number) }] })
   expect((await page.reload())?.fromServiceWorker()).toBe(true)
   expect(await page.evaluate(() => navigator.onLine)).toBe(false)
+  await button(page, 'Play Simulation').click()
   await expect(page.getByRole('heading', { name: 'Focused trait weights' })).toBeVisible()
 })

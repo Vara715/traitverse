@@ -7,6 +7,7 @@ import type {
   ExperimentJob,
   RunHeadlessResult,
   RunRecord,
+  RunInsights,
   RunStatus,
   StartAssignment,
   TrajectoryAgentSample,
@@ -63,6 +64,33 @@ function pushSample(trajectory: TrajectorySample[], snapshot: Snapshot): void {
   const last = trajectory[trajectory.length - 1]
   if (last && last.tick === sample.tick) trajectory[trajectory.length - 1] = sample
   else trajectory.push(sample)
+}
+
+function summarizeRun(simulation: ReturnType<typeof createSimulation>, snapshot: Snapshot, seed: number): RunInsights {
+  const data = simulation.telemetry()
+  const learners = Object.values(data.learningByAgent)
+  const gate = snapshot.objects.find(o => o.id === 'object:coop_gate')
+  const puzzle = snapshot.objects.find(o => o.id === 'object:puzzle_north')
+  const report = data.rankings
+  const entries = report?.mode === 'teamObjective' ? report.teamRankings : report?.rankings
+  return {
+    seed,
+    endTick: snapshot.tick,
+    finishedCount: snapshot.agents.filter(a => a.result.status === 'finished').length,
+    totalAgents: snapshot.agents.length,
+    coopGateOpen: gate ? !gate.active : null,
+    puzzleSolved: puzzle ? !puzzle.active : null,
+    messagesSent: data.socialSummary.messagesSent,
+    messagesDelivered: data.socialSummary.messagesDelivered,
+    activeAlliances: data.socialSummary.activeAlliances.length,
+    collectedResources: snapshot.objects.filter(o => o.kind === 'resource' && !o.active).map(o => o.id).sort(),
+    totalLearningEpisodes: learners.reduce((sum, a) => sum + a.episodicMemory.totalRecorded, 0),
+    traitChanges: learners.reduce((sum, a) => sum + a.traitDrift.totalChanges, 0),
+    activations: learners.reduce((sum, a) => sum + a.emergence.totalActivations, 0),
+    practiceGain: learners.reduce((sum, a) => sum + a.practice.totalGain, 0),
+    mode: report?.mode ?? 'completionOrder',
+    leaders: entries?.filter(row => row.rank === 1).map(row => 'agentId' in row ? row.agentId : row.teamId) ?? [],
+  }
 }
 
 export async function runHeadlessSimulation(
@@ -231,6 +259,8 @@ export async function runHeadlessSimulation(
   else status = 'incomplete'
   const cancelledMidRun = status === 'cancelled' && started
   return {
+    ...(finalSnapshot?.status === 'ended' && !failedError && !cancelled
+      ? { insights: summarizeRun(simulation, finalSnapshot, seed) } : {}),
     runId: runIdText,
     seed,
     rotation,
@@ -307,7 +337,13 @@ export async function runExperimentJob(
   options: HeadlessRunOptions = {},
 ): Promise<RunRecord> {
   const result = await runHeadlessExperiment(job, options)
-  return createRunRecord(toRunRecordInput(result, job.index))
+  const record = createRunRecord(toRunRecordInput(result, job.index))
+  if (!result.insights) return record
+  const insights = result.insights
+  return {
+    ...record,
+    insights: insights.mode === 'completionOrder' ? { ...insights, leaders: record.winners } : insights,
+  }
 }
 
 export function createCancelledJobRecord(job: ExperimentJob): RunRecord {

@@ -11,7 +11,8 @@ import { believedTruth } from './precondition'
 import { scoreAction, selectAction } from './utility'
 import type { RejectionReason, UtilityInputs } from './utility'
 import type { DecisionEvidence } from './evidence'
-import { getDecisionObservations } from '../memory/beliefs/store'
+import { buildActionContextKey, observedPeers, tuneActions } from './adaptation'
+import { discoverFrontiers, getDecisionObservations } from '../memory/beliefs/store'
 import { planRoute } from '../navigation/planner'
 import type { NavigationMap, PlannedRoute } from '../navigation/types'
 import { planDecision } from '../planning/decision'
@@ -49,6 +50,8 @@ export interface DecisionContext {
   readonly worldView?: MessageWorldView | undefined
   readonly planningGoals?: readonly PlanningGoal[] | undefined
   readonly learning?: AgentLearningState | undefined
+  readonly adaptive?: boolean | undefined
+  readonly abilities?: Actor['abilities'] | undefined
 }
 
 export interface Intention {
@@ -147,6 +150,7 @@ function pickClueToShare(
   known: readonly WorldObject[],
   peerId: AgentId,
   socialRuntime: SocialRuntimeState,
+  adaptive = false,
 ): ObjectId | null {
   const alreadySent = new Set<string>()
   for (const msg of socialRuntime.messaging.history) {
@@ -154,7 +158,8 @@ function pickClueToShare(
       alreadySent.add(msg.clue.subject)
     }
   }
-  const peerProvenance = socialRuntime.sharedMemory.provenanceByAgent.get(peerId)
+  // In adaptive runs, an agent only knows which clues it sent itself.
+  const peerProvenance = adaptive ? undefined : socialRuntime.sharedMemory.provenanceByAgent.get(peerId)
   if (peerProvenance) {
     for (const entry of peerProvenance) {
       if (entry.directFrom === actor.id || entry.originAgentId === actor.id || entry.applied) {
@@ -180,12 +185,22 @@ function routeTo(actor: DecisionActor, map: NavigationMap, point: Point, tick: n
   { createdTick: tick, targetObjectId: target ? `object:${target.id}` : null })
 }
 
-function explore(actor: DecisionActor, map: NavigationMap, tick: number): PlannedRoute | null {
+function explore(actor: DecisionActor, map: NavigationMap, tick: number, seekFrontiers: boolean): PlannedRoute | null {
   // Retain the destination between rounds. Sample a bounded number of alternatives
   // when it is reached or newly observed geometry makes it unreachable.
   if (actor.route?.status === 'active' && actor.route.targetObjectId === null) {
     const route = routeTo(actor, map, actor.route.goal, tick, null)
     if (route) return route
+  }
+  if (seekFrontiers) {
+    const frontiers = discoverFrontiers(actor.memory, actor.position, {
+      clearance: actor.radius, maxResults: 3, requireReachable: true,
+    })
+    for (const frontier of frontiers) {
+      if (frontier.distance <= actor.radius * 2) continue
+      const route = routeTo(actor, map, frontier.centroid, tick, null)
+      if (route) return route
+    }
   }
   for (let i = 0; i < 4; i++) {
     const point = { x: actor.radius + actor.random.next() * (map.width - 2 * actor.radius),
@@ -199,7 +214,7 @@ function explore(actor: DecisionActor, map: NavigationMap, tick: number): Planne
 
 export function decide(
   actor: DecisionActor,
-  registry: readonly RegisteredAction[],
+  baseRegistry: readonly RegisteredAction[],
   tick: number,
   hook?: DecisionHook,
   context?: DecisionContext,
@@ -230,18 +245,22 @@ export function decide(
     stats: { ...actor.stats }, incumbent: actor.lastAction?.id ?? null, remainingTicks: actor.remaining,
     proposed: null, lastFailure: actor.lastFailure, knownObjects: objects, options: [] }
   const socialRuntime = context?.socialRuntime
-  const socialEntries = context?.socialEntries
-  const worldView = context?.worldView
+  const adaptive = context?.adaptive === true
+  const { registry, socialEntries } = tuneActions(baseRegistry, context?.socialEntries, context?.abilities, objects)
+  const worldView = adaptive && context?.worldView
+    ? observedPeers(actor.id, context.worldView, neighbors, tick)
+    : context?.worldView
   const useExtendedSubsystems = Boolean((socialEntries && socialEntries.size > 0 && socialRuntime && worldView) || context?.planningGoals?.length)
   const closedTeamGate = useExtendedSubsystems ? findClosedTeamSwitchGate(registry, known) : null
   const activeGateCommit = socialRuntime && closedTeamGate
     ? [...socialRuntime.coordination.commitments.values()].find(
         c => (c.status === 'active' || c.status === 'synchronized') &&
+          (!adaptive || c.participantIds.includes(actor.id)) &&
           (c.objectiveId === closedTeamGate.gateId || c.objectiveId === null),
       ) ?? null
     : null
   const sightPeers = neighbors
-    .filter(n => n.source.type === 'sight' && n.subject !== actor.id)
+    .filter(n => n.source.type === 'sight' && n.subject !== actor.id && (!adaptive || n.tick === tick))
     .map(n => ({ position: n.position, radius: actor.radius }))
 
   // Evaluate social candidates once when social actions are registered in this configuration.
@@ -265,7 +284,7 @@ export function decide(
         const db = pb ? Math.hypot(pb.x - actor.position.x, pb.y - actor.position.y) : Infinity
         return da - db || (a < b ? -1 : a > b ? 1 : 0)
       })[0] ?? null
-    const clueSubject = peerForClue ? pickClueToShare(actor, objects, peerForClue, socialRuntime) : null
+    const clueSubject = peerForClue ? pickClueToShare(actor, objects, peerForClue, socialRuntime, adaptive) : null
     const socialSummary = evaluateSocialActionCandidates(
       socialRuntime,
       {
@@ -364,8 +383,10 @@ export function decide(
           }
         }
       } else if (socialEntry.socialKind === 'acceptProposal' || socialEntry.socialKind === 'refuseProposal') {
-        const proposal = [...socialRuntime.coordination.proposals.values()]
-          .find(p => p.recipientId === actor.id && p.status === 'pending' && tick < p.expiresAtTick)
+        const proposal = adaptive
+          ? candidate.proposalEvaluation && socialRuntime.coordination.proposals.get(candidate.proposalEvaluation.proposalId)
+          : [...socialRuntime.coordination.proposals.values()]
+              .find(p => p.recipientId === actor.id && p.status === 'pending' && tick < p.expiresAtTick)
         if (!proposal) {
           blockedReason = 'noTarget'
         } else {
@@ -401,7 +422,7 @@ export function decide(
         }
       } else if (socialEntry.socialKind === 'shareClue') {
         const clueSubject = candidate.targetAgentId
-          ? pickClueToShare(actor, objects, candidate.targetAgentId, socialRuntime)
+          ? pickClueToShare(actor, objects, candidate.targetAgentId, socialRuntime, adaptive)
           : null
         const costPenalty = action.energyCost * 2 + Math.min(0.4, action.durationTicks / 45)
         if (!clueSubject || !candidate.targetAgentId) {
@@ -441,6 +462,23 @@ export function decide(
         alternatives.push({ feasible: false, actionId: action.id, reason: blockedReason })
         continue
       }
+      if (adaptive) {
+        // Preserve the social candidate's declared factors, including affinity
+        // and trust. Record urgency for ready coordination as a contribution
+        // instead of overriding the final score with a hidden priority floor.
+        const original = candidate.alternative
+        const urgency = adjustedAlt.utility - original.utility
+        const readiness = clamp(0.65 + 0.25 * actor.stats.energy + 0.1 * actor.dimensions.cooperation, 0, 1)
+        const key = buildActionContextKey(action.id, actor.stats.energy, 'agent')
+        const history = context?.learning && getActionValueEstimate(context.learning.actionStats, action.id, key, tick)
+        const factors = {
+          ...original.factors,
+          social: clamp(original.factors.social + urgency * readiness, -1, 1),
+          learned: history ? 0.07 * history.value * history.confidence : 0,
+          repeatedFailure: clamp(original.factors.repeatedFailure - 0.06 * (actor.failures.get(action.id) ?? 0), -1, 0),
+        }
+        adjustedAlt = { ...original, factors, utility: clamp(Object.values(factors).reduce((sum, value) => sum + value, 0), 0, 1) }
+      }
       alternatives.push(adjustedAlt)
       intentions.set(action.id, { entry, target: null, route, continuing: false, social: socialSpec })
       continue
@@ -458,18 +496,29 @@ export function decide(
     else if (entry.kind === 'replan' && !actor.failedAction) reason = 'precondition'
     else if (action.id.startsWith(teamSwitchPrefix) && !occupiesTeamSwitch(action.id, actor, sightPeers, objects)) reason = 'precondition'
     else if (entry.kind === 'explore') {
-      route = explore(actor, map, tick)
+      route = explore(actor, map, tick, adaptive && explorationGain > 0.5)
       if (!route) reason = 'noTarget'
     } else if (entry.kind === 'navigate') {
       const generalTravel = action.id === 'walk' || action.id === 'navigate' ||
         (!bound.length && action.precondition.op === 'always')
       const candidates = generalTravel ? objects : bound
-      const priority = (o: WorldObject) => generalTravel ? travelPriority(o, actor, useExtendedSubsystems ? registry : undefined, known) :
-        Number(!solid(o) && (o.active || o.kind === 'gate') && !actor.visited.has(o.id))
-      const ranked = candidates.filter(o => priority(o) > 0 && !touches(o))
-        .sort((a, b) => priority(b) - priority(a))
+      const priority = (o: WorldObject) => {
+        const base = generalTravel ? travelPriority(o, actor, useExtendedSubsystems || adaptive ? registry : undefined, known)
+          : Number(!solid(o) && (o.active || o.kind === 'gate') && !actor.visited.has(o.id))
+        if (!adaptive || !base) return base
+        // Defer the failed destination, not the whole class of actions. Expiry
+        // permits a retry after temporary crowding or another agent's edit.
+        const failure = actor.lastFailure
+        if (failure?.targetId === o.id && tick - failure.tick < DECISION_INTERVAL * 6) return 0
+        if (generalTravel && o.kind === 'rest' && actor.stats.energy < 0.25) return 7
+        return base
+      }
+      const ranked = candidates.map(object => ({ object, score: priority(object) }))
+        .filter(item => item.score > 0 && !touches(item.object))
+        .sort((a, b) => b.score - a.score)
       const navMap: NavigationMap =
-        useExtendedSubsystems && actor.lastFailure?.reason === 'stuck' && sightPeers.length > 0
+        (useExtendedSubsystems || adaptive) && actor.lastFailure?.reason === 'stuck' && sightPeers.length > 0 &&
+        (!adaptive || tick - actor.lastFailure.tick <= DECISION_INTERVAL * 8)
           ? {
               ...map,
               obstacles: [
@@ -493,7 +542,7 @@ export function decide(
               ],
             }
           : map
-      for (const o of ranked.slice(0, 8)) {
+      for (const { object: o } of ranked.slice(0, 8)) {
         const dest = useExtendedSubsystems && (o.kind === 'resource' || o.kind === 'puzzle')
           ? objectCenter(o)
           : destination(actor, o, neighbors)
@@ -517,14 +566,22 @@ export function decide(
     if (reason) { alternatives.push({ feasible: false, actionId: action.id, reason }); continue }
     const kind = interactionKind(entry, target)
     const newInspection = kind === 'inspect' && target && actor.inspected.get(target.id) !== target.active
+    const usefulEffect = !adaptive ? action.effects.length > 0 : action.effects.some(effect => {
+      if (effect.op === 'setObjectActive') return known.get(effect.objectId)?.active !== effect.value
+      return effect.delta > 0 ? actor.stats[effect.stat] < 1 : effect.delta < 0 && actor.stats[effect.stat] > 0
+    })
     const progress = { explore: 0.15, navigate: target?.kind === 'goal' ? 0.85 : 0.70,
-      inspect: action.effects.length || newInspection ? 0.95 : 0, collect: 0.96, rest: 1 - actor.stats.energy, wait: 0.04, replan: 1 }[kind]
+      inspect: usefulEffect || newInspection ? 0.95 : 0, collect: 0.96, rest: 1 - actor.stats.energy, wait: 0.04, replan: 1 }[kind]
     const subject = target
     const crowded = subject && neighbors.some(n => distanceToRect(n.position, subject) < actor.radius * 3)
     let experienceValue = actor.experience.get(action.id) ?? 0
-    if (useExtendedSubsystems && context?.learning) {
-      const learned = getActionValueEstimate(context.learning.actionStats, action.id)
-      if (learned.count > 0) experienceValue = clamp(0.5 * experienceValue + 0.5 * learned.value, -1, 1)
+    if ((useExtendedSubsystems || adaptive) && context?.learning) {
+      const key = adaptive ? buildActionContextKey(action.id, actor.stats.energy, target?.kind) : undefined
+      const learned = getActionValueEstimate(context.learning.actionStats, action.id, key, adaptive ? tick : undefined)
+      if (learned.count > 0) {
+        const weight = adaptive ? (learned.source === 'context' ? 0.75 : 0.35) * learned.confidence : 0.5
+        experienceValue = clamp((1 - weight) * experienceValue + weight * learned.value, -1, 1)
+      }
     }
     const inputs: UtilityInputs = { kind, dimensions: actor.dimensions, progress,
       information: kind === 'explore' ? explorationGain : newInspection ? 0.35 : 0,
@@ -542,7 +599,10 @@ export function decide(
 
   let planning: PlanningDecision | null = null
   if (context?.planningGoals && context.planningGoals.length > 0) {
-    planning = planDecision(registry, context.planningGoals, record, evidence)
+    const capacity = context.abilities?.planningCapacity ?? 0.5
+    planning = planDecision(registry, context.planningGoals, record, evidence, {
+      maxNodes: Math.round(128 + capacity * 256), maxDepth: Math.round(6 + capacity * 4),
+    })
     // Allow proven multi-step plans to guide navigation/puzzle actions without preempting
     // active social sync/proposal commitments, ready team switches, or ready local interactions.
     const currentIntention = selected ? intentions.get(selected) : undefined

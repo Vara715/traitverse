@@ -1,3 +1,4 @@
+import { buildActionContextKey } from '../decision/adaptation'
 import type { AgentId, Configuration, ObjectId, RunId, WorldObject } from '@traitverse/schema/index'
 import { createActionRegistry } from '../actions/registry'
 import type { RegisteredAction } from '../actions/registry'
@@ -203,19 +204,7 @@ export function buildMessageWorldView(
   }
 }
 
-function safeEnergyBucket(energy: number): 'low' | 'medium' | 'high' {
-  if (energy < 0.35) return 'low'
-  if (energy < 0.7) return 'medium'
-  return 'high'
-}
-
-export function buildActionContextKey(
-  actionId: string,
-  energy: number,
-  targetKind?: string | null,
-): string {
-  return `${actionId}|${targetKind ?? 'none'}|${safeEnergyBucket(energy)}`
-}
+export { buildActionContextKey }
 
 export function recordActionLearningEpisode(
   actor: Actor,
@@ -229,6 +218,8 @@ export function recordActionLearningEpisode(
     readonly eventSequence: number | null
     readonly detail: string
     readonly isCooperative?: boolean
+    readonly adaptive?: boolean
+    readonly discovery?: boolean
   },
 ): void {
   const tags: string[] = []
@@ -237,14 +228,16 @@ export function recordActionLearningEpisode(
   let traitEvidence: LearningEpisodeInput['traitEvidence'] = undefined
 
   if (params.actionKind === 'explore') {
-    kind = params.outcome === 'success' ? 'discovery' : 'actionOutcome'
-    tags.push('exploration', 'route')
-    if (params.outcome === 'success') reward = 0.4
+    const discovery = params.outcome === 'success' && (!params.adaptive || params.discovery)
+    kind = discovery ? 'discovery' : 'actionOutcome'
+    if (discovery || !params.adaptive) tags.push('exploration', 'route')
+    else tags.push('travel')
+    if (params.outcome === 'success') reward = discovery ? 0.4 : 0.1
   } else if (params.actionKind === 'rest') {
     kind = 'rest'
     tags.push('rest', 'recovery', 'caution')
     reward = params.outcome === 'success' ? 0.3 : 0
-    if (params.outcome === 'success') {
+    if (params.outcome === 'success' && actor.learning.runtimeConfig.catalog.some(t => t.id === 'hard_work')) {
       traitEvidence = [{ traitId: 'hard_work', signedStrength: 0.04, reason: 'sustained pacing rest' }]
     }
   } else if (params.actionKind === 'collect') {
@@ -263,7 +256,11 @@ export function recordActionLearningEpisode(
     tags.push('recovery', 'setback-recovered')
     reward = 0.25
   } else if (params.actionKind === 'navigate') {
-    tags.push('route', 'solo')
+    if (!params.adaptive) tags.push('route', 'solo')
+    else if (params.discovery) {
+      kind = 'discovery'
+      tags.push('route')
+    } else tags.push('travel')
     reward = params.outcome === 'success' ? 0.2 : params.outcome === 'failure' ? -0.3 : 0.05
   }
 
@@ -276,7 +273,11 @@ export function recordActionLearningEpisode(
   recordLearningEpisode(actor.learning, {
     tick: params.tick,
     kind,
-    contextKey: buildActionContextKey(params.actionId, actor.stats.energy, params.targetKind),
+    contextKey: buildActionContextKey(params.actionId,
+      params.adaptive ? actor.lastEvidence?.stats.energy ?? actor.stats.energy : actor.stats.energy, params.targetKind),
+    ...(params.adaptive && (params.actionKind === 'inspect' || params.actionKind === 'collect')
+      ? { practiceCapability: params.targetKind === 'puzzle' ? 'puzzleProficiency' as const : 'interactionSkill' as const }
+      : {}),
     actionId: params.actionId,
     subjectId,
     position: { x: actor.position.x, y: actor.position.y },

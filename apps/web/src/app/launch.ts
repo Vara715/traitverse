@@ -1,3 +1,4 @@
+import type { SpeedMultiplier } from '../worker/index'
 import { createContext } from 'react'
 import { parseConfiguration, type CharacterTemplate, type Configuration, type TraitDefinition } from '@traitverse/schema/index'
 import type { TraitBudgetMode } from '@traitverse/content/characters/index'
@@ -9,12 +10,15 @@ import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import type { CourseTemplateSetId } from './courseCatalog'
 
 export interface ActiveRun {
+  readonly initialSpeed?: SpeedMultiplier | undefined
   readonly config: Configuration
   readonly templateSetLabel: string
   readonly autoResume: boolean
 }
 
 export interface SetupDraft {
+  readonly teamAssignments?: Readonly<Record<string, string>> | undefined
+  readonly initialSpeed?: SpeedMultiplier | undefined
   readonly templateSetId: CourseTemplateSetId
   readonly scenarioId: ScenarioId
   readonly characters: readonly CharacterTemplate[]
@@ -31,6 +35,8 @@ export interface SetupDraft {
 }
 
 export const SetupContext = createContext<{
+  initialScenarioId?: ScenarioId | undefined
+  openLab?: (config: Configuration) => void
   launch: (run: ActiveRun, demo?: boolean) => void
   importedTraits: readonly TraitDefinition[]
   draft: SetupDraft | null

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import type { TraitDefinition } from '@traitverse/schema/index'
+import { LIMITS, type TraitDefinition } from '@traitverse/schema/index'
 import {
   DIMENSION_LABELS,
   TRAIT_DIMENSION_KEYS,
@@ -74,6 +74,11 @@ export function CustomTraitBuilder({
   }, [draft, existingIds, name])
 
   const handleAdd = () => {
+    if (catalog.length >= LIMITS.traits) {
+      setSubmitError('The trait catalog is full. Remove another custom trait first.')
+      setSubmitMessage(null)
+      return
+    }
     const result = buildCustomTrait(draft, existingIds)
     if (!result.ok) {
       setSubmitError(result.message)

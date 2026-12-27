@@ -1,5 +1,22 @@
 # Development state
 
+## V2 continuation pass · 2026-12-27 · Verification pending (no local `node_modules`)
+
+- Completed targeted V2 fixes and feature additions recorded in [the V2 plan](docs/V2_DEVELOPMENT_PLAN.md):
+  - **Offline long share-URL reload & subpath safety** in `apps/web/public/sw.js` (strict `2,048`-char cap preserved on asset URLs, cache writes, and navigation pathnames; navigation requests with `#scenario=v1.` fragments accepted up to `64 KiB + 2 KiB` and stripped prior to cache lookup; scope-prefix check and subpath `mapDeps` regex aligned with `discovery.ts`). Expanded `apps/web/src/offline/offline.test.ts` and removed the resolved `test.fail` annotation in `tests/smoke/player.spec.ts`.
+  - **Character Workshop hardening & offline concept generator**: guarded `CharacterCard.tsx` against missing trait definitions; added pure deterministic `apps/web/src/setup/conceptBuilder.ts` (+ `conceptBuilder.spec.mjs`) wired into `RosterEditor.tsx` and `QuickStartCard.tsx` (`Describe a character (local, offline)`), honoring Balanced and Sandbox budgets with zero external API calls.
+  - **Arena presentation**: added trail redraw caching in `packages/renderer/src/scene.ts` (skips clearing/restroking unchanged frames) and added an opt-in `Vision` sensor range ring matching `defaultSensorConfig(radius).range * (0.5 + perceptionRange)` (`packages/renderer/src/{types,renderer,scene}.ts`, `apps/web/src/app/courseCatalog.ts`, `CameraToolbar.tsx`, `ArenaCanvas.tsx`, `ArenaWorkspace.tsx`; strictly suppressed in knowledge mode without selection). Updated `ArenaStrip.tsx` to display up to two recent highlights with `role="status"`.
+  - **Results storytelling & rematch controls**: added `traitTimeline`, `dimensionDeltas`, and `resourceSummary` in `apps/web/src/results/story.ts` (+ `story.spec.mjs`), rendered them in `RunStory.tsx` (using `computeEffectiveDimensionsFromTraits` from core), and wired `Rematch (new seed)` through `ResultsPanel.tsx`, `ArenaWorkspace.tsx`, and `AppShell.tsx` (keyed remount preserves config/builds/policy while incrementing seed).
+  - **Docs cleanup**: fixed stale `apps/desktop/package.json` sentence in `docs/desktop.md` and updated `README.md` status/views/controls.
+- **Verified locally (Linux x64, Node `v26.14.0`, no `node_modules`)**: dependency-free suites passed **38/38** (`primitives.spec.mjs`, `native.mjs`, `story.spec.mjs`, `allocation.spec.mjs`, `conceptBuilder.spec.mjs`, `adaptation.spec.mjs`, `knowledge.spec.mjs`; observation hash `38e37fb9…`, social hash `d5854411…` unchanged); `apps/desktop/scripts/verify-config.mjs` passed **6/6**; standalone `sw.js` VM check passed root, `/traitverse/` subpath, 3,200/4,000-char offline reloads, oversized rejection, and cross-scope leak rejection.
+- **Pending verifier runner**: `pnpm lint`, `pnpm typecheck`, `pnpm build` (root + `/traitverse/`), `pnpm test`, `pnpm test:e2e`, exported-video decode, hardware-GPU benchmark, and native Tauri builds require verifier-installed dependencies and platform runners. Git metadata is read-only inside this linked worktree; no commit, push, or publication performed.
+
+## V2 · 2026-12-27 · Verification pending
+
+- Phase A audit at `36d4573` on `hybrid/t_3f13d6bf45` is recorded in [the V2 plan](docs/V2_DEVELOPMENT_PLAN.md). The original prompt is absent. See the plan for source findings, ownership and dependency order.
+- Node 26 native core/acceptance checks passed 20/20. Service/desktop tests passed 11, failed 4 and cancelled 6 under localhost listen restrictions. Workspace commands require verifier-provided dependencies. No installs or escalation in the headless worktree.
+- Git cannot stage the audit because the linked worktree index is read-only. Only origin/main is tracked remotely. Preserve this working tree for the HybridDev verifier and commit integration there. No push, publication or native signing performed.
+
 ## Full-product acceptance & final handoff · 2026-12-26
 
 **Hold Phases 0–7 (awaiting verifier frozen install, full workspace lint/typecheck/build/test/E2E, exported-video check, and native desktop CI runners; external deployment/signing NOT authorized).**

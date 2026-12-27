@@ -1,8 +1,14 @@
 import { SetupContext, withRules } from './launch'
+import { BUILTIN_TRAITS, resolveCharacterCapabilities } from '@traitverse/content/characters/index'
+import { SPEED_MULTIPLIERS, isSpeedMultiplier, type SpeedMultiplier } from '../worker/scheduler'
+import { BuildLibrary } from '../setup/BuildLibrary'
+import { CharacterPreview } from '../setup/CharacterCard'
+import { checkBuild, copyCharacter, createBuild, type CharacterBuild } from '../setup/workshopBuilds'
+import '../setup/workshop.css'
 import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import { getCuratedScenario, SCENARIO_EXTENSIONS_BY_ID } from '@traitverse/content/catalog/index'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { CharacterTemplateSchema } from '@traitverse/schema/index'
+import { CharacterTemplateSchema, LIMITS } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
 import {
@@ -18,10 +24,13 @@ import { SettingsPanel } from '../settings/SettingsPanel'
 import { ScenarioBrowser, getScenario, scenarioRoster } from '../setup/ScenarioBrowser'
 import type { ScenarioId } from '../setup/ScenarioBrowser'
 import {
+  BASE_TRAITS,
   DEFAULT_TRAIT_BUDGET,
   MAX_ROSTER,
   MIN_ROSTER,
   ROSTER_POOL,
+  balancedCharacter,
+  resolveTeams,
   buildCustomCharacter,
   buildSetupConfiguration,
   deriveCapabilitySpreads,
@@ -48,6 +57,7 @@ export interface QuickStartCardProps {
     readonly config: Configuration
     readonly templateSetLabel: string
     readonly autoResume: boolean
+    readonly initialSpeed?: SpeedMultiplier
   }) => void
 }
 
@@ -99,12 +109,14 @@ function buildCapabilityConfig(
 export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const setup = useContext(SetupContext)
   const initialDraft = setup?.draft ?? null
-  const [rules, setRules] = useState<SetupRulesOverrides | undefined>(initialDraft?.rules)
+  const [rules, setRules] = useState<SetupRulesOverrides | undefined>(
+    setup?.initialScenarioId ? undefined : initialDraft?.rules,
+  )
   const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>(
     initialDraft?.templateSetId ?? 'course',
   )
   const [scenarioId, setScenarioId] = useState<ScenarioId>(
-    initialDraft?.scenarioId ?? 'obstacle-course',
+    setup?.initialScenarioId ?? initialDraft?.scenarioId ?? 'obstacle-course',
   )
   const [characters, setCharacters] = useState<CharacterTemplate[]>(() =>
     initialDraft
@@ -119,7 +131,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     const base = initialDraft ? [...initialDraft.customTraits] : []
     const existing = new Set(base.map((trait) => trait.id))
     for (const trait of setup?.importedTraits ?? []) {
-      if (!existing.has(trait.id)) {
+      if (!existing.has(trait.id) && base.length + BASE_TRAITS.length < LIMITS.traits) {
         base.push(trait)
         existing.add(trait.id)
       }
@@ -136,6 +148,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     if (importedTraits && importedTraits.length > 0) {
       const existing = new Set(customTraits.map((trait) => trait.id))
       const additions = importedTraits.filter((trait) => !existing.has(trait.id))
+        .slice(0, Math.max(0, LIMITS.traits - BASE_TRAITS.length - customTraits.length))
       if (additions.length > 0) {
         setCustomTraits([...customTraits, ...additions])
         setRosterCustomized(true)
@@ -143,7 +156,8 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     }
   }
   const [budgetMode, setBudgetMode] = useState<TraitBudgetMode>(
-    initialDraft?.budgetMode ?? { mode: 'unrestricted' },
+    setup?.initialScenarioId === 'custom-sandbox' ? { mode: 'unrestricted' }
+      : initialDraft?.budgetMode ?? { mode: 'unrestricted' },
   )
   const [randomizeOrder, setRandomizeOrder] = useState(initialDraft?.randomizeOrder ?? false)
   const [capabilityState, setCapabilityState] = useState<CapabilityEditorState>(
@@ -151,6 +165,8 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   )
   const [seedText, setSeedText] = useState(initialDraft?.seedText ?? String(DEFAULT_OBSTACLE_SEED))
   const [autoResume, setAutoResume] = useState(initialDraft?.autoResume ?? true)
+  const [initialSpeed, setInitialSpeed] = useState<SpeedMultiplier>(initialDraft?.initialSpeed ?? 1)
+  const [teamAssignments, setTeamAssignments] = useState<Readonly<Record<string, string>>>(initialDraft?.teamAssignments ?? {})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [launchMessage, setLaunchMessage] = useState<string | null>(null)
 
@@ -170,6 +186,8 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       capabilityState,
       seedText,
       autoResume,
+      initialSpeed,
+      teamAssignments,
       rules,
     })
   }, [
@@ -186,23 +204,29 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     capabilityState,
     seedText,
     autoResume,
+    initialSpeed,
+    teamAssignments,
     rules,
   ])
 
   const rosterPool = useMemo(() => {
     const seen = new Set(ROSTER_POOL.map((character) => character.id))
-    return [...ROSTER_POOL, ...customCharacters.filter((character) => !seen.has(character.id))]
-  }, [customCharacters])
+    const pool = [...ROSTER_POOL, ...customCharacters.filter((character) => !seen.has(character.id))]
+    return budgetMode.mode === 'equal' ? pool.map(c => balancedCharacter(c, budgetMode.budget)) : pool
+  }, [customCharacters, budgetMode])
 
   const selectedSet = getTemplateSet(templateSetId)
   const scenario = getScenario(scenarioId)
   const curated = getCuratedScenario(scenario.curatedId ?? 'obstacle-course')
   const defaults = SCENARIO_EXTENSIONS_BY_ID[scenario.modeId ?? 'obstacle-course']
-  const limit = rules?.tickLimit === undefined ? scenario.tickLimit : rules.tickLimit
+  const limit = rules?.unlimited ? null : rules?.tickLimit === undefined ? scenario.tickLimit : rules.tickLimit
+  const teamMode = (rules?.primaryMode ?? curated.ruleset.primaryMode) === 'teamObjective'
+  const teams = resolveTeams(characters, teamAssignments, curated.ruleset.teams)
   const parsedSeed = parseSeedInput(seedText)
   const effectiveSeed = parsedSeed ?? DEFAULT_OBSTACLE_SEED
 
-  const catalog = useMemo(() => resolveTraitCatalog(customTraits), [customTraits])
+  const catalog = useMemo(() => budgetMode.mode === 'equal' ? BUILTIN_TRAITS :
+    resolveTraitCatalog(customTraits), [budgetMode, customTraits])
   const customTraitIds = useMemo(
     () => new Set(customTraits.map((trait) => trait.id)),
     [customTraits],
@@ -226,6 +250,13 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     ? selectedCharacterId
     : (characters[0]?.id ?? null)
 
+  const active = characters.find(c => c.id === activeCharacterId) ?? characters[0]!
+  const previewCapabilities = useMemo(() => {
+    const ids = rosterPool.map(c => c.id)
+    return resolveCharacterCapabilities(ids, buildCapabilityConfig(capabilityState, ids))
+  }, [rosterPool, capabilityState])
+  const activeValues = capabilitySpreads.capabilities[active.id]!
+
   const clearFeedback = () => {
     if (errorMessage) setErrorMessage(null)
     if (launchMessage) setLaunchMessage(null)
@@ -241,6 +272,8 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const handleTemplateSet = (id: CourseTemplateSetId) => {
     setRules(undefined)
     setTemplateSetId(id)
+    setTeamAssignments({})
+    if (id === 'presets') setCapabilityState(previous => ({ ...previous, mode: 'equal' }))
     setRosterCustomized(false)
     const set = getTemplateSet(id)
     applyRoster(set.characters)
@@ -259,6 +292,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       const next = getScenario(id)
       applyRoster(scenarioRoster(next.rosterSource))
       if (next.rosterSource === 'presets') {
+        setCapabilityState(previous => ({ ...previous, mode: 'equal' }))
         setTemplateSetId('presets')
         setBudgetMode({ mode: 'equal', budget: DEFAULT_TRAIT_BUDGET })
       } else {
@@ -278,6 +312,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     setRosterCustomized(false)
     setCapabilityState(INITIAL_CAPABILITY_EDITOR)
     setRandomizeOrder(false)
+    setTeamAssignments({})
     applyRoster(scenarioRoster(next.rosterSource))
     if (next.rosterSource === 'presets') {
       setTemplateSetId('presets')
@@ -298,23 +333,51 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     if (!result.ok) {
       return { ok: false, message: result.message }
     }
-    setCustomCharacters((previous) => [...previous, result.character])
+    const added = budgetMode.mode === 'equal'
+      ? balancedCharacter(result.character, budgetMode.budget) : result.character
+    setCustomCharacters((previous) => [...previous, added])
     setRosterCustomized(true)
     clearFeedback()
     if (characters.length < MAX_ROSTER) {
       setCharacters((previous) =>
         previous.some((character) => character.id === result.character.id)
           ? previous
-          : [...previous, result.character])
+          : [...previous, added])
       setSelectedCharacterId(result.character.id)
-      const budgetNote = budgetMode.mode === 'equal' && budgetMode.budget > 1
-        ? ' Switch Trait budget mode to Unrestricted (or lower the budget to 1) before launching with 1 trait.'
-        : ''
-      return { ok: true, message: `Added "${result.character.name}" to the roster.${budgetNote}` }
+      return { ok: true, message: `Added "${added.name}" to the roster.` }
     }
     return {
       ok: true,
       message: `Saved "${result.character.name}" to the pool. Uncheck one agent first (max ${MAX_ROSTER}) to include it.`,
+    }
+  }
+
+  const handleCreateCharacterFull = (candidate: CharacterTemplate) => {
+    const existingIds = new Set([
+      ...rosterPool.map((character) => character.id),
+      ...characters.map((character) => character.id),
+    ])
+    if (existingIds.has(candidate.id)) {
+      return { ok: false, message: `Character ID "${candidate.id}" already exists.` }
+    }
+    const parsed = CharacterTemplateSchema.safeParse(candidate)
+    if (!parsed.success) {
+      return { ok: false, message: parsed.error.issues[0]?.message ?? 'Invalid character configuration.' }
+    }
+    const added = budgetMode.mode === 'equal'
+      ? balancedCharacter(parsed.data, budgetMode.budget)
+      : parsed.data
+    setCustomCharacters((previous) => [...previous, added])
+    setRosterCustomized(true)
+    clearFeedback()
+    if (characters.length < MAX_ROSTER) {
+      setCharacters((previous) => [...previous, added])
+      setSelectedCharacterId(added.id)
+      return { ok: true, message: `Added "${added.name}" to the roster.` }
+    }
+    return {
+      ok: true,
+      message: `Saved "${added.name}" to the pool. Uncheck one agent first (max ${MAX_ROSTER}) to include it.`,
     }
   }
 
@@ -338,8 +401,6 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       return { ok: false, message: issue?.message ?? 'Invalid character name or color.' }
     }
     setCharacters((previous) =>
-      previous.map((character) => (character.id === characterId ? parsed.data : character)))
-    setCustomCharacters((previous) =>
       previous.map((character) => (character.id === characterId ? parsed.data : character)))
     setRosterCustomized(true)
     clearFeedback()
@@ -402,8 +463,6 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     setRosterCustomized(true)
     setCharacters((previous) =>
       previous.map((character) => character.id === updated.id ? updated : character))
-    setCustomCharacters((previous) =>
-      previous.map((character) => character.id === updated.id ? updated : character))
     clearFeedback()
   }
 
@@ -429,7 +488,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
     setRosterCustomized(true)
     setCustomTraits((previous) => previous.filter((trait) => trait.id !== traitId))
     const fallbackTraitId = catalog.find((trait) => trait.id !== traitId)?.id
-    setCharacters((previous) => previous.map((character) => {
+    const removeTrait = (character: CharacterTemplate) => {
       if (!character.traits.some((entry) => entry.traitId === traitId)) return character
       const remaining = character.traits.filter((entry) => entry.traitId !== traitId)
       let next: CharacterTemplate = { ...character, traits: remaining }
@@ -439,7 +498,9 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       return budgetMode.mode === 'equal' && next.traits.length > 0
         ? fitCharacterToBudget(next, budgetMode.budget)
         : next
-    }))
+    }
+    setCharacters(previous => previous.map(removeTrait))
+    setCustomCharacters(previous => previous.map(removeTrait))
     clearFeedback()
   }
 
@@ -454,18 +515,49 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   }
 
   const handleBudgetModeChange = (nextMode: TraitBudgetMode) => {
+    if (nextMode.mode === 'equal' && characters.some(c => c.traits.some(t => customTraitIds.has(t.traitId)))) {
+      setErrorMessage('Save your builds and remove custom traits from active characters before switching to Balanced.')
+      return
+    }
     setRosterCustomized(true)
     setBudgetMode(nextMode)
     if (nextMode.mode === 'equal') {
-      setCharacters((previous) => previous.map((character) =>
-        character.traits.length >= nextMode.budget
-          ? fitCharacterToBudget(character, nextMode.budget)
-          : character))
+      setCapabilityState(previous => ({ ...previous, mode: 'equal' }))
+      setCharacters(previous => previous.map(c => balancedCharacter(c, nextMode.budget)))
     }
     clearFeedback()
   }
 
-  const handleQuickStart = () => {
+  const handleCopy = (build: CharacterBuild) => {
+    if (characters.length >= MAX_ROSTER) throw new Error('The roster is full.')
+    const additions = checkBuild(build, budgetMode, activeValues, catalog)
+    const copy = copyCharacter(build.character, rosterPool)
+    if (additions.length) setCustomTraits(previous => [...previous, ...additions])
+    setCustomCharacters(previous => [...previous, copy])
+    setCharacters(previous => [...previous, copy])
+    if (budgetMode.mode === 'unrestricted') {
+      setCapabilityState(previous => ({
+        ...previous, mode: 'configured',
+        perCharacter: { ...previous.perCharacter, [copy.id]: build.capabilities },
+      }))
+    }
+    setSelectedCharacterId(copy.id)
+    setRosterCustomized(true)
+    clearFeedback()
+    return `Added ${copy.name} to the roster.`
+  }
+
+  const resetCharacter = () => {
+    const original = rosterPool.find(c => c.id === active.id)
+    if (original) handleChangeCharacter(original)
+    setCapabilityState(previous => {
+      const perCharacter = { ...previous.perCharacter }
+      delete perCharacter[active.id]
+      return { ...previous, perCharacter }
+    })
+  }
+
+  const handleQuickStart = (lab = false) => {
     const seed = parseSeedInput(seedText)
     if (seed === null) {
       setErrorMessage('Enter a whole-number seed between 0 and 4294967295.')
@@ -487,6 +579,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       randomizeOrder,
       capabilityConfig,
       pristineTemplateSet,
+      ...(teamMode ? { teamAssignments } : {}),
       rulesOverrides: rules,
     })
     if (!result.ok) {
@@ -501,6 +594,10 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       config = withRules(result.config, result.ruleset, result.extensions)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Invalid scenario rules.')
+      return
+    }
+    if (lab && setup?.openLab) {
+      setup.openLab(config)
       return
     }
     recordLaunchContext({
@@ -521,7 +618,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
       scenarioName: scenario.name,
     })
     const launch = setup?.launch ?? onLaunch
-    launch({ config, templateSetLabel: result.templateSetLabel, autoResume })
+    launch({ config, templateSetLabel: result.templateSetLabel, autoResume, initialSpeed })
   }
 
   const handleOneClickDemo = () => {
@@ -569,7 +666,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-teal-800">
-              Worker-backed arena
+              Prepare your run
             </p>
             <h2 id="quick-start-heading" className="mt-1 font-serif text-3xl tracking-tight text-stone-900">
               {scenario.name}
@@ -579,7 +676,7 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleOneClickDemo}
@@ -587,9 +684,12 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
             >
               One-click demo
             </button>
+            {setup?.openLab && <button type="button" className="rounded-xl border border-teal-700 px-4 py-3 text-sm font-semibold text-teal-900 hover:bg-teal-50" onClick={() => handleQuickStart(true)}>
+              Test in lab
+            </button>}
             <button
               type="button"
-              onClick={handleQuickStart}
+              onClick={() => handleQuickStart()}
               className="rounded-xl border border-teal-800 bg-teal-800 px-6 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
             >
               Quick Start
@@ -671,6 +771,16 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
               />
             </label>
 
+            <label className="flex flex-col gap-1 text-xs font-medium text-stone-600">
+              Starting speed
+              <select value={initialSpeed} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5"
+                onChange={event => {
+                  const speed = Number(event.target.value)
+                  if (isSpeedMultiplier(speed)) setInitialSpeed(speed)
+                }}>
+                {SPEED_MULTIPLIERS.map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+              </select>
+            </label>
             <label className="flex items-center gap-2 pb-1.5 text-xs font-medium text-stone-700">
               <input
                 type="checkbox"
@@ -690,23 +800,24 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           {characters.map((character, idx) => (
             <li
               key={character.id}
-              className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-stone-800"
+              className="inline-flex max-w-full items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-stone-800"
             >
               <span
                 aria-hidden="true"
                 className="size-3 rounded-full border border-stone-900/50"
                 style={{ backgroundColor: character.color }}
               />
-              <span>{character.name}</span>
+              <span className="min-w-0 break-all">{character.name}</span>
               <span className="font-mono text-[10px] text-stone-500">L{idx + 1}</span>
             </li>
           ))}
         </ul>
 
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-3">
           <RosterEditor
             characters={characters}
             pool={rosterPool}
+            capabilities={previewCapabilities}
             catalog={catalog}
             selectedCharacterId={activeCharacterId}
             rosterCustomized={rosterCustomized}
@@ -717,8 +828,44 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
               clearFeedback()
             }}
             onCreateCharacter={handleCreateCharacter}
+            onCreateCharacterFull={handleCreateCharacterFull}
+            budgetMode={budgetMode}
             onUpdateCharacter={handleUpdateCharacter}
             onResetDefaults={handleResetDefaults}
+          />
+          <BuildLibrary current={createBuild(active, activeValues, customTraits, budgetMode.mode)}
+            onCopy={handleCopy} onReset={resetCharacter} atMax={characters.length >= MAX_ROSTER} />
+          {teamMode && <fieldset className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+            <legend className="px-1 text-sm font-bold">Squads</legend>
+            <div className="flex flex-wrap gap-3">
+              {characters.map(character => <label key={character.id} className="flex min-w-0 flex-col gap-1 text-xs">
+                Team for {character.name}
+                <select className="rounded-lg border border-teal-300 bg-white p-2"
+                  value={teams.find(t => t.memberTemplateIds.includes(character.id))?.id}
+                  onChange={event => {
+                    setTeamAssignments({ ...teamAssignments, [character.id]: event.target.value })
+                    setRosterCustomized(true)
+                    clearFeedback()
+                  }}>
+                  {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </select>
+              </label>)}
+            </div>
+          </fieldset>}
+          <CharacterPreview character={active} catalog={catalog} values={activeValues} />
+          <TraitEditor
+            characters={characters}
+            catalog={catalog}
+            selectedCharacterId={activeCharacterId}
+            budgetMode={budgetMode}
+            customTraitIds={customTraitIds}
+            onSelectCharacter={(id) => {
+              setSelectedCharacterId(id)
+              clearFeedback()
+            }}
+            onChangeCharacter={handleChangeCharacter}
+            onChangeBudgetMode={handleBudgetModeChange}
+            onApplySeededMix={handleApplySeededMix}
           />
           <div className="flex flex-col gap-3">
             <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-medium text-stone-700">
@@ -737,7 +884,9 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
             <CapabilitySettingsPanel
               characters={characters}
               state={capabilityState}
+              balanced={budgetMode.mode === 'equal'}
               onChange={(next) => {
+                setRosterCustomized(true)
                 setCapabilityState(next)
                 clearFeedback()
               }}
@@ -753,29 +902,20 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           percent={capabilityPercent}
         />
 
-        <TraitEditor
-          characters={characters}
-          catalog={catalog}
-          selectedCharacterId={activeCharacterId}
-          budgetMode={budgetMode}
-          customTraitIds={customTraitIds}
-          onSelectCharacter={(id) => {
-            setSelectedCharacterId(id)
-            clearFeedback()
-          }}
-          onChangeCharacter={handleChangeCharacter}
-          onChangeBudgetMode={handleBudgetModeChange}
-          onApplySeededMix={handleApplySeededMix}
-        />
-
-        <CustomTraitBuilder
+        {budgetMode.mode === 'unrestricted' && <CustomTraitBuilder
           catalog={catalog}
           customTraits={customTraits}
           onAddTrait={handleAddTrait}
           onRemoveTrait={handleRemoveCustomTrait}
-        />
+        />}
 
         <FairnessIndicators indicators={fairness} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium">{scenario.name} · {characters.length} characters · {initialSpeed}×</p>
+          <button type="button" onClick={() => handleQuickStart()} className="rounded-xl bg-teal-800 px-5 py-3 text-sm font-bold text-white">
+            Start simulation
+          </button>
+        </div>
 
         {errorMessage && (
           <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">

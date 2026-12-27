@@ -304,6 +304,7 @@ test('saved ui-settings survive v2 offline reload without clobbering legacy prof
   await expect(page.getByRole('status')).toHaveText('Saved locally')
   await page.getByRole('checkbox', { name: 'Reduced motion' }).check()
   await expect((await page.reload())?.fromServiceWorker()).toBe(true)
+  await button(page, 'Play Simulation').click()
   await expect(page.getByRole('heading', { name: 'Focused trait weights' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Reduced motion' })).toBeChecked()
 })

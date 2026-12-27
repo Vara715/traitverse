@@ -321,7 +321,9 @@ export class CaptureCompositor {
     )
 
     const focusTarget = computeActionFocusTarget(
-      input.frame,
+      input.viewMode === 'knowledge' && input.frame
+        ? { agents: input.frame.agents.filter(agent => agent.id === input.selectedAgentId) }
+        : input.frame,
       bounds,
       input.selectedAgentId,
       input.layoutId,
@@ -364,7 +366,7 @@ export class CaptureCompositor {
       if (input.viewMode === 'knowledge') {
         const set = new Set<string>()
         for (const obs of observations) {
-          if (obs.subject.startsWith('object:')) {
+          if (obs.source.type === 'sight' && obs.tick === selectedSnapAgent?.lastDecision?.tick && obs.subject.startsWith('object:')) {
             set.add(obs.subject)
           }
         }
@@ -376,7 +378,7 @@ export class CaptureCompositor {
         ctx,
         input.frame,
         input.getTrail,
-        input.showTrails,
+        input.showTrails && (input.viewMode !== 'knowledge' || input.selectedAgentId !== null),
         input.viewMode === 'knowledge' ? input.selectedAgentId : null,
         input.selectedAgentId,
         scale,
@@ -429,7 +431,9 @@ export class CaptureCompositor {
     ctx.restore()
 
     // Draw layout-native frame HUD inside safe zones (outside the central action window).
-    this.drawPresentationOverlay(ctx, width, height, input)
+    const hideOverview = input.viewMode === 'knowledge' &&
+      !input.frame?.agents.some(agent => agent.id === input.selectedAgentId)
+    this.drawPresentationOverlay(ctx, width, height, hideOverview ? { ...input, actionOverlay: null } : input)
     ctx.restore()
   }
 
@@ -502,6 +506,17 @@ export class CaptureCompositor {
       const cy = y + h / 2
 
       ctx.save()
+      if (visibleIds) {
+        ctx.fillStyle = style.fill
+        ctx.globalAlpha = 0.18
+        ctx.fillRect(x, y, w, h)
+        ctx.globalAlpha = 0.8
+        ctx.strokeStyle = style.stroke
+        ctx.lineWidth = 1.6
+        ctx.strokeRect(x, y, w, h)
+        ctx.restore()
+        continue
+      }
       if (obj.kind === 'wall') {
         if (obj.active) {
           ctx.fillStyle = style.fill
@@ -903,16 +918,7 @@ export class CaptureCompositor {
     const latestBySpeaker = new Map<AgentId, DialogueBubble>()
     for (const bubble of raw) {
       if (frame.tick < bubble.tick || frame.tick >= bubble.expiresAtTick) continue
-      if (viewMode === 'knowledge') {
-        if (!selectedId) continue
-        if (
-          bubble.speakerId !== selectedId &&
-          bubble.recipientId !== selectedId &&
-          bubble.recipientId !== null
-        ) {
-          continue
-        }
-      }
+      if (viewMode === 'knowledge' && bubble.speakerId !== selectedId) continue
       const prev = latestBySpeaker.get(bubble.speakerId)
       if (!prev || bubble.tick >= prev.tick) {
         latestBySpeaker.set(bubble.speakerId, bubble)

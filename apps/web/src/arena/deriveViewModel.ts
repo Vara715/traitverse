@@ -17,7 +17,6 @@ import {
   CAPABILITY_KEYS,
   DEFAULT_CAPABILITY_VALUE,
 } from '@traitverse/content/characters/index'
-import { getLaunchContextForRoster } from '../setup/launchContext'
 import { selectFirstGoalCrossings, selectRunResult } from '../simulation-client/index'
 import type {
   CommandRejection,
@@ -366,15 +365,16 @@ function deriveAgentCapabilities(
   rawId: string,
   config: Configuration,
 ): AgentCapabilityProfile {
-  const context = getLaunchContextForRoster(config.characters.map((character) => character.id))
-  const values = context?.capabilitiesByCharacterId[rawId]
-  const sharedBaseline = context?.capabilityConfig.shared
+  const profiles = config.runtime?.capabilitiesByCharacterId
+  const values = profiles?.[rawId]
+  const equal = config.characters.every(character => CAPABILITY_KEYS.every(key =>
+    (profiles?.[character.id]?.[key] ?? DEFAULT_CAPABILITY_VALUE) === (values?.[key] ?? DEFAULT_CAPABILITY_VALUE)))
   return {
-    mode: context?.capabilityMode ?? 'equal',
-    source: context ? 'setup' : 'default',
+    mode: equal ? 'equal' : 'configured',
+    source: values ? 'setup' : 'default',
     rows: CAPABILITY_KEYS.map((key) => {
       const value = values?.[key] ?? DEFAULT_CAPABILITY_VALUE
-      const baseline = sharedBaseline?.[key] ?? DEFAULT_CAPABILITY_VALUE
+      const baseline = equal ? value : DEFAULT_CAPABILITY_VALUE
       return {
         key,
         label: CAPABILITY_LABELS[key] ?? key,
@@ -589,7 +589,7 @@ export const UNAVAILABLE_RUNTIME_FIELDS: readonly { readonly field: string; read
   },
   {
     field: 'Trust scores & private alliances',
-    reason: 'Trust values are internal; relationship rows summarize only report observations that were actually recorded.',
+    reason: 'Relationship rows here summarize recorded reports. The final character report uses separate social telemetry.',
   },
 ] as const
 

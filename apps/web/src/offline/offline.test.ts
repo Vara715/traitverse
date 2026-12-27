@@ -26,12 +26,17 @@ interface MockCache {
   keys(): Promise<Request[]>
 }
 
-function createServiceWorkerHarness(files: ReadonlyMap<string, { body: string; contentType: string }>) {
+function createServiceWorkerHarness(
+  files: ReadonlyMap<string, { body: string; contentType: string }>,
+  scopePath = '/',
+) {
   const cachesMap = new Map<string, MockCache>()
   const listeners = new Map<string, Array<(event: unknown) => void>>()
   let offline = false
   let skipWaitingCalled = false
   let clientsClaimed = false
+  const scopeUrl = `${ORIGIN}${scopePath}`
+  const swUrl = `${scopeUrl}sw.js`
 
   const openCache = (name: string): MockCache => {
     let existing = cachesMap.get(name)
@@ -82,8 +87,8 @@ function createServiceWorkerHarness(files: ReadonlyMap<string, { body: string; c
   }
 
   const selfObj = {
-    location: new URL(`${ORIGIN}/sw.js`),
-    registration: { scope: SCOPE },
+    location: new URL(swUrl),
+    registration: { scope: scopeUrl },
     clients: {
       async claim() {
         clientsClaimed = true
@@ -265,6 +270,28 @@ describe('offline asset discovery and service worker', () => {
     expect(navResponse?.status).toBe(200)
     expect(await navResponse?.text()).toBe(built.html)
 
+    // Long share-URL navigation (> 2,048 chars hash fragment) must still serve cached index.html offline.
+    const longShareNav = {
+      method: 'GET',
+      mode: 'navigate',
+      url: `${ORIGIN}/#scenario=v1.${'A'.repeat(3200)}`,
+      headers: new Headers(),
+    } as unknown as Request
+    const longShareResponse = await harness.dispatchFetch(longShareNav)
+    expect(longShareResponse?.status).toBe(200)
+    expect(await longShareResponse?.text()).toBe(built.html)
+
+    // Oversized navigation URLs above the fragment ceiling and oversized asset fetches remain rejected.
+    const oversizedNav = {
+      method: 'GET',
+      mode: 'navigate',
+      url: `${ORIGIN}/#scenario=v1.${'A'.repeat(70000)}`,
+      headers: new Headers(),
+    } as unknown as Request
+    expect(await harness.dispatchFetch(oversizedNav)).toBeUndefined()
+    const oversizedAsset = await harness.dispatchFetch(new Request(`${ORIGIN}/assets/${'a'.repeat(2100)}.js`))
+    expect(oversizedAsset).toBeUndefined()
+
     const workerRequest = new Request(`${ORIGIN}${built.workerPath}`, { method: 'GET' })
     const workerResponse = await harness.dispatchFetch(workerRequest)
     expect(workerResponse?.status).toBe(200)
@@ -385,5 +412,19 @@ describe('offline asset discovery and service worker', () => {
     })
     expect(registered).toEqual([{ scriptUrl: '/traitverse/sw.js', scope: '/traitverse/' }])
     handle.dispose()
+
+    // Service worker under /traitverse/ discovers subpath mapDeps and rejects sibling scopes.
+    const subFiles = new Map<string, { body: string; contentType: string }>([
+      ['/traitverse/index.html', { body: '<script type="module" src="/traitverse/assets/index-1.js"></script>', contentType: 'text/html' }],
+      ['/traitverse/assets/index-1.js', { body: 'const deps=["/traitverse/assets/lazy-2.js","/traitverse2/assets/leak.js"]', contentType: 'application/javascript' }],
+      ['/traitverse/assets/lazy-2.js', { body: 'export const ok = true', contentType: 'application/javascript' }],
+      ['/traitverse2/assets/leak.js', { body: 'export const leak = true', contentType: 'application/javascript' }],
+    ])
+    const subHarness = createServiceWorkerHarness(subFiles, '/traitverse/')
+    await subHarness.dispatch('install', {})
+    const subStatus = await subHarness.sendMessage({ type: 'GET_CACHE_STATUS' }) as { cachedUrls: string[] }
+    expect(subStatus.cachedUrls).toContain(`${subScope}index.html`)
+    expect(subStatus.cachedUrls).toContain(`${subScope}assets/lazy-2.js`)
+    expect(subStatus.cachedUrls).not.toContain(`${ORIGIN}/traitverse2/assets/leak.js`)
   })
 })

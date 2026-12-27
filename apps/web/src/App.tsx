@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import type { Configuration } from '@traitverse/schema/index'
-import { Lineup } from './Lineup'
+import { GameIcon } from './app/GameHome'
 import { QuickStartCard } from './app/QuickStartCard'
 import { ArenaWorkspace } from './arena/ArenaWorkspace'
 import { chooseProfile, usePreference } from './preferences'
@@ -13,7 +13,23 @@ interface ActiveRun {
   readonly autoResume: boolean
 }
 
-export function App() {
+export type SetupSection = 'play' | 'workshop' | 'scenarios'
+
+function reveal(section: SetupSection) {
+  const target = document.getElementById(section)
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'start' })
+}
+
+export function App({ section = 'play', onSection }: {
+  section?: SetupSection
+  onSection?: (section: SetupSection) => void
+}) {
+  useEffect(() => {
+    if (section === 'play') return
+    const frame = requestAnimationFrame(() => reveal(section))
+    return () => cancelAnimationFrame(frame)
+  }, [section])
   const { profile, status } = usePreference()
   const [activeRun, setActiveRun] = useState<ActiveRun | null>(null)
   const mix = traitMix(profile)
@@ -30,16 +46,22 @@ export function App() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-12 sm:py-16">
-      <header className="mb-10 border-b border-stone-300 pb-5 text-lg font-bold">Traitverse</header>
-      <h1 className="font-serif text-5xl tracking-tight">Sandbox setup</h1>
-      <p className="mt-3 text-stone-600">
-        Launch the obstacle course right away or explore a profile and starting lineup below.
-      </p>
+    <main id="play" tabIndex={-1} className="mx-auto max-w-6xl px-3 py-6 sm:px-6">
+      <h1 className="mb-4 font-serif text-4xl">Prepare your simulation</h1>
+      <nav className="setup-nav" aria-label="Simulation setup">
+        {(['play', 'workshop', 'scenarios'] as const).map(key => (
+          <button type="button" key={key} aria-current={section === key ? 'location' : undefined}
+            onClick={() => { onSection?.(key); reveal(key) }}>
+            <GameIcon name={key} />
+            {key === 'play' ? 'Launch' : key === 'workshop' ? 'Workshop' : 'Scenarios'}
+          </button>
+        ))}
+      </nav>
 
       <QuickStartCard onLaunch={(payload) => setActiveRun(payload)} />
 
-      <Lineup />
+      <h2 className="mt-10 text-xl font-bold">Profile explorer</h2>
+      <p className="text-sm">Compare example trait weights here. The workshop controls the characters in your run.</p>
 
       <fieldset className="mt-8" disabled={status === 'Loading' || status === 'Saving'}>
         <legend className="mb-2 font-semibold">Profile</legend>

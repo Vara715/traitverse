@@ -113,13 +113,14 @@ describe('capability settings and launch validation', () => {
       scenarioId: 'obstacle-course',
       seed: 20261220,
       characters: PRESET_CHARACTERS,
-      budgetMode: { mode: 'equal', budget: DEFAULT_TRAIT_BUDGET },
+      budgetMode: { mode: 'unrestricted' },
       capabilityConfig: pruned,
     })
     expect(built.ok).toBe(true)
     if (built.ok) {
       expect(built.config.scenario.width).toBe(OBSTACLE_COURSE_MAP.width)
       expect(built.capabilitiesByCharacterId.mara?.moveSpeed).toBe(0.8)
+      expect(built.config.runtime?.capabilitiesByCharacterId?.mara?.moveSpeed).toBe(0.8)
     }
   })
 
