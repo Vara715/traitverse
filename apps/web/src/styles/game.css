@@ -1,0 +1,100 @@
+:root {
+  --ink: #133d42;
+  --pine: #066f60;
+  --paper: #f8f6ec;
+  --line: #ceded6;
+  --display: ui-rounded, 'Trebuchet MS', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --lift: 0 4px 0 #173e4830;
+}
+
+button:enabled, select:enabled, input[type="color"]:enabled { cursor: pointer }
+:focus-visible { outline: 3px solid #275bad; outline-offset: 4px }
+.game-shell { min-height: 100svh; background: var(--paper); color: var(--ink); font-family: var(--display) }
+.game-shell .font-serif { font-family: var(--display); font-weight: 850; letter-spacing: -.035em }
+.game-shell :is(h1,h2,h3) { text-wrap: balance }
+.game-shell :where(button, input, select, textarea) { max-width: 100% }
+.game-shell :where(button) { transition: background-color .16s, box-shadow .16s, transform .16s }
+.game-shell button:enabled:active { transform: translateY(2px) }
+.game-shell :is(.border-stone-300,.border-stone-200) { border-color: var(--line) }
+.game-shell :is(.bg-teal-800,.bg-teal-700) { background: var(--pine) }
+.game-shell .text-stone-500 { color: #52665f }
+.game-shell [id] { scroll-margin-top: 7rem }
+.game-header { background: #fffff9; border-bottom: 1px solid var(--line) }
+.game-header > div { max-width: 76rem; margin: auto; display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding: .8rem 1.25rem; flex-wrap: wrap }
+.game-brand { display: flex; align-items: center; gap: .5rem; font-size: 1.45rem; font-weight: 950; letter-spacing: -.06em }
+.game-brand::before { content: ''; width: 1.2rem; height: 1.2rem; border: 2px solid; border-radius: 50%; background: #ffc750; box-shadow: inset 0 -4px #ed9744, 6px -3px #47c1ad; margin-right: .25rem }
+.game-header nav, .setup-nav { display: flex; flex-wrap: wrap; gap: .25rem }
+.game-header nav button, .setup-nav button { padding: .55rem .7rem; border-radius: .75rem; font-size: .83rem; font-weight: 700 }
+.game-header nav button:hover, .setup-nav button:hover { background: #d2f3df }
+.game-header nav button[aria-current], .setup-nav button[aria-current] { background: var(--ink); color: white }
+.setup-nav { position: sticky; top: .3rem; z-index: 10; padding: .35rem; background: #fffffa; width: fit-content; border: 1px solid var(--line); border-radius: 1rem; box-shadow: var(--lift) }
+.setup-nav button { display: flex; align-items: center; gap: .5rem }
+.setup-nav svg { width: 1.05rem }
+#play { scroll-margin-top: .5rem }
+#play > section { overflow: visible }
+#play > section > div:first-of-type { border-radius: 1rem 1rem 0 0 }
+
+.game-home {
+  min-height: 100svh;
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 14% 33%, #efffdc 0%, #c5f5de 32%, transparent 67%),
+    linear-gradient(155deg, #b5eee3 0%, #78dcd8 59%, #50c3cd 100%);
+}
+.game-home::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(ellipse 18px 3px at 10% 15%, #f3ffff70 90%, transparent),
+    radial-gradient(ellipse 8px 2px at 72% 72%, #f3ffff80 90%, transparent);
+  background-size: 168px 117px, 143px 155px;
+}
+.home-tools { position: absolute; top: clamp(1rem,4vw,2.5rem); right: 5vw; z-index: 1 }
+.home-tools button { display: flex; align-items: center; gap: .6rem; padding: .65rem 1rem; font-size: .9rem; font-weight: 800; background: #fffff5b8; border: 2px solid var(--ink); border-radius: 2rem; box-shadow: 0 3px var(--ink) }
+.home-tools svg { width: 1.2rem }
+.home-layout { width: min(94%, 92rem); margin: auto; padding: 6rem 0; display: grid; align-items: center; grid-template-columns: 43% 57% }
+.home-menu { position: relative; z-index: 1; padding-left: 3vw }
+.home-menu h1 { color: var(--ink); font-size: clamp(4.3rem, 7.7vw, 7.7rem); font-weight: 1000; letter-spacing: -.085em; line-height: 1.05; text-shadow: 0 .045em 0 #fffbe8; transform: rotate(-3deg); width: fit-content }
+.home-menu h1 span { color: #078171 }
+.home-menu > p { margin: 1.5rem 0 2rem; font-size: clamp(.94rem, 1.32vw, 1.3rem); font-weight: 650; max-width: 28em; line-height: 1.5; letter-spacing: -.018em }
+.home-menu nav { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem .9rem; max-width: 34rem }
+.home-menu button { display: flex; align-items: center; gap: .65rem; min-height: 4.1rem; padding: .8rem 1rem; border: 2.5px solid var(--ink); border-radius: 1.2rem; background: #fffcf0; color: var(--ink); font-weight: 800; text-align: left; letter-spacing: -.025em; font-size: clamp(.91rem,1.16vw,1.13rem); line-height: 1.18; box-shadow: 0 5px var(--ink), inset 0 -4px #223e4211 }
+.home-menu button svg { flex-shrink: 0; color: #107f72 }
+.home-menu .play-game { grid-column: 1 / -1; justify-content: center; gap: 1rem; background: #ffcd50; min-height: 4.8rem; font-size: clamp(1.4rem,2.1vw,2rem); font-weight: 900; box-shadow: 0 5px var(--ink), inset 0 -6px #ed9b36, inset 0 4px #ffe899 }
+.home-menu .play-game svg { color: inherit }
+.home-menu :is(.scenarios,.sandbox) svg { color: #2f72ab }
+.home-menu :is(.experiments,.workshop) svg { color: #8153b1 }
+.home-menu .achievements svg { color: #b66717 }
+.game-home button:hover { transform: translateY(-3px); box-shadow: 0 8px var(--ink), inset 0 -4px #223e4211 }
+.game-home button:active { box-shadow: 0 2px var(--ink) }
+.home-island { width: 100%; overflow: visible }
+.island-runner { animation: island-hop 2.4s ease-in-out infinite }
+@keyframes island-hop { 0%, 55%, 100% { transform: translateY(0) } 68% { transform: translateY(-9px) } 85% { transform: translateY(-2px) } }
+@media (max-width: 880px) {
+  .home-layout { grid-template-columns: 1fr; width: min(92%, 34rem); padding: 4.8rem 0 2.2rem; position: relative }
+  .home-menu { padding: 0; text-align: center }
+  .home-menu h1 { font-size: clamp(3.6rem, 15vw, 5.4rem); margin: auto }
+  .home-menu > p { margin: 1rem auto 0; padding-bottom: min(52vw, 18rem); font-size: .96rem }
+  .home-island { position: absolute; width: min(74vw,25rem); top: clamp(11rem, calc(7.8rem + 15vw), 13.5rem); left: 50%; transform: translateX(-50%); pointer-events: none }
+  .home-menu nav { gap: .8rem .7rem }
+  .home-menu button { padding: .55rem .75rem; min-height: 3.5rem; border-radius: 1rem }
+  .home-menu .play-game { min-height: 4rem }
+  .home-tools button { padding: .35rem .85rem }
+}
+@media (max-width: 580px) {
+  .setup-nav { gap: 0; width: 100%; justify-content: space-evenly }
+  .setup-nav button { font-size: .77rem; padding: .6rem .4rem }
+  .setup-nav svg { display: none }
+  .game-header nav button { padding: .38rem .5rem; font-size: .77rem }
+  .home-menu button { font-size: .84rem; gap: .5rem; padding: .55rem }
+  .home-menu button svg { width: 1.25rem }
+}
+.game-shell[data-motion="reduced"] *, .game-shell[data-motion="reduced"] *::before { animation: none !important; transition: none !important }
+@media (prefers-reduced-motion: reduce) {
+  .game-shell *, .game-shell *::before { animation: none !important; transition: none !important }
+}
+.map-preview { display: block; width: 100%; max-height: 14rem; background: #d7f2de; border-radius: .9rem; margin: .55rem 0 .85rem }
+.scenario-card { display: flex; flex-direction: column; gap: .2rem; font-size: .875rem }
+.scenario-card > span { width: 100% }
+.scenario-card[aria-checked=true] { box-shadow: 0 0 0 2px var(--pine), 0 5px var(--pine); background: #e8fff3 }
+.scenario-card:hover { transform: translateY(-2px); border-color: var(--pine) }
+.scenario-card .map-preview { margin-top: 0; max-height: 11rem }

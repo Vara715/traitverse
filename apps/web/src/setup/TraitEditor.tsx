@@ -1,3 +1,4 @@
+import { fitTraitsToBudget, movePoints } from './allocation'
 import { useId, useMemo } from 'react'
 import type { CharacterTemplate, TraitDefinition } from '@traitverse/schema/index'
 import type { TraitBudgetMode } from '@traitverse/content/characters/index'
@@ -6,6 +7,8 @@ import {
   DEFAULT_TRAIT_BUDGET,
   characterTraitTotal,
 } from './setupModel'
+
+export { fitTraitsToBudget }
 
 export interface TraitEditorProps {
   readonly characters: readonly CharacterTemplate[]
@@ -17,55 +20,6 @@ export interface TraitEditorProps {
   readonly onChangeCharacter: (character: CharacterTemplate) => void
   readonly onChangeBudgetMode: (mode: TraitBudgetMode) => void
   readonly onApplySeededMix: (scope: 'selected' | 'all') => void
-}
-
-function clampUnit(value: number): number {
-  return Math.max(0, Math.min(1, value))
-}
-
-/**
- * Fit existing trait assignments to an equal budget using capped proportional scaling.
- * Entries are capped at 1.0; if the budget exceeds the entry count, every entry is 1.0.
- */
-export function fitTraitsToBudget(
-  traits: CharacterTemplate['traits'],
-  budget: number,
-): CharacterTemplate['traits'] {
-  if (traits.length === 0) return traits
-  const target = Math.max(0, Math.min(budget, traits.length))
-  const currentTotal = traits.reduce((sum, entry) => sum + Math.max(0, entry.intensity), 0)
-  if (Math.abs(currentTotal - target) <= BUDGET_EPSILON && traits.every((entry) => entry.intensity <= 1)) {
-    return traits
-  }
-  const original = traits.map((entry) => Math.max(0, Math.min(1, entry.intensity)))
-  const result = traits.map((entry, index) => ({ ...entry, intensity: original[index]! }))
-  if (target <= BUDGET_EPSILON) {
-    for (const entry of result) entry.intensity = 0
-    return result
-  }
-  let remaining = target
-  let free = result.map((_, index) => index)
-  while (free.length > 0 && remaining > BUDGET_EPSILON) {
-    const weightSum = free.reduce((sum, index) => sum + original[index]!, 0)
-    const weights = free.map((index) => (weightSum > BUDGET_EPSILON ? original[index]! : 1))
-    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-    const startRemaining = remaining
-    let capped = false
-    for (let i = 0; i < free.length; i += 1) {
-      const index = free[i]!
-      const share = (startRemaining * weights[i]!) / totalWeight
-      if (share >= 1 - BUDGET_EPSILON) {
-        result[index]!.intensity = 1
-        remaining -= 1
-        capped = true
-      } else {
-        result[index]!.intensity = clampUnit(share)
-      }
-    }
-    if (!capped) break
-    free = free.filter((index) => result[index]!.intensity < 1 - BUDGET_EPSILON)
-  }
-  return result
 }
 
 export function TraitEditor({
@@ -99,24 +53,10 @@ export function TraitEditor({
 
   const setAssignment = (traitId: string, nextIntensity: number) => {
     if (!activeCharacter) return
-    const existing = activeCharacter.traits.find((entry) => entry.traitId === traitId)
-    if (existing) {
-      onChangeCharacter({
-        ...activeCharacter,
-        traits: activeCharacter.traits.map((entry) =>
-          entry.traitId === traitId
-            ? { ...entry, intensity: clampUnit(nextIntensity) }
-            : entry),
-      })
-      return
-    }
-    if (nextIntensity <= 0) return
+    if (nextIntensity <= 0 && !assignmentMap.has(traitId)) return
     onChangeCharacter({
       ...activeCharacter,
-      traits: [
-        ...activeCharacter.traits,
-        { traitId, intensity: clampUnit(nextIntensity) },
-      ],
+      traits: movePoints(activeCharacter.traits, traitId, nextIntensity, budget),
     })
   }
 
@@ -154,7 +94,9 @@ export function TraitEditor({
             Trait sliders
           </h4>
           <p className="mt-0.5 text-[11px] text-stone-500">
-            Adjust included intensities in [0, 1]. The same trait catalog feeds preview, agents, and validation.
+            One full trait costs one point. Adding intensity changes the relative influence of the others.
+            Balanced mode shares spare points across the other traits and keeps capabilities equal.
+            Sandbox unlocks custom modifiers and individual capabilities.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -203,8 +145,8 @@ export function TraitEditor({
             }}
             className="min-w-40 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus-visible:outline-2 focus-visible:outline-teal-700"
           >
-            <option value="unrestricted">Unrestricted intensities</option>
-            <option value="equal">Equal budget per agent</option>
+            <option value="unrestricted">Sandbox · unrestricted</option>
+            <option value="equal">Balanced · equal points</option>
           </select>
         </label>
 
@@ -214,12 +156,12 @@ export function TraitEditor({
             <input
               type="number"
               min={0}
-              max={64}
+              max={catalog.length}
               step={0.25}
               value={budgetMode.budget}
               onChange={(event) => {
                 const next = Number(event.target.value)
-                if (!Number.isFinite(next) || next < 0) return
+                if (!Number.isFinite(next) || next < 0 || next > catalog.length) return
                 onChangeBudgetMode({ mode: 'equal', budget: next })
               }}
               className="w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs text-stone-900 tabular-nums focus-visible:outline-2 focus-visible:outline-teal-700"
@@ -239,7 +181,7 @@ export function TraitEditor({
               />
               <span className="font-semibold text-stone-900">{activeCharacter.name}</span>
               <span className="font-mono text-[10px] text-stone-500">{activeCharacter.id}</span>
-              <span className="tabular-nums">Trait total {total.toFixed(2)}</span>
+              <span className="tabular-nums">{total.toFixed(2)} points allocated</span>
               {budget !== null && (
                 <span
                   className={`rounded-full border px-1.5 py-0.5 font-semibold tabular-nums ${
@@ -279,10 +221,12 @@ export function TraitEditor({
             className="mt-2.5 grid max-h-80 gap-x-4 gap-y-1.5 overflow-y-auto rounded-lg border border-stone-200 p-2 sm:grid-cols-2"
           >
             {catalog.map((trait) => {
+              const label = trait.id === 'hard-work' && budget === null ? 'Hard Work (preset)' : trait.name
               const included = assignmentMap.has(trait.id)
               const intensity = assignmentMap.get(trait.id) ?? 0
               const isCustom = customTraitIds.has(trait.id)
-              const canToggle = included ? activeCharacter.traits.length > 1 : true
+              const canToggle = !included || (activeCharacter.traits.length > 1 &&
+                (budget === null || activeCharacter.traits.length - 1 >= budget))
               return (
                 <div
                   key={trait.id}
@@ -294,7 +238,7 @@ export function TraitEditor({
                     type="checkbox"
                     checked={included}
                     disabled={!canToggle}
-                    aria-label={`Include ${trait.name} for ${activeCharacter.name}`}
+                    aria-label={`Include ${label} for ${activeCharacter.name}`}
                     onChange={(event) => setIncluded(trait.id, event.target.checked)}
                     className="mt-0.5 size-3.5 accent-teal-800"
                   />
@@ -307,7 +251,7 @@ export function TraitEditor({
                           style={{ backgroundColor: trait.color }}
                         />
                         <span className={`truncate ${included ? 'font-medium text-stone-800' : 'text-stone-500'}`}>
-                          {trait.name}
+                          {label}
                         </span>
                         {isCustom && (
                           <span className="rounded border border-teal-300 bg-teal-50 px-1 text-[9px] font-semibold uppercase tracking-wide text-teal-900">
@@ -326,10 +270,11 @@ export function TraitEditor({
                       step={0.05}
                       value={intensity}
                       disabled={!included && !canToggle}
-                      aria-label={`${activeCharacter.name} ${trait.name} intensity`}
+                      aria-label={`${activeCharacter.name} ${label} intensity`}
                       onChange={(event) => setAssignment(trait.id, Number(event.target.value))}
                       className="mt-1 w-full accent-teal-800"
                     />
+                    <p className="mt-1 text-[11px] leading-snug text-stone-600">{trait.description}</p>
                   </div>
                 </div>
               )

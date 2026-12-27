@@ -268,8 +268,8 @@ export function AgentInspector({
           </div>
           <p className="mt-1 text-[10px] leading-relaxed text-stone-500">
             {agent.capabilities.source === 'setup'
-              ? 'Loaded from the setup launch context for this roster; changes are setup-time only and not recorded in Snapshot V1. Row deltas compare each value with the shared baseline.'
-              : 'No setup launch context recorded for this roster; showing the equal 50% default baseline. Capability changes during a run are not exposed.'}
+              ? 'Starting abilities from this run’s configuration. Individual overrides are compared with the neutral 50% baseline.'
+              : 'This character started with the default 50% in each ability. Practice gains appear in the learning report.'}
           </p>
           <ul className="mt-2 grid gap-1">
             {agent.capabilities.rows.map((row) => (

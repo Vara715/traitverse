@@ -199,3 +199,115 @@ describe('movement and random streams', () => {
     expect(world.next()).not.toBe(a.next())
   })
 })
+
+const neutralAbilities = {
+  moveSpeed: 0.5, maxEnergy: 0.5, perceptionRange: 0.5, puzzleProficiency: 0.5,
+  interactionSkill: 0.5, planningCapacity: 0.5, learningCapacity: 0.5, memoryCapacity: 0.5,
+}
+
+describe('workshop profiles and run-scoped adaptation', () => {
+  const profile = (overrides: Partial<typeof neutralAbilities> = {}, adaptive = false) =>
+    parseConfiguration({ ...configuration(), runtime: {
+      version: 1, adaptive, capabilitiesByCharacterId: { ada: { ...neutralAbilities, ...overrides } },
+    } })
+
+  it('rejects partial, nonfinite, out-of-range, extended and unassigned profiles', () => {
+    for (const invalid of [
+      { ada: { moveSpeed: 1 } },
+      { ada: { ...neutralAbilities, moveSpeed: Infinity } },
+      { ada: { ...neutralAbilities, learningCapacity: -0.01 } },
+      { ada: { ...neutralAbilities, interactionSkill: 1.01 } },
+      { ada: { ...neutralAbilities, unknown: 1 } },
+      { missing: neutralAbilities },
+    ]) {
+      expect(() => parseConfiguration({ ...configuration(),
+        runtime: { version: 1, capabilitiesByCharacterId: invalid } })).toThrow()
+    }
+  })
+
+  it('leaves canonical events and physical positions unchanged for neutral inputs', () => {
+    const original = createSimulation(configuration())
+    const neutral = createSimulation(profile())
+    for (let tick = 0; tick < 200; tick++) {
+      original.step()
+      neutral.step()
+      expect(neutral.events()).toEqual(original.events())
+    }
+    expect(neutral.snapshot()).toEqual(original.snapshot())
+  })
+
+  it('changes sight and speed independently without revealing distant goals', () => {
+    const near = createSimulation(profile({ perceptionRange: 0 }))
+    const quick = createSimulation(profile({ moveSpeed: 1 }))
+    const slow = createSimulation(profile({ moveSpeed: 0 }))
+    near.step()
+    const observations = near.snapshot().agents.map(a => a.lastDecision!.observations.map(o => o.subject))
+    expect(observations[0]).not.toContain('object:exit')
+    expect(observations[1]).toContain('object:exit')
+    for (let i = 0; i < 20; i++) { quick.step(); slow.step() }
+    expect(quick.snapshot().agents[0]!.position.x).toBeGreaterThan(slow.snapshot().agents[0]!.position.x)
+    expect(quick.snapshot().agents[1]!.position).toEqual(slow.snapshot().agents[1]!.position)
+  })
+
+  it('charges the scored energy fraction during execution', () => {
+    const cost = 0.15
+    const config = profile({ maxEnergy: 1 })
+    const sim = createSimulation(parseConfiguration({ ...config,
+      actions: config.actions.map(action => ({ ...action, energyCost: cost })) }))
+    sim.step()
+    const [ada, sol] = sim.snapshot().agents
+    expect(ada!.energy).toBeCloseTo(1 - cost / 1.25)
+    expect(sol!.energy).toBeCloseTo(1 - cost)
+    const chosen = ada!.lastDecision!.alternatives.find(a => a.actionId === ada!.lastDecision!.selected)
+    expect(chosen?.feasible && chosen.factors.cost).toBeCloseTo(-0.12 * (0.8 * cost / 1.25 + 0.2 / 30))
+  })
+
+  it('weighs unexplored space against known progress across seeds without fixing a winner', () => {
+    const checkpoint = { ...goal, id: 'post', kind: 'checkpoint' as const, position: { x: 8, y: 0 } }
+    const base = configuration(60, [goal, checkpoint])
+    const opening = (seed: number, curiosity: number, perceptionRange: number) => {
+      const sim = createSimulation(parseConfiguration({
+        ...base, seed,
+        traits: [{ ...base.traits[0], modifiers: [
+          { dimension: 'planning', value: -curiosity }, { dimension: 'curiosity', value: curiosity },
+        ] }],
+        runtime: { version: 1, adaptive: true,
+          capabilitiesByCharacterId: { ada: { ...neutralAbilities, perceptionRange } } },
+      }))
+      sim.step()
+      return sim.snapshot().agents[0]!.lastDecision!.selected
+    }
+    for (const seed of [0, 900, 20261220]) {
+      // Same character, starting slot and world. The exit lies beyond short sight.
+      expect(opening(seed, 1, 0)).toBe('explore')
+      expect(opening(seed, -1, 0)).toBe('walk')
+      expect(opening(seed, 1, 1)).toBe('walk')
+    }
+  })
+
+  it('replays adaptive movement exactly across seeds and resets learned changes', () => {
+    for (const seed of [0, 42, 0xffffffff]) {
+      const config = parseConfiguration({ ...profile({ moveSpeed: 0.65, learningCapacity: 0.8 }, true), seed })
+      const sim = createSimulation(config)
+      for (let tick = 0; tick < 40; tick++) sim.step()
+      const practice = sim.telemetry().learningByAgent['agent:ada']!.practice
+      expect(practice.baseCapabilities.values.moveSpeed).toBe(0.65)
+      expect(practice.effectiveCapabilities.values.moveSpeed).toBeGreaterThan(0.65)
+      expect(practice.totalGain).toBeLessThanOrEqual(practice.maxTotalRunGain)
+      const replay = parseReplay(JSON.stringify(sim.serializeReplay()))
+      const restored = createSimulation(configuration())
+      restored.restore(replay)
+      sim.events()
+      for (let tick = 0; tick < 40; tick++) { sim.step(); restored.step() }
+      expect(restored.events()).toEqual(sim.events())
+      expect(restored.snapshot()).toEqual(sim.snapshot())
+      expect(restored.telemetry()).toEqual(sim.telemetry())
+      sim.reset('run:fresh')
+      expect(sim.telemetry().learningByAgent['agent:ada']!.practice.totalGain).toBe(0)
+      const fresh = createSimulation(config, 'run:fresh')
+      for (let tick = 0; tick < 40; tick++) { sim.step(); fresh.step() }
+      expect(sim.snapshot()).toEqual(fresh.snapshot())
+      expect(sim.events()).toEqual(fresh.events())
+    }
+  })
+})

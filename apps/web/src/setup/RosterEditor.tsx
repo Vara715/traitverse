@@ -1,4 +1,9 @@
 import { useState } from 'react'
+import type { CapabilityValues, TraitBudgetMode } from '@traitverse/content/characters/index'
+import { EQUAL_DEFAULT_CAPABILITIES } from '@traitverse/content/characters/index'
+import { CharacterCard } from './CharacterCard'
+import { buildConceptCharacter } from './conceptBuilder'
+import { useEffectiveReducedMotion } from '../settings/settingsStore'
 import type { CharacterTemplate, TraitDefinition } from '@traitverse/schema/index'
 import {
   MAX_ROSTER,
@@ -11,13 +16,16 @@ import {
 export interface RosterEditorProps {
   readonly characters: readonly CharacterTemplate[]
   readonly pool?: readonly CharacterTemplate[]
-  readonly catalog?: readonly TraitDefinition[]
+  readonly catalog: readonly TraitDefinition[]
+  readonly capabilities: Readonly<Record<string, CapabilityValues>>
   readonly selectedCharacterId: string | null
   readonly rosterCustomized?: boolean
   readonly onCountChange: (count: number) => void
   readonly onToggleCharacter: (characterId: string, checked: boolean) => void
   readonly onSelectCharacter: (characterId: string) => void
   readonly onCreateCharacter?: (draft: CustomCharacterDraft) => { readonly ok: boolean; readonly message?: string }
+  readonly onCreateCharacterFull?: ((character: CharacterTemplate) => { readonly ok: boolean; readonly message?: string }) | undefined
+  readonly budgetMode?: TraitBudgetMode | undefined
   readonly onUpdateCharacter?: (
     characterId: string,
     patch: { readonly name: string; readonly color: string },
@@ -31,21 +39,24 @@ const COUNT_OPTIONS = Array.from(
 )
 
 const DEFAULT_CUSTOM_COLOR = '#e11d48'
-const BUILTIN_IDS = new Set(ROSTER_POOL.map((character) => character.id))
 
 export function RosterEditor({
   characters,
   pool = ROSTER_POOL,
-  catalog = [],
+  catalog,
+  capabilities,
   selectedCharacterId,
   rosterCustomized = false,
   onCountChange,
   onToggleCharacter,
   onSelectCharacter,
   onCreateCharacter,
+  onCreateCharacterFull,
+  budgetMode = { mode: 'unrestricted' },
   onUpdateCharacter,
   onResetDefaults,
 }: RosterEditorProps) {
+  const reducedMotion = useEffectiveReducedMotion()
   const selectedIds = new Set(characters.map((character) => character.id))
   const atMin = characters.length <= MIN_ROSTER
   const atMax = characters.length >= MAX_ROSTER
@@ -60,6 +71,9 @@ export function RosterEditor({
   const [newIntensity, setNewIntensity] = useState(1)
   const [createError, setCreateError] = useState<string | null>(null)
   const [createStatus, setCreateStatus] = useState<string | null>(null)
+  const [conceptName, setConceptName] = useState('')
+  const [conceptText, setConceptText] = useState('')
+  const [conceptFeedback, setConceptFeedback] = useState<{ readonly ok: boolean; readonly text: string } | null>(null)
 
   const [prevActiveKey, setPrevActiveKey] = useState(
     activeCharacter ? `${activeCharacter.id}:${activeCharacter.name}:${activeCharacter.color}` : '',
@@ -101,6 +115,42 @@ export function RosterEditor({
     setNewId('')
   }
 
+  const handleConceptCreate = () => {
+    if (!onCreateCharacterFull) return
+    const built = buildConceptCharacter({ name: conceptName, description: conceptText, budgetMode })
+    if (!built.ok) {
+      setConceptFeedback({ ok: false, text: built.message })
+      return
+    }
+    const existing = new Set([...pool.map(item => item.id), ...characters.map(item => item.id)])
+    let candidateId = built.draft.id
+    if (existing.has(candidateId)) {
+      for (let suffix = 2; suffix < 1000; suffix += 1) {
+        const nextId = `${built.draft.id.slice(0, 48 - String(suffix).length - 1)}-${suffix}`
+        if (!existing.has(nextId)) {
+          candidateId = nextId
+          break
+        }
+      }
+    }
+    const added = onCreateCharacterFull({
+      id: candidateId,
+      name: built.draft.name,
+      color: built.draft.color,
+      traits: built.draft.traits,
+    })
+    setConceptFeedback({
+      ok: added.ok,
+      text: added.ok
+        ? `${added.message ?? `Added "${built.draft.name}".`} Matched: ${built.matchedKeywords.join(', ')} → ${built.summary}.`
+        : (added.message ?? 'Could not add generated character.'),
+    })
+    if (added.ok) {
+      setConceptName('')
+      setConceptText('')
+    }
+  }
+
   const handleRename = () => {
     if (!onUpdateCharacter || !activeCharacter) return
     const result = onUpdateCharacter(activeCharacter.id, { name: editName, color: editColor })
@@ -110,8 +160,24 @@ export function RosterEditor({
     })
   }
 
+  const card = (character: CharacterTemplate) => {
+    const included = selectedIds.has(character.id)
+    return (
+      <CharacterCard key={character.id} active={character.id === selectedCharacterId} character={character}
+        catalog={catalog} values={capabilities[character.id] ?? EQUAL_DEFAULT_CAPABILITIES}
+        included={included} disabled={included ? atMin : atMax}
+        onToggle={checked => {
+          onToggleCharacter(character.id, checked)
+          if (checked) onSelectCharacter(character.id)
+        }}
+        onEdit={() => {
+          onSelectCharacter(character.id)
+          document.getElementById('build-preview')?.focus()
+        }} />
+    )
+  }
   return (
-    <section aria-labelledby="roster-editor-heading" className="rounded-xl border border-stone-200 bg-white p-3">
+    <section id="workshop" tabIndex={-1} data-reduced-motion={reducedMotion} aria-labelledby="roster-editor-heading" className="rounded-xl border border-stone-200 bg-white p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 id="roster-editor-heading" className="text-sm font-semibold text-stone-900">
@@ -152,76 +218,22 @@ export function RosterEditor({
         </p>
       )}
 
-      <div
-        role="group"
-        aria-label="Available roster pool"
-        className="mt-2.5 grid max-h-56 gap-1.5 overflow-y-auto rounded-lg border border-stone-200 bg-stone-50 p-2 sm:grid-cols-2"
-      >
-        {pool.map((candidate) => {
-          const checked = selectedIds.has(candidate.id)
-          const disabled = checked ? atMin : atMax
-          const isCustom = !BUILTIN_IDS.has(candidate.id)
-          return (
-            <label
-              key={candidate.id}
-              className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs ${
-                checked
-                  ? 'border-teal-700/40 bg-white text-stone-900'
-                  : 'border-transparent text-stone-600 hover:border-stone-200 hover:bg-white'
-              } ${disabled ? 'opacity-55' : ''}`}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={disabled}
-                  aria-label={`Include ${candidate.name} in roster`}
-                  onChange={(event) => {
-                    onToggleCharacter(candidate.id, event.target.checked)
-                    if (event.target.checked) onSelectCharacter(candidate.id)
-                  }}
-                  className="size-3.5 shrink-0 accent-teal-800"
-                />
-                <span
-                  aria-hidden="true"
-                  className="size-3 shrink-0 rounded-full border border-stone-900/40"
-                  style={{ backgroundColor: candidate.color }}
-                />
-                <span className="truncate font-medium">{candidate.name}</span>
-                {isCustom && (
-                  <span className="rounded border border-teal-300 bg-teal-50 px-1 text-[9px] font-semibold uppercase tracking-wide text-teal-900">
-                    Custom
-                  </span>
-                )}
-                <span className="truncate font-mono text-[10px] text-stone-500">{candidate.id}</span>
-              </span>
-              <button
-                type="button"
-                aria-label={`Edit traits for ${candidate.name}`}
-                disabled={!checked}
-                onClick={(event) => {
-                  event.preventDefault()
-                  onSelectCharacter(candidate.id)
-                }}
-                aria-pressed={candidate.id === selectedCharacterId}
-                className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                  candidate.id === selectedCharacterId
-                    ? 'border-teal-800 bg-teal-800 text-white'
-                    : 'border-stone-300 bg-white text-stone-700 disabled:opacity-40'
-                }`}
-              >
-                Traits
-              </button>
-            </label>
-          )
-        })}
+      <div role="group" aria-label="Available roster pool">
+        <div className="tv-characters">{characters.map(card)}</div>
+        <details>
+          <summary className="rounded-lg bg-teal-50 px-3 py-2 text-sm">
+            Browse reserves and presets · {pool.length - selectedIds.size} available
+          </summary>
+          <div className="tv-characters">{pool.filter(c => !selectedIds.has(c.id)).map(card)}</div>
+        </details>
       </div>
-      <p className="mt-1.5 text-[10px] text-stone-500">
-        {selectedIds.size} included · check a template to add it, uncheck to remove it, or pick “Traits” to edit its sliders.
+      <p className="mt-2 text-xs text-stone-600">
+        Select a checkmark to release a slot. High and low compare each character’s own traits.
+        Bias values describe starting tendencies, and speed and sight show capability levels.
       </p>
 
       {onUpdateCharacter && activeCharacter && (
-        <div className="mt-2.5 rounded-lg border border-stone-200 bg-stone-50 p-2.5">
+        <div id="build-preview" tabIndex={-1} className="mt-2.5 scroll-mt-28 rounded-lg border border-stone-200 bg-stone-50 p-2.5">
           <p className="text-[11px] font-semibold text-stone-800">
             Rename or recolor selected ({activeCharacter.id})
           </p>
@@ -362,6 +374,63 @@ export function RosterEditor({
           {createStatus && (
             <p role="status" className="mt-1.5 text-[10px] font-medium text-emerald-900">
               {createStatus}
+            </p>
+          )}
+        </details>
+      )}
+
+      {onCreateCharacterFull && (
+        <details className="mt-2.5 rounded-lg border border-stone-200 bg-stone-50 p-2.5">
+          <summary className="cursor-pointer text-[11px] font-semibold text-stone-800">
+            Describe a character (local, offline)
+          </summary>
+          <p className="mt-1 text-[10px] leading-relaxed text-stone-500">
+            Maps plain-text keywords locally to the six fictional built-in traits using no external AI or network.
+            Respects the active {budgetMode.mode === 'equal' ? `Balanced (${budgetMode.budget.toFixed(2)} pts)` : 'Sandbox'} budget.
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <label className="flex flex-col gap-1 text-[10px] font-medium text-stone-600">
+              Name (optional)
+              <input
+                type="text"
+                value={conceptName}
+                placeholder="Vera"
+                onChange={event => {
+                  setConceptName(event.target.value)
+                  setConceptFeedback(null)
+                }}
+                className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900 focus-visible:outline-2 focus-visible:outline-teal-700"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[10px] font-medium text-stone-600 sm:col-span-2">
+              Concept description
+              <input
+                type="text"
+                value={conceptText}
+                placeholder="Calm strategic planner who is cooperative and reliable"
+                onChange={event => {
+                  setConceptText(event.target.value)
+                  setConceptFeedback(null)
+                }}
+                className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900 focus-visible:outline-2 focus-visible:outline-teal-700"
+              />
+            </label>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleConceptCreate}
+              className="rounded-lg border border-teal-800 bg-teal-800 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-teal-700"
+            >
+              Generate character
+            </button>
+          </div>
+          {conceptFeedback && (
+            <p
+              role={conceptFeedback.ok ? 'status' : 'alert'}
+              className={`mt-1.5 text-[10px] font-medium ${conceptFeedback.ok ? 'text-emerald-900' : 'text-rose-800'}`}
+            >
+              {conceptFeedback.text}
             </p>
           )}
         </details>

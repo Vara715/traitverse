@@ -87,8 +87,18 @@ const generation = z.object({
   configFingerprint: digest, consentFingerprint: digest.nullable(), createdAt: z.string().datetime(),
 }).strict()
 
+// Persist the resolved template values, so replay and headless workers never
+// depend on a workshop's current selection or local settings.
+const characterCapabilities = z.object({
+  moveSpeed: UnitSchema, maxEnergy: UnitSchema, perceptionRange: UnitSchema,
+  puzzleProficiency: UnitSchema, interactionSkill: UnitSchema, planningCapacity: UnitSchema,
+  learningCapacity: UnitSchema, memoryCapacity: UnitSchema,
+}).strict()
+
 const options = z.object({
   version: z.literal(1), ruleset: ruleset.optional(), extensions: extensions.optional(),
+  capabilitiesByCharacterId: z.record(id, characterCapabilities).optional(),
+  adaptive: flag.optional(),
   generation: generation.optional(),
   emergence: z.array(z.object({
     trait: TraitDefinitionSchema,

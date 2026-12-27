@@ -2,13 +2,13 @@ import type { ActionDefinition, AgentId, Configuration, DecisionRecord, RunId, S
 import type { DecisionEvidence } from '../decision/evidence'
 import { createAgentLearningState, DEFAULT_EMERGENCE_REGISTRY, parseEmergenceRegistry } from '../learning'
 import type { AgentLearningState } from '../learning'
-import { createBeliefState } from '../memory/beliefs'
+import { createBeliefState, defaultBeliefConfig } from '../memory/beliefs'
 import type { BeliefState } from '../memory/beliefs'
 import type { PlannedRoute, StuckState } from '../navigation'
 import { createStuckState } from '../navigation/stuck'
 import { createPersonalityConfig } from '../personality/config'
 import { computeEffectiveDimensionsFromTraits } from '../personality/formula'
-import type { CharacterPersonalityConfig, DimensionVector } from '../personality/types'
+import type { CapabilityValues, CharacterPersonalityConfig, DimensionVector } from '../personality/types'
 import type { PlanningDecision } from '../planning'
 import { distanceToRect, solid } from '../physics/movement'
 import type { Body } from '../physics/movement'
@@ -23,6 +23,7 @@ export interface Actor extends Body {
   id: AgentId
   stats: Stats
   dimensions: DimensionVector
+  abilities: CapabilityValues
   personalityConfig: CharacterPersonalityConfig
   learning: AgentLearningState
   random: RandomStream
@@ -30,7 +31,7 @@ export interface Actor extends Body {
   remaining: number
   route: PlannedRoute | null
   stuck: StuckState
-  lastFailure: { tick: number; actionId: string; reason: string } | null
+  lastFailure: { tick: number; actionId: string; reason: string; targetId?: string | null } | null
   failedAction: string | null
   failures: Map<string, number>
   cooldown: Map<string, number>
@@ -97,9 +98,11 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
       throw new RangeError('Insufficient start clearance for ' + character.id)
     }
     const id: AgentId = `agent:${character.id}`
+    const profiles = config.runtime?.capabilitiesByCharacterId
     const personalityConfig = createPersonalityConfig({
       template: character,
       catalog: config.traits,
+      ...(profiles && Object.hasOwn(profiles, character.id) ? { capabilities: profiles[character.id]! } : {}),
       budgetMode: { mode: 'unrestricted' },
     })
     const learning = createAgentLearningState(personalityConfig, runId, {
@@ -110,10 +113,18 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
       } : undefined,
     })
     const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog: config.traits }).values
+    const retention = 0.5 + personalityConfig.capabilities.values.memoryCapacity
+    const memory = defaultBeliefConfig({ maxGridCells: 1024 })
     actors.push({ id, position: { ...position }, radius, velocity: { x: 0, y: 0 },
       stats: { energy: 1, morale: 0.5, focus: 0.5, confidence: 0.5 }, dimensions,
-      personalityConfig, learning,
-      random: RandomStream.named(config.seed, id), memory: createBeliefState(id, width, height, { maxGridCells: 1024 }),
+      personalityConfig, learning, abilities: personalityConfig.capabilities.values,
+      random: RandomStream.named(config.seed, id),
+      memory: createBeliefState(id, width, height, {
+        ...memory,
+        objectHalfLifeTicks: Math.round(memory.objectHalfLifeTicks * retention),
+        cellHalfLifeTicks: Math.round(memory.cellHalfLifeTicks * retention),
+        agentHalfLifeTicks: Math.round(memory.agentHalfLifeTicks * retention),
+      }),
       remaining: 0, route: null, stuck: createStuckState(), failedAction: null, lastFailure: null, failures: new Map(),
       cooldown: new Map(), experience: new Map(), inspected: new Map(), visited: new Set(), lastAction: null,
       lastActionTargetId: null, lastDecision: null, lastEvidence: null, lastPlanning: null, result: { status: 'active' } })

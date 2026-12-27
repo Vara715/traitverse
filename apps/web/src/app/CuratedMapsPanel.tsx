@@ -1,3 +1,4 @@
+import { MapPreview } from './MapPreview'
 import { curatedConfig } from './launch'
 import { useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
@@ -44,7 +45,7 @@ export function CuratedMapsPanel({
   return (
     <section
       aria-labelledby="curated-maps-heading"
-      className="mx-auto mt-10 max-w-4xl px-6 pb-16"
+      className="mx-auto mt-10 max-w-6xl px-3 pb-16 sm:px-6"
     >
       <div className="rounded-2xl border border-stone-300 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-end justify-between gap-2 border-b border-stone-200 pb-4">
@@ -114,6 +115,7 @@ export function CuratedMapsPanel({
                       {entry.map.width}×{entry.map.height} · {entry.configuration.characters.length} agents
                     </span>
                   </div>
+                  <MapPreview config={entry.configuration} />
                   <h3 className="mt-1 text-base font-bold text-stone-900">{entry.name}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">{entry.description}</p>
                   <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={`${entry.name} mechanics`}>

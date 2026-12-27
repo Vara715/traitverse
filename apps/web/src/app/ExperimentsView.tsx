@@ -2,84 +2,36 @@ import { curatedConfig } from './launch'
 import { useEffect, useRef, useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
-import { Run } from '@traitverse/core/simulation/run'
-import type { Configuration, RunId } from '@traitverse/schema/index'
+import type { Configuration } from '@traitverse/schema/index'
 import { aggregateExperiment, buildExperimentPlan } from '@traitverse/analytics'
-import type { ExperimentAggregate, ExperimentBatchProgress, ExperimentBatchResult } from '@traitverse/analytics/types'
+import type { ExperimentAggregate, ExperimentBatchProgress, ExperimentBatchResult, RunInsights } from '@traitverse/analytics/types'
 import { startExperimentBatch } from '../batch-worker/index'
 import type { ExperimentBatchController } from '../batch-worker/index'
 import { ExperimentsDashboard } from '../experiments/ExperimentsDashboard'
 import { formatNum, formatPct } from '../experiments/helpers'
 
 export interface ExperimentsViewProps {
+  readonly workshopConfig?: Configuration | null
   readonly initialScenarioId?: CuratedScenarioId | null | undefined
   readonly onOpenSetup?: (() => void) | undefined
-}
-
-interface TelemetryProbeSummary {
-  readonly seed: number
-  readonly endTick: number
-  readonly status: string
-  readonly finishedCount: number
-  readonly totalAgents: number
-  readonly coopGateOpen: boolean | null
-  readonly messagesSent: number
-  readonly messagesDelivered: number
-  readonly activeAlliances: number
-  readonly clueProvenanceCount: number
-  readonly puzzleSolved: boolean | null
-  readonly collectedResources: readonly string[]
-  readonly totalLearningEpisodes: number
 }
 
 interface PairComparisonState {
   readonly coopAggregate: ExperimentAggregate
   readonly soloAggregate: ExperimentAggregate
-  readonly coopProbe: TelemetryProbeSummary
-  readonly soloProbe: TelemetryProbeSummary
+  readonly coopProbe: RunInsights
+  readonly soloProbe: RunInsights
   readonly seedsLabel: string
   readonly rotations: number
 }
 
-function runTelemetryProbe(config: Configuration, seed: number): TelemetryProbeSummary {
-  const probeConfig: Configuration = { ...config, seed }
-  const run = new Run(probeConfig, `run:probe-${config.scenario.id}-${seed}` as RunId)
-  const limit = probeConfig.scenario.tickLimit ?? 2000
-  for (let i = 0; i < limit; i += 1) {
-    if (run.ended) break
-    run.step()
-    run.drain()
-  }
-  const snap = run.snapshot()
-  const telemetry = run.telemetry()
-  const gate = snap.objects.find((obj) => obj.id === 'object:coop_gate')
-  const northPuzzle = snap.objects.find((obj) => obj.id === 'object:puzzle_north')
-  const collectedResources = snap.objects
-    .filter((obj) => obj.kind === 'resource' && !obj.active)
-    .map((obj) => obj.id)
-    .sort()
-  const totalLearningEpisodes = Object.values(telemetry.learningByAgent).reduce(
-    (sum, item) => sum + item.episodicMemory.totalRecorded,
-    0,
-  )
-  return {
-    seed,
-    endTick: snap.tick,
-    status: snap.status,
-    finishedCount: snap.agents.filter((agent) => agent.result.status === 'finished').length,
-    totalAgents: snap.agents.length,
-    coopGateOpen: gate ? !gate.active : null,
-    messagesSent: telemetry.socialSummary.messagesSent,
-    messagesDelivered: telemetry.socialSummary.messagesDelivered,
-    activeAlliances: telemetry.socialSummary.activeAlliances.length,
-    clueProvenanceCount: telemetry.socialSummary.clueProvenanceCount,
-    puzzleSolved: northPuzzle ? !northPuzzle.active : null,
-    collectedResources,
-    totalLearningEpisodes,
-  }
+function sample(batch: ExperimentBatchResult): RunInsights {
+  const first = batch.orderedRecords[0]
+  if (!first?.insights) throw new Error(first?.error ?? 'The first run did not return final telemetry.')
+  return first.insights
 }
 
-export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsViewProps) {
+export function ExperimentsView({ initialScenarioId, onOpenSetup, workshopConfig }: ExperimentsViewProps) {
   const [selectedId, setSelectedId] = useState<CuratedScenarioId>(initialScenarioId ?? 'coop-gate')
   const [seedsText, setSeedsText] = useState('20261220-20261221')
   const [rotationCount, setRotationCount] = useState(1)
@@ -89,7 +41,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
     readonly scenarioName: string
     readonly result: ExperimentBatchResult
     readonly aggregate: ExperimentAggregate
-    readonly probe: TelemetryProbeSummary
+    readonly probe: RunInsights
   } | null>(null)
   const [pairResult, setPairResult] = useState<PairComparisonState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -108,7 +60,12 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
   const isBusy = runningLabel !== null
 
   const handleCancel = () => {
+    runGenerationRef.current += 1
     activeControllerRef.current?.cancel()
+    activeControllerRef.current = null
+    setRunningLabel(null)
+    setProgress(null)
+    setError('Batch cancelled.')
   }
 
   const handleRunCurated = async () => {
@@ -118,6 +75,9 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
     runGenerationRef.current = generation
     try {
       const boundedRotations = Math.max(1, Math.min(selectedScenario.configuration.scenario.starts.length, rotationCount))
+      if (selectedScenario.configuration.scenario.tickLimit === null) {
+        throw new Error('This course runs until stopped. Set a tick limit in setup, then choose Test in lab.')
+      }
       const plan = buildExperimentPlan({
         config: curatedConfig(selectedScenario),
         seeds: seedsText,
@@ -150,8 +110,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
         planned: plan.runCount,
         confidence: 0.95,
       })
-      const probeSeed = plan.seedSet[0] ?? selectedScenario.configuration.seed
-      const probe = runTelemetryProbe(curatedConfig(selectedScenario), probeSeed)
+      const probe = sample(result)
       setSingleResult({
         scenarioName: selectedScenario.name,
         result,
@@ -219,7 +178,6 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
       const soloBatch = await soloStarted.promise
       if (runGenerationRef.current !== generation) return
 
-      const probeSeed = coopPlan.seedSet[0] ?? coopScenario.configuration.seed
       setPairResult({
         coopAggregate: aggregateExperiment(coopBatch.orderedRecords, {
           planned: coopPlan.runCount,
@@ -229,8 +187,8 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
           planned: soloPlan.runCount,
           confidence: 0.95,
         }),
-        coopProbe: runTelemetryProbe(coopScenario.configuration, probeSeed),
-        soloProbe: runTelemetryProbe(soloScenario.configuration, probeSeed),
+        coopProbe: sample(coopBatch),
+        soloProbe: sample(soloBatch),
         seedsLabel: seedsText.trim(),
         rotations: boundedRotations,
       })
@@ -249,6 +207,9 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6">
+      <div className="rounded-2xl border border-stone-300 bg-white p-2 shadow-xs">
+        <ExperimentsDashboard workshopConfig={workshopConfig} onExit={onOpenSetup} />
+      </div>
       <section
         aria-labelledby="curated-batch-heading"
         className="rounded-2xl border border-stone-300 bg-white p-5 shadow-xs"
@@ -377,7 +338,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
                 </p>
               </div>
               <div className="rounded-lg border border-stone-200 bg-white p-2.5">
-                <p className="text-[10px] uppercase tracking-wide text-stone-500">Sample messages</p>
+                <p className="text-[10px] uppercase tracking-wide text-stone-500">Sample messages in history</p>
                 <p className="mt-0.5 font-mono text-sm font-bold text-stone-900 tabular-nums">
                   {singleResult.probe.messagesDelivered}/{singleResult.probe.messagesSent}
                 </p>
@@ -449,7 +410,7 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
                     <td className="px-3 py-1.5">{pairResult.soloProbe.puzzleSolved === null ? '—' : pairResult.soloProbe.puzzleSolved ? 'Yes' : 'No'}</td>
                   </tr>
                   <tr>
-                    <td className="px-3 py-1.5 font-sans text-stone-700">Resources collected</td>
+                    <td className="px-3 py-1.5 font-sans text-stone-700">Inactive resource nodes</td>
                     <td className="px-3 py-1.5 font-sans">{pairResult.coopProbe.collectedResources.join(', ') || 'None'}</td>
                     <td className="px-3 py-1.5 font-sans">{pairResult.soloProbe.collectedResources.join(', ') || 'None'}</td>
                   </tr>
@@ -465,9 +426,6 @@ export function ExperimentsView({ initialScenarioId, onOpenSetup }: ExperimentsV
         )}
       </section>
 
-      <div className="rounded-2xl border border-stone-300 bg-white p-2 shadow-xs">
-        {onOpenSetup ? <ExperimentsDashboard onExit={onOpenSetup} /> : <ExperimentsDashboard />}
-      </div>
     </div>
   )
 }

@@ -9,6 +9,10 @@ const CACHE_NAME = `${CACHE_PREFIX}v1`
 const MAX_PRECACHE_URLS = 128
 const MAX_DISCOVERY_DEPTH = 4
 const MAX_SCAN_BYTES = 8 * 1024 * 1024
+const MAX_ASSET_URL_LENGTH = 2048
+// Navigation URLs may carry compressed #scenario=v1. fragments (up to 64 KiB).
+// Query and hash are stripped before cache lookup; path length stays <= 2048.
+const MAX_NAVIGATE_URL_LENGTH = 65536 + MAX_ASSET_URL_LENGTH
 const ASSET_EXT_PATTERN = /\.(?:js|mjs|css|wasm|json|svg|png|webp|jpg|jpeg|ico|woff2?)$/i
 const JS_EXT_PATTERN = /\.(?:js|mjs)$/i
 
@@ -28,8 +32,10 @@ function getSwPathname() {
 }
 
 function normalizeSameOrigin(raw, baseUrl, stripSearch) {
-  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return null
+  const maxRawLength = stripSearch ? MAX_NAVIGATE_URL_LENGTH : MAX_ASSET_URL_LENGTH
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > maxRawLength) return null
   const rawPath = raw.split(/[?#]/, 1)[0] || ''
+  if (rawPath.length > MAX_ASSET_URL_LENGTH) return null
   if (/(?:^|\/)\.\.(?:\/|$)/.test(rawPath)) return null
   let base
   let resolved
@@ -41,9 +47,13 @@ function normalizeSameOrigin(raw, baseUrl, stripSearch) {
   }
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null
   if (resolved.origin !== base.origin) return null
+  const scopePrefix = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`
+  const scopeRoot = scopePrefix.length > 1 ? scopePrefix.slice(0, -1) : '/'
+  if (resolved.pathname !== scopeRoot && !resolved.pathname.startsWith(scopePrefix)) return null
   if (resolved.pathname === getSwPathname()) return null
   resolved.hash = ''
   if (stripSearch) resolved.search = ''
+  if (resolved.href.length > MAX_ASSET_URL_LENGTH) return null
   return resolved.href
 }
 
@@ -115,8 +125,8 @@ function extractBundleAssets(source, bundleUrl) {
     add(match[1] || match[2], bundleUrl)
   }
 
-  // Static relative/root asset paths inside bundles (e.g. Vite mapDeps arrays).
-  const assetPathRegex = /["']((?:\/|\.\.?\/)?assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?))["']/g
+  // Static relative/root/subpath asset paths inside bundles (e.g. Vite mapDeps arrays).
+  const assetPathRegex = /["']((?:\/[A-Za-z0-9._-]+)*\/assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?)|(?:\.\.?\/)?assets\/[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm|json|svg|png|webp|woff2?))["']/g
   while ((match = assetPathRegex.exec(source)) !== null) {
     const candidate = match[1]
     const base = candidate.startsWith('./') || candidate.startsWith('../') ? bundleUrl : scopeUrl

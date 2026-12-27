@@ -1,5 +1,25 @@
 # Handoff
 
+## V2 continuation pass · 2026-12-27 · Verification pending
+
+- **Changes completed** (see [docs/V2_DEVELOPMENT_PLAN.md](docs/V2_DEVELOPMENT_PLAN.md) for full detail):
+  - Fixed `apps/web/public/sw.js` offline long share-URL navigation reload (keeping `2,048`-char cap on asset fetches/writes and pathnames while accepting `#scenario=v1.` fragments up to `64 KiB + 2 KiB`), aligned scope-prefix & subpath `mapDeps` checks with `discovery.ts`, expanded `apps/web/src/offline/offline.test.ts`, and removed the resolved `test.fail` annotation from `tests/smoke/player.spec.ts`.
+  - Guarded `apps/web/src/setup/CharacterCard.tsx` against missing trait IDs and added offline deterministic keyword-to-trait character builder `apps/web/src/setup/conceptBuilder.ts` (+ `conceptBuilder.spec.mjs`) wired into `RosterEditor.tsx` and `QuickStartCard.tsx`.
+  - Added trail redraw caching and opt-in `Vision` sensor range overlay matching core perception range across `packages/renderer/src/{types,renderer,scene}.ts`, `apps/web/src/app/courseCatalog.ts`, `CameraToolbar.tsx`, `ArenaCanvas.tsx`, and `ArenaWorkspace.tsx`; updated `ArenaStrip.tsx` to show up to two recent highlights.
+  - Added `traitTimeline`, `dimensionDeltas`, and `resourceSummary` in `apps/web/src/results/story.ts` (+ `story.spec.mjs`), displayed them in `RunStory.tsx`, and wired `Rematch (new seed)` through `ResultsPanel.tsx`, `ArenaWorkspace.tsx`, and `AppShell.tsx`.
+  - Fixed stale `docs/desktop.md` `apps/desktop/package.json` note and refreshed `README.md`.
+- **Verified locally (Node `v26.14.0`, no `node_modules`)**:
+  - `node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs apps/web/src/results/story.spec.mjs apps/web/src/setup/allocation.spec.mjs apps/web/src/setup/conceptBuilder.spec.mjs packages/core/src/decision/adaptation.spec.mjs packages/renderer/src/capture/knowledge.spec.mjs` → **38/38 pass** (canonical hashes unchanged).
+  - `node --test apps/desktop/scripts/verify-config.mjs` → **6/6 pass**.
+  - Standalone Node `vm` check on `apps/web/public/sw.js` → **pass** (root + `/traitverse/` subpath + long `#scenario=v1.` offline reload + oversized/cross-scope rejections).
+- **Pending verifier / external gates**: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` (root and `VITE_BASE_PATH=/traitverse/`), `pnpm test` (including updated `offline.test.ts`), `pnpm test:e2e` (confirming long share-URL reload passes without `test.fail`, plus 4 IndexedDB migration cases), exported video decode, GPU benchmark, and native desktop CI builds. Note: `.git` in this linked worktree is read-only inside the sandbox; no commit, push, or publication performed here.
+
+## V2 · 2026-12-27 · Verification pending
+
+- Phase A audit at `36d4573` on `hybrid/t_3f13d6bf45` is recorded in [the V2 plan](docs/V2_DEVELOPMENT_PLAN.md). The original prompt is absent. See the plan for source findings, ownership and dependency order.
+- Node 26 native core/acceptance checks passed 20/20. Service/desktop tests passed 11, failed 4 and cancelled 6 under localhost listen restrictions. Workspace commands require verifier-provided dependencies. No installs or escalation in the headless worktree.
+- Git cannot stage the audit because the linked worktree index is read-only. Only origin/main is tracked remotely. Preserve this working tree for the HybridDev verifier and commit integration there. No push, publication or native signing performed.
+
 ## Full-product acceptance & final handoff · 2026-12-26
 
 **Gate status: Hold Phases 0–7 (local verification candidate only; external deployment, signing, notarization, and hosted service deployment are NOT authorized).**

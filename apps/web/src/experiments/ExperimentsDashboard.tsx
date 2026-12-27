@@ -1,3 +1,5 @@
+import type { Configuration } from '@traitverse/schema/index'
+import { RunInsightsPanel } from './RunInsightsPanel'
 import { useMemo, useState } from 'react'
 import {
   agentAggregatesToCsv,
@@ -29,7 +31,8 @@ import { AgentSummaryTable, RunRecordsTable } from './RunTables'
 import { useExperimentRunner } from './useExperimentRunner'
 
 export interface ExperimentsDashboardProps {
-  readonly onExit?: () => void
+  readonly onExit?: (() => void) | undefined
+  readonly workshopConfig?: Configuration | null | undefined
   readonly initialSeedsText?: string
   readonly initialTemplateSetId?: CourseTemplateSetId
 }
@@ -44,12 +47,13 @@ function defaultWorkerCount(): number {
 
 export function ExperimentsDashboard({
   onExit,
+  workshopConfig,
   initialSeedsText = DEFAULT_SEEDS_TEXT,
   initialTemplateSetId = 'course',
 }: ExperimentsDashboardProps) {
-  const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId>(initialTemplateSetId)
-  const [seedsText, setSeedsText] = useState(initialSeedsText)
-  const [rotationCount, setRotationCount] = useState(6)
+  const [templateSetId, setTemplateSetId] = useState<CourseTemplateSetId | 'workshop'>(workshopConfig ? 'workshop' : initialTemplateSetId)
+  const [seedsText, setSeedsText] = useState(workshopConfig ? String(workshopConfig.seed) : initialSeedsText)
+  const [rotationCount, setRotationCount] = useState(workshopConfig ? 1 : 6)
   const [maxWorkers, setMaxWorkers] = useState(defaultWorkerCount)
   const [sampleInterval, setSampleInterval] = useState(30)
   const [confidence, setConfidence] = useState<number>(0.95)
@@ -60,12 +64,18 @@ export function ExperimentsDashboard({
   const isBusy = runner.status === 'running' || runner.status === 'cancelling'
 
   const baseConfigResult = useMemo(
-    () => getQuickStartConfiguration(templateSetId, DEFAULT_OBSTACLE_SEED),
-    [templateSetId],
+    () => templateSetId === 'workshop' && workshopConfig
+      ? { ok: true as const, config: workshopConfig }
+      : getQuickStartConfiguration(templateSetId === 'presets' ? 'presets' : 'course', DEFAULT_OBSTACLE_SEED),
+    [templateSetId, workshopConfig],
   )
 
+  const slots = baseConfigResult.ok ? baseConfigResult.config.scenario.starts.length : 6
   const planState = useMemo((): { readonly plan: ExperimentPlan | null; readonly error: string | null } => {
     if (!baseConfigResult.ok) return { plan: null, error: baseConfigResult.message }
+    if (baseConfigResult.config.scenario.tickLimit === null) {
+      return { plan: null, error: 'Batch runs need a tick limit. Set one in setup and choose Test in lab again.' }
+    }
     try {
       const boundedRotations = Math.max(1, Math.min(baseConfigResult.config.scenario.starts.length, rotationCount))
       const plan = buildExperimentPlan({
@@ -183,17 +193,17 @@ export function ExperimentsDashboard({
     : false
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-stone-300 pb-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-800">
-            Batch experiments &amp; analytics
+            Experiment Lab
           </p>
           <h1 className="mt-1 font-serif text-4xl tracking-tight text-stone-900">
             Seeded experiment dashboard
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-stone-600">
-            Execute headless simulations in a bounded worker pool with explicit seed sets and rotated physical start slots. All outcome charts and default exports use completed records only; partial, incomplete, cancelled, and failed records remain separately labelled.
+            Compare simulated characters across seeds and starting slots. These results describe fictional game mechanics and say nothing about real human psychology. Use Test in lab from setup to bring your own roster.
           </p>
         </div>
         {onExit && (
@@ -219,10 +229,10 @@ export function ExperimentsDashboard({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => applyPreset(DEFAULT_OBSTACLE_SEED, 17, 6)}
+              onClick={() => applyPreset(DEFAULT_OBSTACLE_SEED, 17, slots)}
               className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
-              102 runs (17×6)
+              {17 * slots} runs (17×{slots})
             </button>
             <button
               type="button"
@@ -235,10 +245,10 @@ export function ExperimentsDashboard({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => applyPreset(DEFAULT_OBSTACLE_SEED, 2, 6)}
+              onClick={() => applyPreset(DEFAULT_OBSTACLE_SEED, 2, slots)}
               className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
-              12 runs (2×6 smoke)
+              {2 * slots} runs (2×{slots} smoke)
             </button>
           </div>
         </div>
@@ -249,9 +259,13 @@ export function ExperimentsDashboard({
             <select
               value={templateSetId}
               disabled={isBusy}
-              onChange={event => setTemplateSetId(event.target.value as CourseTemplateSetId)}
+              onChange={event => {
+                setTemplateSetId(event.target.value as CourseTemplateSetId | 'workshop')
+                setRotationCount(1)
+              }}
               className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900"
             >
+              {workshopConfig && <option value="workshop">Workshop · {workshopConfig.scenario.name} · {workshopConfig.characters.length} agents</option>}
               {COURSE_TEMPLATE_SETS.map(set => (
                 <option key={set.id} value={set.id}>
                   {set.label}
@@ -273,11 +287,11 @@ export function ExperimentsDashboard({
           </label>
 
           <label className="flex flex-col gap-1 text-xs font-medium text-stone-700">
-            Start rotations (1–6)
+            Start rotations (1–{slots})
             <input
               type="number"
               min={1}
-              max={6}
+              max={slots}
               value={rotationCount}
               disabled={isBusy}
               onChange={event => setRotationCount(Number(event.target.value) || 1)}
@@ -486,6 +500,7 @@ export function ExperimentsDashboard({
 
       {result && fullAggregate && completedAggregate && (
         <div className="mt-6 flex flex-col gap-6">
+          {!result.cancelled && result.orderedRecords.some(record => record.insights) && <RunInsightsPanel baseline={result} />}
           {(result.cancelled || hasNonCompleted) && (
             <section
               role="status"
@@ -631,6 +646,6 @@ export function ExperimentsDashboard({
           </details>
         </div>
       )}
-    </main>
+    </div>
   )
 }

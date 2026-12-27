@@ -88,6 +88,9 @@ const configuration = z.object({
   function reference(ids: Set<string>, id: string, path: (string | number)[]) {
     if (!ids.has(id)) issue(ctx, path, `Unknown reference: ${id}`)
   }
+  for (const key of Object.keys(config.runtime?.capabilitiesByCharacterId ?? {})) {
+    reference(characters, key, ['runtime', 'capabilitiesByCharacterId', key])
+  }
   const rules = config.runtime?.ruleset
   if (rules) {
     const end = rules.endConditions

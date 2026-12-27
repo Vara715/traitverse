@@ -2,7 +2,7 @@
 
 A free, open-source, offline-first 2D sandbox where 2–10 autonomous named circles navigate obstacle courses, cooperative gate arenas, and puzzle vaults using limited perception, memory, bounded planning, learning, social messages, and fictional behavioral traits.
 
-> **Release status (2026-12-26): Hold Phases 0–7 (full-product candidate).** Phases 5–7 are integrated in source (seven modes, four creation methods, optional AI assistant + `services/ai-proxy`, local-first gallery + `services/gallery`, tabular Q-learning policies, video export, and minimal Tauri 2 desktop wrapper) and covered by new acceptance tests pending verifier install/build/test/E2E and native desktop runner builds. Known open defects: long share-URL offline reload (`sw.js` 2,048-char limit), software-rendered frame rate (`16.17` FPS vs. `60` FPS target), and unverified native desktop installers. See [docs/acceptance/full-product.md](docs/acceptance/full-product.md), [docs/releases/full-product-rc-notes.md](docs/releases/full-product-rc-notes.md), and [HANDOFF.md](HANDOFF.md).
+> **Release status (2026-12-27): Hold Phases 0–7 & V2 polish (awaiting verifier install/build/test/E2E and native desktop runners).** All seven modes (ten curated/variant scenarios), game home menu, interactive character roster & build workshop (including offline concept-to-trait helper), cosmetic local achievements, SVG map previews, optional sensor vision overlay, cached trail rendering, chronological run storytelling & rematch controls, optional AI assistant + `services/ai-proxy`, local-first gallery + `services/gallery`, tabular Q-learning policies, video export, and minimal Tauri 2 desktop wrapper are in source. Long share-URL offline navigation is fixed in `apps/web/public/sw.js` (pending verifier Chromium E2E). Remaining open items: software-rendered frame rate (`16.17` FPS vs. `60` FPS target), full workspace lint/typecheck/build/test/E2E in verifier, and unverified native desktop installers. See [docs/V2_DEVELOPMENT_PLAN.md](docs/V2_DEVELOPMENT_PLAN.md), [docs/acceptance/full-product.md](docs/acceptance/full-product.md), [docs/releases/full-product-rc-notes.md](docs/releases/full-product-rc-notes.md), and [HANDOFF.md](HANDOFF.md).
 
 All traits (**Ego**, **Discipline**, **Talent**, **Hard Work**, **Obsession**, **Motivation**), capabilities, states, rewards, and emergence rules are **fictional game mechanics** designed for repeatable sandbox experiments—not psychological models or measurements.
 
@@ -21,8 +21,8 @@ All traits (**Ego**, **Discipline**, **Talent**, **Hard Work**, **Obsession**, *
 
 ### Open MVP gaps (holding release of Phases 2–4)
 
-- **IndexedDB v1→v2 migration & Save Replay UI**: `apps/web/src/preferences.ts` holds an open v1 `idb-keyval` connection that blocks `apps/web/src/storage/database.ts` v2 upgrade (4 annotated expected failures in `tests/smoke/migration.spec.ts` and `tests/smoke/player.spec.ts`).
-- **Long share URL offline reload**: generated share URLs (observed 2,795-character hash) exceed the 2,048-character raw-URL limit in `apps/web/public/sw.js`, causing `net::ERR_FAILED` on offline reload (1 annotated expected failure in `tests/smoke/player.spec.ts`).
+- **IndexedDB v1→v2 migration & Save Replay UI**: `AppShell.tsx` queues the v2 `getStorage().open()` before legacy `loadPreference()` and the four stale `test.fail` annotations were removed; awaiting verifier `pnpm test:e2e` confirmation.
+- **Long share URL offline reload**: `apps/web/public/sw.js` now allows navigation URLs carrying compressed `#scenario=v1.` fragments (up to `64 KiB + 2 KiB`, stripping query/hash and enforcing `<= 2,048`-char pathnames and subresource URLs) and enforces subpath scope prefix checks; its `test.fail` annotation was removed from `tests/smoke/player.spec.ts` pending verifier Chromium E2E.
 - **Ten-agent browser performance**: isolated core passed (`321.90` ticks/s), while Chromium on SwiftShader software WebGL delivered `30.01` ticks/s (pass with no margin) and `16.17` FPS (fail vs. 60 FPS target). See [docs/benchmarks/ten-agents.md](docs/benchmarks/ten-agents.md).
 - **Team scoring & end-to-end elimination**: objective adapter currently sets `teams: []`, `teamRule: null`, and `eliminationWhen: null`.
 - **Procedural generation in UI & manual review**: deterministic lane/gauntlet/courtyard generation passes in headless tests; browser generation UI, drag-pan/touch, screen-reader/contrast checks, and indefinite heap soak remain open.
@@ -120,7 +120,7 @@ pnpm exec playwright test --config tests/e2e/benchmark/playwright.config.ts --wo
 
 ### Top-level views
 
-`Setup & Demo` · `Create` · `Gallery` · `Editor` · `Replays` · `Sharing` · `Experiments` · `Settings`
+Game Home (`Play Simulation`, `Character Workshop`, `Scenario Library`, `Sandbox`, `Experiment Lab`, `Replay Library`, `Achievements`, `Settings`) · Primary nav: `Setup & Demo` · `Create` · `Gallery` · `Editor` · `Replays` · `Sharing` · `Experiments` · `Achievements` · `Settings`
 
 ### Arena playback bar
 
@@ -134,7 +134,7 @@ pnpm exec playwright test --config tests/e2e/benchmark/playwright.config.ts --wo
 
 - `Fit Course`, `−` / `+` zoom, `Center`, `Follow`
 - `Spectator` (authoritative snapshot view) vs. `Agent knowledge` (selected agent's observations/reports only)
-- `Settings`, `Live tools` (validated paused/live object placement and removal), `Names`, `Bubbles`, `Trails`, `Grid`
+- `Settings`, `Live tools` (validated paused/live object placement and removal), `Names`, `Bubbles`, `Trails`, `Vision` (sensor range overlay matching core perception radius), `Grid`
 - Data panel tabs: `Ranking`, `Inspector`, `Messages`, `Events`, `Results` (with `Left`/`Right` arrow navigation)
 
 ### Keyboard shortcuts

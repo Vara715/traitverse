@@ -62,6 +62,7 @@ export const test = base.extend<{ offlinePlayer: Page }>({
     })
     expect([404, 503]).toContain(missing[0])
     expect(missing[1] ?? '').not.toContain('text/html')
+    await button(page, 'Play Simulation').click()
     await expect(button(page, 'Quick Start')).toBeVisible()
     await use(page)
     expect(await page.evaluate(() => navigator.onLine)).toBe(false)

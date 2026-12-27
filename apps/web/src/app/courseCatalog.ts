@@ -23,13 +23,13 @@ export const COURSE_TEMPLATE_SETS: readonly TemplateSetDescriptor[] = [
   {
     id: 'course',
     label: 'Course templates (6)',
-    description: 'Default Tri-Lane Obstacle Course roster matching content/scenarios/obstacle-course.json.',
+    description: 'A mixed crew from the Tri-Lane Obstacle Course.',
     characters: OBSTACLE_COURSE_CONFIGURATION.characters,
   },
   {
     id: 'presets',
     label: 'Balanced trait presets (6)',
-    description: 'Six equal-budget preset templates from packages/content/src/characters/presets.ts.',
+    description: 'Six personalities with equal starting points. Compare their choices on the same course.',
     characters: PRESET_CHARACTERS,
   },
 ] as const
@@ -118,15 +118,19 @@ export function getQuickStartConfiguration(
 }
 
 export function buildRendererMetadata(config: Configuration): RendererMetadata {
+  const profiles = config.runtime?.capabilitiesByCharacterId
   return {
     worldWidth: config.scenario.width,
     worldHeight: config.scenario.height,
     scenarioName: config.scenario.name,
-    characters: config.characters.map((character) => ({
-      id: character.id,
-      name: character.name,
-      color: character.color,
-    })),
+    characters: config.characters.map((character) => {
+      const perceptionRange = profiles && Object.hasOwn(profiles, character.id)
+        ? profiles[character.id]?.perceptionRange
+        : undefined
+      return perceptionRange === undefined
+        ? { id: character.id, name: character.name, color: character.color }
+        : { id: character.id, name: character.name, color: character.color, perceptionRange }
+    }),
   }
 }
 

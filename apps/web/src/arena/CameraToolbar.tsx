@@ -10,6 +10,7 @@ export interface CameraToolbarProps {
   readonly showLabels: boolean
   readonly showBubbles: boolean
   readonly showTrails: boolean
+  readonly showFov?: boolean | undefined
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
   readonly layoutId?: PresentationLayoutId | undefined
@@ -30,6 +31,7 @@ export interface CameraToolbarProps {
   readonly onToggleLabels: () => void
   readonly onToggleBubbles: () => void
   readonly onToggleTrails: () => void
+  readonly onToggleFov?: (() => void) | undefined
   readonly onToggleGrid: () => void
 }
 
@@ -41,6 +43,7 @@ export function CameraToolbar({
   showLabels,
   showBubbles,
   showTrails,
+  showFov = false,
   showGrid,
   viewMode,
   layoutId = 'standard',
@@ -61,6 +64,7 @@ export function CameraToolbar({
   onToggleLabels,
   onToggleBubbles,
   onToggleTrails,
+  onToggleFov,
   onToggleGrid,
 }: CameraToolbarProps) {
   const zoomPct = camera ? Math.round(camera.zoom * 100) : 100
@@ -285,6 +289,22 @@ export function CameraToolbar({
         >
           Trails
         </button>
+
+        {onToggleFov && (
+          <button
+            type="button"
+            aria-pressed={showFov}
+            onClick={onToggleFov}
+            title="Toggle sensor vision range ring (matches core sensor range)"
+            className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              showFov
+                ? 'border-teal-800 bg-teal-800 text-white'
+                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            Vision
+          </button>
+        )}
 
         <button
           type="button"

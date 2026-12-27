@@ -67,6 +67,7 @@ test('ten agents sustain 30 delivered ticks/s and 60 arena draws/s at 1×', asyn
     }
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Play Simulation' }).click()
   await page.getByLabel('Roster size').selectOption('10')
   await page.getByLabel('Seed', { exact: true }).fill('20261220')
   await page.getByLabel('Start playing immediately').uncheck()

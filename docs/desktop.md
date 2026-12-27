@@ -7,7 +7,7 @@
 
 ## Shared web app & workspace layout
 
-Because the root `pnpm-workspace.yaml` includes `apps/*`, **`apps/desktop/` intentionally has no `package.json`**. Adding one would alter the pnpm workspace graph and break `pnpm install --frozen-lockfile`. Instead, `apps/desktop/` is a standalone Cargo / Tauri 2 project invoked with `@tauri-apps/cli` (`pnpm dlx @tauri-apps/cli@2`) or `cargo tauri`.
+`apps/desktop/` is part of the `pnpm-workspace.yaml` workspace (`apps/*`) with a dependency-free `apps/desktop/package.json` (checked by `apps/desktop/scripts/verify-config.mjs` against `pnpm-lock.yaml`). Its Cargo / Tauri 2 shell under `apps/desktop/src-tauri/` is invoked with `@tauri-apps/cli` (`pnpm dlx @tauri-apps/cli@2`) or `cargo tauri`.
 
 | Path | Purpose |
 | --- | --- |

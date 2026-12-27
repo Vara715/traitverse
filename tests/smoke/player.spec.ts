@@ -130,7 +130,7 @@ test('offline Quick Start saves, replays and reimports a completed run', async (
   await button(page, 'Save Replay').click()
   await expect(page.getByText(/^Saved replay /)).toBeVisible()
   await page.reload()
-  await button(page, 'Replays').click()
+  await button(page, 'Replay Library').click()
   await button(page, 'Open').click()
   const slider = page.getByRole('slider', { name: 'Seek replay tick' })
   await expect(slider).toHaveAttribute('max', finalTick)
@@ -234,7 +234,6 @@ test('offline import validation, undo/redo and test-play of an edited course', a
 })
 
 test('offline relaunch of a generated long share URL after reload', async ({ offlinePlayer: page }) => {
-  test.fail(true, 'Generated share URL exceeds the service worker 2048-character raw-URL limit; tracked in docs/acceptance/mvp.md')
   await button(page, 'Sharing').click()
   await page.getByRole('combobox', { name: 'Scenario' }).selectOption('obstacle-course')
   await button(page, 'Generate Share Link & JSON').click()
@@ -286,7 +285,7 @@ for (const outcome of ['tie', 'unreachable'] as const) {
     await button(page, 'Save Replay').click()
     await expect(page.getByText(/^Saved replay /)).toBeVisible()
     await page.reload()
-    await button(page, 'Replays').click()
+    await button(page, 'Replay Library').click()
     await button(page, 'Open').click()
     await button(page, 'End').click()
     await expect(page.getByRole('slider', { name: 'Seek replay tick' })).toHaveValue(outcome === 'tie' ? '1' : '240')

@@ -55,12 +55,12 @@ function sweepAxis(body: Body, axis: 'x' | 'y', delta: number, extent: number, w
 }
 
 export function move(body: Body, target: Point | null, width: number, height: number,
-  walls: readonly WorldObject[], agents: readonly Circle[]): Point[] {
+  walls: readonly WorldObject[], agents: readonly Circle[], speedScale = 1): Point[] {
   const dt = 1 / TICKS_PER_SECOND
   const dx = (target?.x ?? body.position.x) - body.position.x
   const dy = (target?.y ?? body.position.y) - body.position.y
   const distance = Math.hypot(dx, dy)
-  const speed = Math.min(body.radius * 12, distance / dt)
+  const speed = Math.min(body.radius * 12 * speedScale, distance / dt)
   const vx = (distance ? dx / distance * speed : 0) - body.velocity.x
   const vy = (distance ? dy / distance * speed : 0) - body.velocity.y
   const change = Math.hypot(vx, vy)

@@ -43,6 +43,7 @@ export interface RendererCharacterMeta {
   readonly id: string
   readonly name: string
   readonly color: string
+  readonly perceptionRange?: number | undefined
 }
 
 export interface RendererMetadata {
@@ -140,6 +141,7 @@ export interface ArenaRendererOptions extends ArenaRendererCallbacks {
   readonly showLabels?: boolean | undefined
   readonly showBubbles?: boolean | undefined
   readonly showTrails?: boolean | undefined
+  readonly showFov?: boolean | undefined
   readonly showGrid?: boolean | undefined
   readonly followSelected?: boolean | undefined
   readonly reducedMotion?: boolean | undefined
@@ -157,6 +159,7 @@ export interface ArenaRenderer {
   setShowBubbles?(enabled: boolean): void
   setDialogueBubbles?(bubbles: readonly DialogueBubble[]): void
   setShowTrails(enabled: boolean): void
+  setShowFov?(enabled: boolean): void
   setShowGrid(enabled: boolean): void
   setReducedMotion(enabled: boolean): void
   setViewMode(mode: ArenaViewMode): void

@@ -1,7 +1,10 @@
+import { MapPreview } from '../app/MapPreview'
+import { formatSimTime } from '../app/courseCatalog'
 import type { KeyboardEvent } from 'react'
 import { PRESET_CHARACTERS } from '@traitverse/content/characters/index'
 import {
   CLUE_PUZZLE_MAP,
+  getCuratedScenario,
   COOP_GATE_MAP,
   CUSTOM_SANDBOX_MAP,
   CUSTOM_SANDBOX_RULESET,
@@ -233,6 +236,14 @@ export interface ScenarioBrowserProps {
   readonly onRulesOverridesChange?: ((next: SetupRulesOverrides) => void) | undefined
 }
 
+const objectives: Record<CatalogObjectiveMode, string> = {
+  completionOrder: 'Reach the finish first',
+  progress: 'Advance through the most stages',
+  teamObjective: 'Complete the shared gate objective',
+  lastActive: 'Stay active the longest',
+  score: 'Earn the most objective points',
+}
+
 export function ScenarioBrowser({
   selectedId,
   onSelect,
@@ -257,14 +268,14 @@ export function ScenarioBrowser({
   }
 
   return (
-    <section aria-labelledby="scenario-browser-heading" className="mt-8 rounded-2xl border border-stone-300 bg-white p-5 sm:p-6">
+    <section id="scenarios" tabIndex={-1} aria-labelledby="scenario-browser-heading" className="mt-8 rounded-2xl border border-stone-300 bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="scenario-browser-heading" className="text-xl font-semibold text-stone-900">
-            Scenario browser
+            Scenario Library
           </h2>
           <p className="mt-1 text-xs text-stone-500">
-            Choose any of the seven modes or preset variants. Roster, map rules, recovery, and duration policy update together.
+            Choose a map, then tune its rules below. Each preview shows the original layout and default starts.
           </p>
         </div>
         <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-600 tabular-nums">
@@ -280,6 +291,11 @@ export function ScenarioBrowser({
       >
         {SCENARIOS.map((scenario) => {
           const selected = scenario.id === selectedId
+          const entry = getCuratedScenario(scenario.curatedId ?? 'obstacle-course')
+          const levels = new Set<string>(entry.map.routes.map(route => route.difficulty))
+          const difficulty = ['easy', 'medium', 'hard'].filter(level => levels.has(level)).join(' / ')
+          const resources = entry.map.objects.filter(o => o.kind === 'resource' && o.active).length
+          const mode = scenario.primaryRankingMode ?? entry.ruleset.primaryMode
           return (
             <button
               key={scenario.id}
@@ -289,12 +305,13 @@ export function ScenarioBrowser({
               aria-checked={selected}
               tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(scenario.id)}
-              className={`rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+              className={`scenario-card rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                 selected
                   ? 'border-teal-800 bg-teal-50/70 shadow-xs'
                   : 'border-stone-200 bg-stone-50 hover:border-stone-300 hover:bg-white'
               }`}
             >
+              <MapPreview config={entry.configuration} />
               <span className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-teal-800">
                   {scenario.eyebrow}
@@ -305,23 +322,20 @@ export function ScenarioBrowser({
               <span className="mt-1 block text-[11px] leading-relaxed text-stone-600">
                 {scenario.description}
               </span>
-              <span className="mt-2 flex flex-wrap gap-1.5 text-[10px] text-stone-500">
+              <span className="mt-2 block text-xs font-bold text-teal-900">
+                {scenario.id === 'custom-sandbox' ? 'Free play · stop manually' : objectives[mode]}
+              </span>
+              <span className="mt-1 block text-xs text-stone-600">
+                {scenario.teamMode ? 'Teams' : 'Individual'} · Try {entry.map.defaultParticipantCount} players · {resources} supplies
+              </span>
+              {difficulty && <span className="block text-xs text-stone-600">Routes · {difficulty}</span>}
+              <span className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-stone-500">
                 <span className="rounded border border-stone-200 bg-white px-1.5 py-0.5 tabular-nums">
-                  {scenario.tickLimit === null ? 'Unlimited ticks' : `${scenario.tickLimit} tick limit`}
+                  {scenario.tickLimit === null ? 'Unlimited ticks' : `Up to ${formatSimTime(scenario.tickLimit)} at 1×`}
                 </span>
-                {scenario.primaryRankingMode && (
-                  <span className="rounded border border-stone-200 bg-white px-1.5 py-0.5">
-                    {scenario.primaryRankingMode}
-                  </span>
-                )}
                 {scenario.recoveryEnabled && (
                   <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-900">
                     Recovery
-                  </span>
-                )}
-                {scenario.teamMode && (
-                  <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-indigo-900">
-                    Teams
                   </span>
                 )}
                 {scenario.longDuration && (

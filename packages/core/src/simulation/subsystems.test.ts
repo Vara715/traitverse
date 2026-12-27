@@ -34,6 +34,31 @@ function runToCompletion(config: Configuration, runId: `run:${string}`, maxTicks
 }
 
 describe('wired planning, learning, and social simulation subsystems', () => {
+  it('keeps adaptive decisions explainable and reproducible on multiple maps and seeds', () => {
+    for (const config of [coopGateConfig, cluePuzzleConfig]) {
+      for (const seed of [0, 20261220]) {
+        const adaptive = parseConfiguration({ ...config, seed, runtime: { version: 1, adaptive: true } })
+        const first = new Run(adaptive, 'run:adaptive')
+        const second = new Run(adaptive, 'run:adaptive')
+        for (let tick = 0; tick < 31; tick++) {
+          first.step()
+          second.step()
+          const events = first.drain()
+          expect(JSON.stringify(events)).toBe(JSON.stringify(second.drain()))
+          for (const event of events) {
+            if (event.type !== 'decision') continue
+            for (const option of event.decision.alternatives) {
+              if (!option.feasible) continue
+              const total = Object.values(option.factors).reduce((sum, value) => sum + value, 0)
+              expect(option.utility).toBe(Math.max(0, Math.min(1, total)))
+            }
+          }
+        }
+        expect(subsystemDigest(first)).toBe(subsystemDigest(second))
+      }
+    }
+  }, 60_000)
+
   it('coordinates real messages, alliances, and simultaneous plates on coop-gate', () => {
     const run = runToCompletion(coopGateConfig, 'run:coop-gate-test', 1800)
     const telemetry = run.telemetry()

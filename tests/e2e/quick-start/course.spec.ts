@@ -66,6 +66,7 @@ for (const [speed, frameStride] of [[1, 1], [10, 1], [10, 4]] as const) {
     }, frameStride)
 
     await page.goto('/')
+    await page.getByRole('button', { name: 'Play Simulation' }).click()
     const roster = page.getByRole('list', { name: 'Templates launching in Quick Start' })
     await expect(roster.getByRole('listitem')).toHaveCount(6)
     await expect(page.getByLabel('Seed', { exact: true })).toHaveValue(String(course.seed))

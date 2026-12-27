@@ -205,7 +205,28 @@ export interface RunMetrics {
   readonly resourcesObserved: number
 }
 
+/** Bounded end-of-run observations from the same simulation as the metrics. */
+export interface RunInsights {
+  readonly seed: number
+  readonly endTick: number
+  readonly finishedCount: number
+  readonly totalAgents: number
+  readonly coopGateOpen: boolean | null
+  readonly messagesSent: number
+  readonly messagesDelivered: number
+  readonly activeAlliances: number
+  readonly puzzleSolved: boolean | null
+  readonly collectedResources: readonly string[]
+  readonly totalLearningEpisodes: number
+  readonly traitChanges: number
+  readonly activations: number
+  readonly practiceGain: number
+  readonly mode: string
+  readonly leaders: readonly string[]
+}
+
 export interface RunRecord {
+  readonly insights?: RunInsights
   readonly id: string
   readonly runId: string
   readonly index: number | null
@@ -279,6 +300,7 @@ export interface CreateRunRecordInput {
 }
 
 export interface RunHeadlessResult {
+  readonly insights?: RunInsights
   readonly runId: string
   readonly seed: number
   readonly rotation: number

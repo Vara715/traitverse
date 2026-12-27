@@ -32,6 +32,7 @@ export function capabilityValue(
 export interface CapabilitySettingsPanelProps {
   readonly characters: readonly CharacterTemplate[]
   readonly state: CapabilityEditorState
+  readonly balanced?: boolean
   readonly onChange: (next: CapabilityEditorState) => void
   readonly selectedCharacterId: string | null
   readonly onSelectCharacter: (characterId: string) => void
@@ -40,6 +41,7 @@ export interface CapabilitySettingsPanelProps {
 export function CapabilitySettingsPanel({
   characters,
   state,
+  balanced,
   onChange,
   selectedCharacterId,
   onSelectCharacter,
@@ -71,12 +73,14 @@ export function CapabilitySettingsPanel({
             Capability settings
           </h4>
           <p className="mt-0.5 text-[11px] text-stone-500">
-            Eight execution limits in [0, 1]. Equal 0.5 across all agents is the fair default baseline.
+            {balanced ? 'Balanced play uses one shared baseline. Switch to Sandbox to specialize individual characters.' :
+              'The default is 50% for everyone. Individual overrides replace the baseline for that character.'}
           </p>
         </div>
         <label className="flex flex-col gap-1 text-[11px] font-medium text-stone-600">
           Capability mode
           <select
+            disabled={balanced}
             value={state.mode}
             onChange={(event) => {
               const mode = event.target.value === 'configured' ? 'configured' : 'equal'
@@ -98,7 +102,7 @@ export function CapabilitySettingsPanel({
         </legend>
         <div className="mt-1.5 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {CAPABILITY_KEYS.map((key) => (
-            <label key={key} className="grid grid-cols-[9rem_1fr_2.5rem] items-center gap-2 text-[11px] text-stone-600">
+            <label key={key} className="grid grid-cols-[minmax(5rem,1.25fr)_minmax(3rem,1fr)_2.5rem] items-center gap-2 text-[11px] text-stone-600">
               <span>{CAPABILITY_LABELS[key]}</span>
               <input
                 type="range"
@@ -142,7 +146,7 @@ export function CapabilitySettingsPanel({
                 const value = capabilityValue(state, activeCharacterId, key)
                 const overridden = state.perCharacter[activeCharacterId]?.[key] !== undefined
                 return (
-                  <label key={key} className="grid grid-cols-[9rem_1fr_2.5rem] items-center gap-2 text-[11px] text-stone-600">
+                  <label key={key} className="grid grid-cols-[minmax(5rem,1.25fr)_minmax(3rem,1fr)_2.5rem] items-center gap-2 text-[11px] text-stone-600">
                     <span className={overridden ? 'font-semibold text-stone-900' : ''}>
                       {CAPABILITY_LABELS[key]}
                     </span>
