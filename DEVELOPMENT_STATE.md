@@ -1,5 +1,21 @@
 # Development state
 
+## V3 Phase A audit & plan · 2026-12-29 · Blocked on host Git & verifier `node_modules`
+
+- Completed V3 checkout audit, full package/algorithm/randomness/learning/policy/persistence/replay/worker/renderer/flow inventory, doc-drift review, and lead-managed integration workflow in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md).
+- **Checkout & Git state:** `/data/traitverse/.hybriddev/worktrees/t_305b27c6a9` has a linked-worktree `.git` file pointing outside the sandbox (`git status` / `branch` / `remote` / `log` exited `128`: `fatal: gitfile does not point to a valid repository`). Revision, active branch, configured remotes, and history could **not** be verified inside this sandbox; creating a V3 development branch (`dev/v3-integration`) and committing/pushing are handed to the host lead. Prior `36d4573` / `hybrid/t_3f13d6bf45` / `origin/main` citations below remain unverified here.
+- **Authoritative docs & drift:** `DEVELOPMENT_PROMPT.md` is absent from this worktree. Logged 5 verified doc-drift items (`docs/desktop.md` lines 66/85/192 vs `tauri.conf.json:51,68`/`security.rs:22`/`verify-config.mjs:31-37,63-64`; `docs/V2_DEVELOPMENT_PLAN.md` initial audit section; `docs/policy-evaluation.md:5`; `README.md:183-184`; `CONTRIBUTING.md:90`) — left unmodified in this pass to respect the write scope.
+- **Key new source findings:**
+  - `packages/analytics` and `packages/ai-providers` lack standalone `tsconfig.json` files and are omitted from root `tsconfig.json` project references.
+  - `apps/web/src/worker/policy.worker.ts` is a 10-line hardcoded stub (`OBSTACLE_COURSE_CONFIGURATION`, seeds `[41, 42]`, `maxEpisodes: 2`, ignores input, no progress/cancel/error handling).
+  - `apps/web/src/storage/database.ts` lacks an `onversionchange` handler; legacy `apps/web/src/preferences.ts` still opens unversioned `idb-keyval` alongside v2 `TraitverseStorage`; `apps/web/src/App.tsx` still mounts legacy `Profile explorer`.
+  - `packages/renderer/src/scene.ts:636` `redrawTrails` cache key omits `scale` (unlike `redrawFov:595`).
+  - `apps/web/src/app/AppShell.tsx:142` `ArenaWorkspace` `key` lacks a monotonic `launchId` for edited same-scenario/seed/label relaunches.
+  - `capabilitiesByCharacterId` **is** already wired end-to-end (`setupModel.ts:394` → `packages/core/src/simulation/model.ts:101`).
+  - `wrangler.jsonc` is present at repo root (external deployment remains unauthorized). Zero `Math.random` / `Date.now` / `performance.now` hits in `packages/core/src` and `packages/content/src/generation`.
+- **Verified locally (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc`/`cargo` `1.97.1`, no `node_modules`):** **59/59** dependency-free tests passed (`primitives.spec.mjs`, `native.mjs`, `story.spec.mjs`, `allocation.spec.mjs`, `conceptBuilder.spec.mjs`, `adaptation.spec.mjs`, `knowledge.spec.mjs` → **38/38**; `apps/desktop/scripts/verify-config.mjs` → **6/6**; `services/ai-proxy/test/handler.test.mjs` → **5/5**; `services/ai-proxy/test/server.test.mjs` → **6/6**; `services/gallery/test/gallery-service.test.mjs` → **4/4** — loopback listen succeeded here, superseding V2 `EPERM` note). `node --check apps/web/public/sw.js` + VM check (root, `/traitverse/`, ~4,000-char reload, oversized/asset/cross-scope rejections) passed. Canonical hashes unchanged (observation `38e37fb9…`, social `d5854411…`). `packages/core/src/personality/personality.spec.mjs` imports `vitest` and awaits `node_modules`.
+- **Blocked / pending:** Host Git branch/commit/push, `pnpm install --frozen-lockfile`, `pnpm lint`/`typecheck`/`build` (root + `/traitverse/`)/`test`/`test:e2e`, Quick Start parity, `ten-agent` capacity & hardware-GPU benchmark, exported video decode, native Tauri 2 builds (`webkit2gtk-4.1`/`cargo-tauri`/Windows/macOS absent), and license export. No unrelated files, credentials, artifacts, or deployments modified.
+
 ## V2 continuation pass · 2026-12-27 · Verification pending (no local `node_modules`)
 
 - Completed targeted V2 fixes and feature additions recorded in [the V2 plan](docs/V2_DEVELOPMENT_PLAN.md):
