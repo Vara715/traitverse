@@ -16,7 +16,28 @@ node scripts/v3/verify.mjs rust
 node scripts/v3/verify.mjs cargo
 ```
 
-The [installer](../scripts/v3/install-locked.mjs) checks for root [pnpm-lock.yaml](../pnpm-lock.yaml) and runs only `pnpm install --frozen-lockfile` from the workspace root, rejecting extra arguments. Lockfile SHA-256: `26a6b86cf8bea5672a7f6177657710f68e5fed822ab069ebca9e15d6dec04837`. `scripts/v3/install.mjs` delegates to `install-locked.mjs` for compatibility with earlier handoffs. The tooling test intercepts process spawning to verify exact arguments, working directory, rejection of extra flags, and exit-code propagation (`37`). To verify real drift handling on the verifier, copy the repo to a disposable directory, alter a dependency specifier in `package.json` without updating `pnpm-lock.yaml`, run `node scripts/v3/install-locked.mjs`, confirm a nonzero importer-mismatch exit and unchanged lockfile SHA-256, and discard the copy.
+The [installer](../scripts/v3/install-locked.mjs) checks for root [pnpm-lock.yaml](../pnpm-lock.yaml) and runs only `pnpm install --frozen-lockfile` from the workspace root, rejecting extra arguments. Lockfile SHA-256: `26a6b86cf8bea5672a7f6177657710f68e5fed822ab069ebca9e15d6dec04837`. Read-only importer reconciliation confirmed all 9 workspace manifests (`.`, `apps/desktop`, `apps/web`, `packages/{ai-providers,analytics,content,core,renderer,schema}`) match `pnpm-lock.yaml` with `0` mismatches. `scripts/v3/install.mjs` delegates to `install-locked.mjs` for compatibility with earlier handoffs. The tooling test intercepts process spawning to verify exact arguments, working directory, rejection of extra flags, and exit-code propagation (`37`). Because headless session safety forbids invoking `pnpm install` (even `--frozen-lockfile` or inside a disposable copy), neither the live frozen install nor the disposable manifest-drift check was executed or assigned an exit status here; run both on the verifier/host runner and record their exit statuses:
+
+```sh
+# 1. Verify frozen installation against the repository lockfile (expect exit 0)
+node scripts/v3/install-locked.mjs; echo "install-locked exit=$?"
+
+# 2. Disposable manifest-drift check (expect nonzero exit and unchanged lockfile SHA-256)
+tmp="$(mktemp -d)"
+cp package.json pnpm-workspace.yaml pnpm-lock.yaml "$tmp/"
+mkdir -p "$tmp/scripts/v3"
+cp scripts/v3/install-locked.mjs scripts/v3/run.mjs "$tmp/scripts/v3/"
+for manifest in apps/*/package.json packages/*/package.json; do
+  mkdir -p "$tmp/$(dirname "$manifest")"
+  cp "$manifest" "$tmp/$manifest"
+done
+node -e "const fs=require('node:fs'),p='$tmp/package.json',m=JSON.parse(fs.readFileSync(p,'utf8'));m.devDependencies.vitest='3.2.5';fs.writeFileSync(p,JSON.stringify(m,null,2)+'\n');"
+before="$(sha256sum "$tmp/pnpm-lock.yaml" | awk '{print $1}')"
+(cd "$tmp" && node scripts/v3/install-locked.mjs); echo "drift-check exit=$?"
+after="$(sha256sum "$tmp/pnpm-lock.yaml" | awk '{print $1}')"
+test "$before" = "$after" && echo "lockfile unchanged: $after"
+rm -rf "$tmp"
+```
 
 [verify.mjs](../scripts/v3/verify.mjs) executes one named profile per invocation, rejects missing/blank/inherited/unknown/surplus arguments with exit `2`, stops series at the first failure while propagating the child exit code (plus spawn errors and signals), and never installs packages. `quick-start` now removes its generated `tests/e2e/quick-start/build` directory in a `finally` block on both success and failure so subsequent `oxlint` runs and workspace-scope checks do not see unignored bundled build output. Prior verification had failed workspace checking solely on those generated files under `tests/e2e/quick-start/build/` (whose main bundle matched `apps/web/dist/assets/index-9DPMGpCG.js` byte for byte and passed `tests/acceptance/bundle.ts` with zero detections; a bundled authorization-header text pattern tripped the external workspace scanner). `subpath` always attempts to restore the root `/` build after scanning `/traitverse/`.
 
@@ -141,7 +162,7 @@ Heap plateaued around `18.4–18.6 MiB` after tick `600`; RSS dropped ~`54 MiB` 
 | 54,000 | 10.129 | 135.988 | 214,059 |
 | 108,000 | 10.137 | 168.738 | 218,717 |
 
-Retained heap grew only `9,272 B` across the second half while RSS rose `32.750 MiB` (allocator/runtime pages). Neither short Node soak replaces a multi-hour browser heap and IndexedDB quota-eviction soak.
+Retained heap grew only `9,272 B` across the second half while RSS rose `32.750 MiB` (allocator/runtime pages). No soak digest is computed or recorded for the 108,000-tick run in `benchmarks/v3/native.json` (`aafff708…` applies solely to the 240-tick `reference` and `scheduled` runs above). Neither short Node soak replaces a multi-hour browser heap and IndexedDB quota-eviction soak.
 
 ## Prioritized open gates and owners
 
