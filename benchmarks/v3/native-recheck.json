@@ -1,0 +1,308 @@
+{
+  "command": "node scripts/v3/verify.mjs bench-native",
+  "configSha256": "ef8fa9f645b2c4cfac4fa711382e9e1075299db0c1218f693b19b266edb65b99",
+  "rendering": "SnapshotInterpolator only",
+  "storage": "Node file-backed localStorage",
+  "mode": "native",
+  "node": "v26.14.0",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13620H",
+  "parallelism": 16,
+  "memoryGiB": 15.307785034179688,
+  "hz": 30,
+  "seed": 20261220,
+  "agents": 10,
+  "scenario": "obstacle-course",
+  "warmup": 60,
+  "trials": [
+    {
+      "count": 240,
+      "events": 781,
+      "wallMs": 49.88808800000001,
+      "perSecond": 4810.767652590734,
+      "cpuMsPerTick": 0.32832500000000003,
+      "step": {
+        "samples": 240,
+        "meanMs": 0.08554867916666554,
+        "p95Ms": 0.17667500000004566
+      },
+      "drain": {
+        "samples": 240,
+        "meanMs": 0.0008298791666670505,
+        "p95Ms": 0.0010419999999840002
+      },
+      "snapshot": {
+        "samples": 240,
+        "meanMs": 0.12060278333333253,
+        "p95Ms": 0.1442480000000046
+      }
+    },
+    {
+      "count": 240,
+      "events": 781,
+      "wallMs": 47.60311999999999,
+      "perSecond": 5041.68634324809,
+      "cpuMsPerTick": 0.2508666666666667,
+      "step": {
+        "samples": 240,
+        "meanMs": 0.07549267500000098,
+        "p95Ms": 0.151108000000022
+      },
+      "drain": {
+        "samples": 240,
+        "meanMs": 0.0007333749999986594,
+        "p95Ms": 0.0011849999999640204
+      },
+      "snapshot": {
+        "samples": 240,
+        "meanMs": 0.12113888333333449,
+        "p95Ms": 0.15206899999998313
+      }
+    },
+    {
+      "count": 240,
+      "events": 781,
+      "wallMs": 44.216087000000016,
+      "perSecond": 5427.888722943754,
+      "cpuMsPerTick": 0.24207083333333335,
+      "step": {
+        "samples": 240,
+        "meanMs": 0.0592025791666669,
+        "p95Ms": 0.1195589999999811
+      },
+      "drain": {
+        "samples": 240,
+        "meanMs": 0.0005870166666665474,
+        "p95Ms": 0.0008589999999912834
+      },
+      "snapshot": {
+        "samples": 240,
+        "meanMs": 0.12375722083333021,
+        "p95Ms": 0.18279099999995196
+      }
+    }
+  ],
+  "reference": {
+    "speed": null,
+    "ticks": 240,
+    "events": 781,
+    "flushes": 0,
+    "virtualMs": 0,
+    "peakBacklog": 0,
+    "dropped": 0,
+    "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+  },
+  "stall": {
+    "flush": 31,
+    "gapMs": 1000,
+    "catchUpCap": 10
+  },
+  "scheduled": [
+    {
+      "speed": 0.5,
+      "ticks": 240,
+      "events": 781,
+      "flushes": 231,
+      "virtualMs": 16333.333333333276,
+      "peakBacklog": 15,
+      "dropped": 5,
+      "recovery": {
+        "before": 30,
+        "after": 40,
+        "behindMs": 333.33333333333337,
+        "remaining": 0
+      },
+      "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+    },
+    {
+      "speed": 1,
+      "ticks": 240,
+      "events": 781,
+      "flushes": 231,
+      "virtualMs": 8666.666666666648,
+      "peakBacklog": 30,
+      "dropped": 20,
+      "recovery": {
+        "before": 30,
+        "after": 40,
+        "behindMs": 666.6666666666667,
+        "remaining": 0
+      },
+      "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+    },
+    {
+      "speed": 2,
+      "ticks": 240,
+      "events": 781,
+      "flushes": 231,
+      "virtualMs": 4833.333333333331,
+      "peakBacklog": 60,
+      "dropped": 50,
+      "recovery": {
+        "before": 30,
+        "after": 40,
+        "behindMs": 833.3333333333334,
+        "remaining": 0
+      },
+      "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+    },
+    {
+      "speed": 5,
+      "ticks": 240,
+      "events": 781,
+      "flushes": 231,
+      "virtualMs": 2533.333333333332,
+      "peakBacklog": 150,
+      "dropped": 140,
+      "recovery": {
+        "before": 30,
+        "after": 40,
+        "behindMs": 933.3333333333334,
+        "remaining": 0
+      },
+      "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+    },
+    {
+      "speed": 10,
+      "ticks": 240,
+      "events": 781,
+      "flushes": 231,
+      "virtualMs": 1766.6666666666515,
+      "peakBacklog": 300,
+      "dropped": 290,
+      "recovery": {
+        "before": 30,
+        "after": 40,
+        "behindMs": 966.6666666666667,
+        "remaining": 0
+      },
+      "digest": "aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae"
+    }
+  ],
+  "costs": {
+    "eventCounts": {
+      "messageSent": 112,
+      "dialogueEmitted": 218,
+      "messageDelivered": 106,
+      "relationshipUpdated": 106,
+      "messageRejected": 133,
+      "messageExpired": 106
+    },
+    "cloneAndCount": {
+      "samples": 240,
+      "meanMs": 0.04142664999999776,
+      "p95Ms": 0.07896499999992557
+    },
+    "interpolatePair": {
+      "samples": 240,
+      "meanMs": 0.036931216666664095,
+      "p95Ms": 0.07660699999996723
+    },
+    "serialize": {
+      "samples": 24,
+      "meanMs": 1.5644114583333153,
+      "p95Ms": 1.8234370000000126
+    },
+    "meanBytes": 136932.75,
+    "write": {
+      "samples": 24,
+      "meanMs": 1.6639884583333402,
+      "p95Ms": 8.781237999999917
+    },
+    "read": {
+      "samples": 24,
+      "meanMs": 0.2625594166666758,
+      "p95Ms": 0.45026000000007116
+    },
+    "collectionRoundTrip": {
+      "samples": 24,
+      "meanMs": 0.2329837916666738,
+      "p95Ms": 0.4616849999999886
+    }
+  },
+  "soak": {
+    "events": 262086,
+    "wallMs": 4794.933941,
+    "samples": [
+      {
+        "tick": 0,
+        "heapUsed": 10418264,
+        "rss": 118644736,
+        "bytes": 6880
+      },
+      {
+        "tick": 9000,
+        "heapUsed": 10770416,
+        "rss": 122576896,
+        "bytes": 218981
+      },
+      {
+        "tick": 18000,
+        "heapUsed": 10571752,
+        "rss": 139616256,
+        "bytes": 213003
+      },
+      {
+        "tick": 27000,
+        "heapUsed": 10578584,
+        "rss": 139747328,
+        "bytes": 216470
+      },
+      {
+        "tick": 36000,
+        "heapUsed": 10593952,
+        "rss": 139878400,
+        "bytes": 215027
+      },
+      {
+        "tick": 45000,
+        "heapUsed": 10597000,
+        "rss": 140402688,
+        "bytes": 216462
+      },
+      {
+        "tick": 54000,
+        "heapUsed": 10595872,
+        "rss": 140402688,
+        "bytes": 214059
+      },
+      {
+        "tick": 63000,
+        "heapUsed": 10596784,
+        "rss": 174219264,
+        "bytes": 218810
+      },
+      {
+        "tick": 72000,
+        "heapUsed": 10598216,
+        "rss": 175005696,
+        "bytes": 218218
+      },
+      {
+        "tick": 81000,
+        "heapUsed": 10599920,
+        "rss": 175005696,
+        "bytes": 213904
+      },
+      {
+        "tick": 90000,
+        "heapUsed": 10599520,
+        "rss": 175005696,
+        "bytes": 214986
+      },
+      {
+        "tick": 99000,
+        "heapUsed": 10603400,
+        "rss": 175267840,
+        "bytes": 217171
+      },
+      {
+        "tick": 108000,
+        "heapUsed": 10604888,
+        "rss": 175398912,
+        "bytes": 218717
+      }
+    ]
+  }
+}

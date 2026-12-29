@@ -1,5 +1,13 @@
 # Handoff
 
+## V3 verification handoff · 2026-12-29
+
+See the [baseline ledger](docs/V3_BASELINE.md) for exact commands, reproduction conditions and owners. The current restricted run exited 1 at services with loopback denied. The earlier 176 s pass predates the current tooling. Keep both results separate.
+
+- **Verifier** — Run `node scripts/v3/install-locked.mjs` then `node scripts/v3/verify.mjs baseline` on a host with working loopback and Playwright Chromium. Preserve live JSON under `test-results/v3-browser/` before repeating. The restricted run did not install packages.
+- **Implementation** — Use `node scripts/v3/verify.mjs targeted <test-files...>` for affected tests. Run `tooling` for dispatch checks and `evidence` to verify the archived traces, browser results and extracted video attachments. All 19 checks passed. The three-worker Vitest run passed all 353 cases. Default concurrency hit two 5 s deadlines under load and passed all 353 cases on a separate rerun after the soak.
+- **Performance** — Run `bench-core`, `bench-native`, `soak-core`, `persistence` and `render` separately. [Core soak](benchmarks/v3/core-hour.json) covered 108,000 ticks and 180,001 events. The archived SwiftShader run delivered 29.9780 ticks/s and 27.4798 FPS. Reference GPU, desktop packaging, browser quota and license checks remain open.
+
 ## V3 Phase A audit, workflow & blocked work · 2026-12-29
 
 **Gate status: Hold Phases 0–7 & V3 (awaiting host Git branch creation, verifier frozen install + workspace suite, hardware-GPU benchmark, and native desktop runners; external deployment/signing/hosted services NOT authorized).**

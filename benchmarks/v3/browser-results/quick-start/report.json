@@ -1,0 +1,208 @@
+{
+  "config": {
+    "configFile": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/browser.config.ts",
+    "rootDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests",
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/preview.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results/quick-start/report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results/quick-start",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "smoke",
+        "name": "smoke",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/smoke",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results/quick-start",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "quick-start",
+        "name": "quick-start",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start",
+        "testIgnore": [],
+        "testMatch": [
+          "course.spec.ts"
+        ],
+        "timeout": 180000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "e2e/quick-start/course.spec.ts",
+      "file": "e2e/quick-start/course.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Quick Start matches headless results at 1×, drawing every 1 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 20253,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m1\u001b[39m,\n  frameStride: \u001b[33m1\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:38:09.309Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-b080c6567d77cd35ad41",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 1 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12330,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m10\u001b[39m,\n  frameStride: \u001b[33m1\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:38:29.656Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-90c1bda37a1706f38c6e",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 4 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7543,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m10\u001b[39m,\n  frameStride: \u001b[33m4\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:38:42.020Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-057ff9f65fe53a142891",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-29T14:38:08.399Z",
+    "duration": 41245.193999999996,
+    "expected": 3,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
