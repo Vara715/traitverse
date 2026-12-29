@@ -1,0 +1,1216 @@
+{
+  "config": {
+    "configFile": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/browser.config.ts",
+    "rootDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/preview.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 4
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "../../benchmarks/v3/browser-results/report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "smoke",
+        "name": "smoke",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/smoke",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "quick-start",
+        "name": "quick-start",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start",
+        "testIgnore": [],
+        "testMatch": [
+          "course.spec.ts"
+        ],
+        "timeout": 180000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 4,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "smoke/entry.spec.ts",
+      "file": "smoke/entry.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "starts with six agents and supports both lineup limits",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2970,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.555Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a2a3eba492b1b8e90f7d-62a6fcc9211803a0b6e3",
+          "file": "smoke/entry.spec.ts",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "opens the built application and remembers the selected profile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4144,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:44.761Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a2a3eba492b1b8e90f7d-91dbff53552ee4cc8b05",
+          "file": "smoke/entry.spec.ts",
+          "line": 20,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/experiments.spec.ts",
+      "file": "smoke/experiments.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "offline experiments cancel, release workers, rerun 100 seeds and export all outcomes",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 360000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 202446,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.549Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "c79e7228dc2a358a6d86-b78c339d287dc5fee202",
+          "file": "smoke/experiments.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/full-product.spec.ts",
+      "file": "smoke/full-product.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "all seven modes, advanced long-duration rules and Mode standings work offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 11948,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.902Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-af6f1e08cf65bdab0984",
+          "file": "smoke/full-product.spec.ts",
+          "line": 60,
+          "column": 1
+        },
+        {
+          "title": "procedural creation, local AI creation, gallery draft banner, consent gate and secret block work offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 17465,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:54.141Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-98badc8b1e5b539411ae",
+          "file": "smoke/full-product.spec.ts",
+          "line": 94,
+          "column": 1
+        },
+        {
+          "title": "gallery accumulates imported traits, gates moderation role and logs moderation actions offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 9828,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:11.680Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-79761a122b2f4b4395ca",
+          "file": "smoke/full-product.spec.ts",
+          "line": 194,
+          "column": 1
+        },
+        {
+          "title": "settings trains and selects a session tabular Q-policy and resets to heuristic offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 10864,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:21.601Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-44caed9390ef5a51fe48",
+          "file": "smoke/full-product.spec.ts",
+          "line": 255,
+          "column": 1
+        },
+        {
+          "title": "captures and verifies a representative exported video in Chromium offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 41488,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:32.524Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "representative-export-video",
+                      "contentType": "video/webm",
+                      "path": "representative-export-video.webm",
+                      "sha256": "1a5ae75a2789ac0cc379ae1ea597a2f321f8fb99571ed73333dad46d9be9f1b3"
+                    },
+                    {
+                      "name": "representative-export-report.json",
+                      "contentType": "application/json",
+                      "body": "ewogICJmaWxlbmFtZSI6ICJ0cmFpdHZlcnNlLXRyaS1sYW5lLW9ic3RhY2xlLWNvdXJzZS1saXZlLTE2eDktMjAyNi0xMi0yOVQxNC0xOC0xMC53ZWJtIiwKICAiYnl0ZVNpemUiOiAzOTEzOCwKICAiY29udGFpbmVyIjogIndlYm0iLAogICJkZWNvZGVkIjogewogICAgInJlYWR5U3RhdGUiOiA0LAogICAgInZpZGVvV2lkdGgiOiAxMjgwLAogICAgInZpZGVvSGVpZ2h0IjogNzIwLAogICAgImR1cmF0aW9uIjogMi4wNjEKICB9Cn0="
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-76ae383b5166d800a23f",
+          "file": "smoke/full-product.spec.ts",
+          "line": 275,
+          "column": 1
+        },
+        {
+          "title": "desktop offline launch locks remote gallery URL and unsupported capture keeps play working",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 12946,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:14.088Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-bd28eae50249ddb0fea0",
+          "file": "smoke/full-product.spec.ts",
+          "line": 366,
+          "column": 1
+        },
+        {
+          "title": "saved ui-settings survive v2 offline reload without clobbering legacy profile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 7815,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:27.114Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-26dca1bd5dd1a5148936",
+          "file": "smoke/full-product.spec.ts",
+          "line": 428,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/migration.spec.ts",
+      "file": "smoke/migration.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "opening Replays upgrades a real v1 profile and retains it on offline relaunch",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 4447,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.482Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ac847df766ec21d7b635-e1dd791d30602e23f318",
+          "file": "smoke/migration.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/player.spec.ts",
+      "file": "smoke/player.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "offline scenario keys switch trait budgets and launch an unlimited run",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 11460,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:46.254Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-0e65ad4e8f5d90c4e07f",
+          "file": "smoke/player.spec.ts",
+          "line": 4,
+          "column": 1
+        },
+        {
+          "title": "offline setup validates seeds, applies a custom intensity and restarts the same two-agent course",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 22884,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:57.805Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-4a9306b67526f22dc532",
+          "file": "smoke/player.spec.ts",
+          "line": 49,
+          "column": 1
+        },
+        {
+          "title": "offline Quick Start, paused edits, inspection and standings",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 61923,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:20.883Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-929a7cee04b0e8418e05",
+          "file": "smoke/player.spec.ts",
+          "line": 187,
+          "column": 1
+        },
+        {
+          "title": "offline Quick Start saves, replays and reimports a completed run",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 47008,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:22.880Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-e90f3da9794e4318895c",
+          "file": "smoke/player.spec.ts",
+          "line": 192,
+          "column": 1
+        },
+        {
+          "title": "offline import validation, undo/redo and test-play of an edited course",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 8807,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:09.931Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-6e09e827efce17cfb6c3",
+          "file": "smoke/player.spec.ts",
+          "line": 242,
+          "column": 1
+        },
+        {
+          "title": "offline relaunch of a generated long share URL after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 3232,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:18.782Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-03f285d4c7af50814d75",
+          "file": "smoke/player.spec.ts",
+          "line": 327,
+          "column": 1
+        },
+        {
+          "title": "offline imported course shows a verified tie result for every agent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 5414,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:22.052Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-bc171088804d7622c65a",
+          "file": "smoke/player.spec.ts",
+          "line": 410,
+          "column": 3
+        },
+        {
+          "title": "offline imported course saves and replays its tie result",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 7153,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:27.503Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-f3c376019eeb9a99eb39",
+          "file": "smoke/player.spec.ts",
+          "line": 415,
+          "column": 3
+        },
+        {
+          "title": "offline imported course shows a verified unreachable result for every agent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 13535,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:34.687Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-48bca047532820bdc631",
+          "file": "smoke/player.spec.ts",
+          "line": 410,
+          "column": 3
+        },
+        {
+          "title": "offline imported course saves and replays its unreachable result",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 16012,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:48.259Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-5c22cc7b14e144d081c0",
+          "file": "smoke/player.spec.ts",
+          "line": 415,
+          "column": 3
+        },
+        {
+          "title": "offline curated map through results — Cooperative Gate Arena",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 9933,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:04.309Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-8738c23426b514cc5846",
+          "file": "smoke/player.spec.ts",
+          "line": 432,
+          "column": 3
+        },
+        {
+          "title": "offline curated map through results — Clue & Key Vault",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 11142,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:14.283Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-f4630079e3e2c9f1fe48",
+          "file": "smoke/player.spec.ts",
+          "line": 432,
+          "column": 3
+        },
+        {
+          "title": "keyboard controls, reduced motion and no horizontal page overflow at 390px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 5530,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:25.465Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-86643e9c597fc8c2a570",
+          "file": "smoke/player.spec.ts",
+          "line": 480,
+          "column": 3
+        },
+        {
+          "title": "keyboard controls, reduced motion and no horizontal page overflow at 1280px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 8274,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:31.031Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-c6774a0193c291f8f387",
+          "file": "smoke/player.spec.ts",
+          "line": 480,
+          "column": 3
+        },
+        {
+          "title": "offline custom character creation with single trait persists across scenario switches and runs",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 7041,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:39.337Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-d4d83d87c28aecc05d44",
+          "file": "smoke/player.spec.ts",
+          "line": 551,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/production.spec.ts",
+      "file": "smoke/production.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "production shell, service worker, simulation, experiment and other assets pass the credential scan",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 301,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Production assets checked \u001b[33m7\u001b[39m\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:48.986Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ed69554c53210704c98c-9483d23db776702411bf",
+          "file": "smoke/production.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "e2e/quick-start/course.spec.ts",
+      "file": "e2e/quick-start/course.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Quick Start matches headless results at 1×, drawing every 1 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 41796,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m1\u001b[39m,\n  frameStride: \u001b[33m1\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:53.040Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-b080c6567d77cd35ad41",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 1 display frames",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 34519,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n\n    at /data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts:81:30",
+                    "location": {
+                      "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                      "column": 30,
+                      "line": 81
+                    },
+                    "snippet": "  79 |     await expect(page.getByTitle(/^Renderer only interpolates/)).toContainText(/WEBGL|CANVAS/)\n  80 |     const stepButton = controls.getByRole('button', { name: 'Step +1' })\n> 81 |     await expect(stepButton).toBeEnabled()\n     |                              ^\n  82 |     const progress = controls.getByText(/^\\d+ \\/ \\d+$/)\n  83 |     const pausedTick = Number((await progress.innerText()).split(' / ')[0])\n  84 |     const speedButton = controls.getByRole('button', { name: `${speed}×`, exact: true })"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                        "column": 30,
+                        "line": 81
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n\n\n  79 |     await expect(page.getByTitle(/^Renderer only interpolates/)).toContainText(/WEBGL|CANVAS/)\n  80 |     const stepButton = controls.getByRole('button', { name: 'Step +1' })\n> 81 |     await expect(stepButton).toBeEnabled()\n     |                              ^\n  82 |     const progress = controls.getByText(/^\\d+ \\/ \\d+$/)\n  83 |     const pausedTick = Number((await progress.innerText()).split(' / ')[0])\n  84 |     const speedButton = controls.getByRole('button', { name: `${speed}×`, exact: true })\n    at /data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts:81:30"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:35.173Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results/course-Quick-Start-matches-67cf0-wing-every-1-display-frames-quick-start/error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                    "column": 30,
+                    "line": 81
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-90c1bda37a1706f38c6e",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 4 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 25281,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m10\u001b[39m,\n  frameStride: \u001b[33m4\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:13.638Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-057ff9f65fe53a142891",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-29T14:16:38.788Z",
+    "duration": 247679.16700000002,
+    "expected": 29,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

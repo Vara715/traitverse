@@ -1,0 +1,267 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - banner [ref=e4]:
+      - generic [ref=e5]:
+        - generic [ref=e6]: Traitverse
+        - heading "Tri-Lane Obstacle Course" [level=1] [ref=e7]
+        - generic [ref=e8]: Course templates (6)
+      - generic [ref=e9]:
+        - generic [ref=e10]: Seed 20261220
+        - generic "run:sim-1-9bdef9e193a54d49" [ref=e11]
+        - button "Save Replay" [ref=e12] [cursor=pointer]
+        - button "Share" [ref=e13] [cursor=pointer]
+        - button "Setup" [ref=e14] [cursor=pointer]
+    - region "Simulation playback controls" [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]: Completed
+        - generic [ref=e18]:
+          - generic [ref=e19]:
+            - generic [ref=e20]: Simulated time
+            - text: Time 00:13.0
+          - generic [ref=e21]: "|"
+          - generic [ref=e22]: Tick 390 / 1800
+        - 'status "Scheduler lag: dropped=0 backlog=1 maxCatchUp=10 behindMs=14" [ref=e23]': Lag · 0ms behind · 22 dropped
+      - toolbar "Playback actions" [ref=e24]:
+        - button "Resume" [disabled] [ref=e25]
+        - button "Step +1" [disabled] [ref=e26]
+        - button "Stop Run" [disabled] [ref=e27]
+        - button "Restart" [ref=e28] [cursor=pointer]
+        - group "Simulation speed" [ref=e29]:
+          - generic [ref=e30]: Speed
+          - button "0.5×" [ref=e31] [cursor=pointer]
+          - button "1×" [pressed] [ref=e32] [cursor=pointer]
+          - button "2×" [ref=e33] [cursor=pointer]
+          - button "5×" [ref=e34] [cursor=pointer]
+          - button "10×" [ref=e35] [cursor=pointer]
+    - status [ref=e36]:
+      - paragraph [ref=e37]: "Run completed: 6/6 finished at tick 390 (00:13.0) (completed)."
+      - generic [ref=e38]:
+        - button "View Results" [ref=e39] [cursor=pointer]
+        - button "Run Again" [ref=e40] [cursor=pointer]
+    - paragraph [ref=e41]: ★ Trailblazer · Apprentice · Shapeshifter unlocked. Equip a title in Achievements.
+    - generic [ref=e42]:
+      - region "Obstacle course arena" [ref=e43]:
+        - toolbar "Camera and display controls" [ref=e44]:
+          - generic [ref=e45]:
+            - button "Fit Course" [ref=e46] [cursor=pointer]
+            - generic [ref=e47]:
+              - button "Zoom out" [ref=e48] [cursor=pointer]: −
+              - generic [ref=e49]: 49%
+              - button "Zoom in" [ref=e50] [cursor=pointer]: +
+            - button "Center" [disabled] [ref=e51]
+            - button "Follow" [disabled] [ref=e52]
+          - generic [ref=e53]:
+            - group "Arena view mode" [ref=e54]:
+              - button "Spectator" [pressed] [ref=e55] [cursor=pointer]
+              - button "Agent knowledge" [ref=e56] [cursor=pointer]
+            - group "Presentation layout" [ref=e57]:
+              - button "Standard" [pressed] [ref=e58] [cursor=pointer]
+              - button "Cinematic" [ref=e59] [cursor=pointer]
+              - button "9:16" [ref=e60] [cursor=pointer]
+            - button "Capture" [ref=e61] [cursor=pointer]
+            - button "Settings" [ref=e62] [cursor=pointer]
+            - button "Live tools" [ref=e63] [cursor=pointer]
+            - button "Names" [pressed] [ref=e64] [cursor=pointer]
+            - button "Bubbles" [pressed] [ref=e65] [cursor=pointer]
+            - button "Trails" [pressed] [ref=e66] [cursor=pointer]
+            - button "Vision" [ref=e67] [cursor=pointer]
+            - button "Grid" [pressed] [ref=e68] [cursor=pointer]
+            - generic "Renderer only interpolates between committed snapshots without extrapolating or modifying core state." [ref=e69]: Exact tick · WEBGL
+        - generic [ref=e70]:
+          - generic [ref=e71]: Clear an alternate route checkpoint · Reach the convergence checkpoint · Unlock the north shortcut gate · Solve the center puzzle · Cross the obstacle course goal
+          - status [ref=e72]: T360 · Lin · cautious deactivated. | T340 · Ada · pathfinder weakened.
+        - region "Tri-Lane Obstacle Course arena canvas (standard layout). Drag to pan, scroll or press plus and minus to zoom, press 0 to fit course, click an agent to inspect, press Escape to clear pick mode." [ref=e76]
+        - generic [ref=e78]:
+          - list "Course legend" [ref=e79]:
+            - listitem [ref=e80]:
+              - generic [ref=e82]: Wall
+            - listitem [ref=e83]:
+              - generic [ref=e85]: Gate (closed)
+            - listitem [ref=e86]:
+              - generic [ref=e88]: Switch
+            - listitem [ref=e89]:
+              - generic [ref=e91]: Resource
+            - listitem [ref=e92]:
+              - generic [ref=e94]: Puzzle
+            - listitem [ref=e95]:
+              - generic [ref=e97]: Rest
+            - listitem [ref=e98]:
+              - generic [ref=e100]: Checkpoint
+            - listitem [ref=e101]:
+              - generic [ref=e103]: Goal
+          - generic [ref=e104]: Drag to pan · Scroll to zoom · Click circle to inspect
+      - complementary "Simulation panels" [ref=e105]:
+        - tablist "Arena data views" [ref=e106]:
+          - tab "Ranking" [ref=e107] [cursor=pointer]
+          - tab "Inspector" [ref=e108] [cursor=pointer]
+          - tab "Messages" [ref=e109] [cursor=pointer]
+          - tab "Events" [ref=e110] [cursor=pointer]
+          - tab "Results ✓" [selected] [ref=e111] [cursor=pointer]
+        - tabpanel "Results ✓" [ref=e112]:
+          - generic [ref=e113]:
+            - generic [ref=e114]:
+              - heading "Run completed" [level=3] [ref=e115]
+              - paragraph [ref=e116]: Every agent recorded a finish event before the run terminated.
+              - paragraph [ref=e117]: "Ended at tick 390 (00:13.0) · limit 1800 · reason: completed"
+            - region "Final podium" [ref=e118]:
+              - heading "Finish order · Run story" [level=3] [ref=e119]
+              - paragraph [ref=e120]: Vex took first place · 00:06.3.
+              - paragraph [ref=e121]: At tick 360, Lin · cautious deactivated.
+              - list [ref=e122]:
+                - listitem [ref=e123]:
+                  - generic [ref=e125]: "#1 · Vex"
+                  - generic [ref=e126]: 00:06.3
+                - listitem [ref=e127]:
+                  - generic [ref=e129]: "#2 · Ada"
+                  - generic [ref=e130]: 00:07.8
+                - listitem [ref=e131]:
+                  - generic [ref=e133]: "#3 · Mira"
+                  - generic [ref=e134]: 00:08.1
+            - region "Character performance" [ref=e135]:
+              - generic [ref=e136]:
+                - text: Character report
+                - combobox "Character report" [ref=e137] [cursor=pointer]:
+                  - option "Vex" [selected]
+                  - option "Ada"
+                  - option "Mira"
+                  - option "Sol"
+                  - option "Koda"
+                  - option "Lin"
+              - paragraph [ref=e138]: "Energy remaining · 81% (spent 19%) · Supplies: 1/1 succeeded"
+              - paragraph [ref=e139]: Tick 187 · Walk scored 0.547 · largest weight progress +0.468.
+              - group [ref=e140]:
+                - generic "Traits and practice · start → finish" [ref=e141] [cursor=pointer]
+                - list [ref=e142]:
+                  - listitem [ref=e143]:
+                    - generic [ref=e144]: Ego
+                    - generic [ref=e145]: 70.0% → 70.0%
+                  - listitem [ref=e146]:
+                    - generic [ref=e147]: Discipline
+                    - generic [ref=e148]: 40.0% → 40.0%
+                  - listitem [ref=e149]:
+                    - generic [ref=e150]: Talent
+                    - generic [ref=e151]: 65.0% → 65.0%
+                  - listitem [ref=e152]:
+                    - generic [ref=e153]: Hard Work
+                    - generic [ref=e154]: 60.0% → 60.0%
+                  - listitem [ref=e155]:
+                    - generic [ref=e156]: Obsession
+                    - generic [ref=e157]: 80.0% → 80.0%
+                  - listitem [ref=e158]:
+                    - generic [ref=e159]: Motivation
+                    - generic [ref=e160]: 50.0% → 50.0%
+                  - listitem [ref=e161]:
+                    - generic [ref=e162]: lone wolf
+                    - generic [ref=e163]: 0.0% → 16.0%
+                  - listitem [ref=e164]:
+                    - generic [ref=e165]: pathfinder
+                    - generic [ref=e166]: 0.0% → 8.0%
+                  - listitem [ref=e167]:
+                    - generic [ref=e168]: move Speed
+                    - generic [ref=e169]: 50.0% → 58.1%
+                - paragraph [ref=e170]: Tick 61 · pathfinder activated → 8.0%
+                - paragraph [ref=e171]: Tick 91 · lone wolf activated → 8.0%
+                - paragraph [ref=e172]: Tick 181 · pathfinder reinforced → 16.0%
+                - paragraph [ref=e173]: Tick 241 · lone wolf reinforced → 16.0%
+                - paragraph [ref=e174]: Tick 301 · pathfinder stepped Down → 8.0%
+              - group [ref=e175]:
+                - generic "Strategy and relationships" [ref=e176] [cursor=pointer]
+            - group [ref=e177]:
+              - generic "Trait evolution timeline (31)" [ref=e178] [cursor=pointer]
+            - group [ref=e179]:
+              - generic "Recent discoveries, setbacks and changes" [ref=e180] [cursor=pointer]
+            - generic [ref=e181]:
+              - generic [ref=e182]:
+                - term [ref=e183]: Finished
+                - definition [ref=e184]: "6"
+              - generic [ref=e185]:
+                - term [ref=e186]: DNF
+                - definition [ref=e187]: "0"
+              - generic [ref=e188]:
+                - term [ref=e189]: Active
+                - definition [ref=e190]: "0"
+              - generic [ref=e191]:
+                - term [ref=e192]: Tied
+                - definition [ref=e193]: "0"
+              - generic [ref=e194]:
+                - term [ref=e195]: Seed / Run ID
+                - definition [ref=e196]: 20261220 · run:sim-1-9bdef9e193a54d49
+            - table "Simulation objective standings" [ref=e198]:
+              - caption [ref=e199]: Simulation objective standings
+              - rowgroup [ref=e200]:
+                - row "Rank Agent Status Finish" [ref=e201]:
+                  - columnheader "Rank" [ref=e202]
+                  - columnheader "Agent" [ref=e203]
+                  - columnheader "Status" [ref=e204]
+                  - columnheader "Finish" [ref=e205]
+              - rowgroup [ref=e206]:
+                - row "#1 Vex Cross the obstacle course goal Finished t=190 · 00:06.3" [ref=e207]:
+                  - cell "#1" [ref=e208]
+                  - cell "Vex Cross the obstacle course goal" [ref=e209]:
+                    - button "Vex" [ref=e210] [cursor=pointer]:
+                      - generic [ref=e212]: Vex
+                    - paragraph [ref=e213]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e214]:
+                    - generic [ref=e215]: Finished
+                  - cell "t=190 · 00:06.3" [ref=e216]:
+                    - paragraph [ref=e218]: t=190 · 00:06.3
+                - row "#2 Ada Cross the obstacle course goal Finished t=235 · 00:07.8" [ref=e221]:
+                  - cell "#2" [ref=e222]
+                  - cell "Ada Cross the obstacle course goal" [ref=e223]:
+                    - button "Ada" [ref=e224] [cursor=pointer]:
+                      - generic [ref=e226]: Ada
+                    - paragraph [ref=e227]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e228]:
+                    - generic [ref=e229]: Finished
+                  - cell "t=235 · 00:07.8" [ref=e230]:
+                    - paragraph [ref=e232]: t=235 · 00:07.8
+                - row "#3 Mira Cross the obstacle course goal Finished t=244 · 00:08.1" [ref=e235]:
+                  - cell "#3" [ref=e236]
+                  - cell "Mira Cross the obstacle course goal" [ref=e237]:
+                    - button "Mira" [ref=e238] [cursor=pointer]:
+                      - generic [ref=e240]: Mira
+                    - paragraph [ref=e241]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e242]:
+                    - generic [ref=e243]: Finished
+                  - cell "t=244 · 00:08.1" [ref=e244]:
+                    - paragraph [ref=e246]: t=244 · 00:08.1
+                - row "#4 Sol Cross the obstacle course goal Finished t=250 · 00:08.3" [ref=e249]:
+                  - cell "#4" [ref=e250]
+                  - cell "Sol Cross the obstacle course goal" [ref=e251]:
+                    - button "Sol" [ref=e252] [cursor=pointer]:
+                      - generic [ref=e254]: Sol
+                    - paragraph [ref=e255]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e256]:
+                    - generic [ref=e257]: Finished
+                  - cell "t=250 · 00:08.3" [ref=e258]:
+                    - paragraph [ref=e260]: t=250 · 00:08.3
+                - row "#5 Koda Cross the obstacle course goal Finished t=309 · 00:10.3" [ref=e263]:
+                  - cell "#5" [ref=e264]
+                  - cell "Koda Cross the obstacle course goal" [ref=e265]:
+                    - button "Koda" [ref=e266] [cursor=pointer]:
+                      - generic [ref=e268]: Koda
+                    - paragraph [ref=e269]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e270]:
+                    - generic [ref=e271]: Finished
+                  - cell "t=309 · 00:10.3" [ref=e272]:
+                    - paragraph [ref=e274]: t=309 · 00:10.3
+                - row "#6 Lin Cross the obstacle course goal Finished t=390 · 00:13.0" [ref=e277]:
+                  - cell "#6" [ref=e278]
+                  - cell "Lin Cross the obstacle course goal" [ref=e279]:
+                    - button "Lin" [ref=e280] [cursor=pointer]:
+                      - generic [ref=e282]: Lin
+                    - paragraph [ref=e283]: Cross the obstacle course goal
+                  - cell "Finished" [ref=e284]:
+                    - generic [ref=e285]: Finished
+                  - cell "t=390 · 00:13.0" [ref=e286]:
+                    - paragraph [ref=e288]: t=390 · 00:13.0
+            - generic [ref=e291]:
+              - button "Keep replay" [ref=e292] [cursor=pointer]
+              - button "Run Again" [ref=e293] [cursor=pointer]
+              - button "Rematch (new seed)" [ref=e294] [cursor=pointer]
+              - button "Back to Setup" [ref=e295] [cursor=pointer]
+  - generic [ref=e296]: Ego
+```
