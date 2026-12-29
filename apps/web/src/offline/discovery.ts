@@ -1,3 +1,5 @@
+import { MAX_BASE_URL_LENGTH as MAX_ASSET_URL_LENGTH, MAX_SCENARIO_FRAGMENT_LENGTH } from '../sharing/limits'
+
 const ASSET_EXT_PATTERN = /\.(?:js|mjs|css|wasm|json|svg|png|webp|jpg|jpeg|ico|woff2?)$/i
 
 /** Normalize a candidate same-origin URL against scopeUrl and reject traversal, out-of-scope, or cross-origin entries. */
@@ -7,9 +9,17 @@ export function normalizeSameOriginUrl(
   scopeUrl: string,
   stripSearch = false,
 ): string | null {
-  if (!raw || raw.length > 2048) return null
-  const rawPath = raw.split(/[?#]/, 1)[0] ?? ''
-  if (/(?:^|\/)\.\.(?:\/|$)/.test(rawPath)) return null
+  if (typeof raw !== 'string' || !raw) return null
+  if (raw.length > MAX_ASSET_URL_LENGTH) {
+    // Only scenario fragments get the larger budget, never paths or queries.
+    if (!stripSearch || raw.length > MAX_ASSET_URL_LENGTH + 1 + MAX_SCENARIO_FRAGMENT_LENGTH) return null
+    const hash = raw.indexOf('#')
+    if (hash < 0 || hash > MAX_ASSET_URL_LENGTH || raw.length - hash - 1 > MAX_SCENARIO_FRAGMENT_LENGTH) return null
+    if (!/^#scenario=v1\.[A-Za-z0-9_-]+$/.test(raw.slice(hash))) return null
+    raw = raw.slice(0, hash)
+  }
+  const rawPath = raw.split(/[?#]/, 1)[0] || ''
+  if (/\\|%2f|%5c|(?:^|\/)(?:\.|%2e){2}(?:\/|$)/i.test(rawPath)) return null
   let base: URL
   let resolved: URL
   try {
@@ -19,13 +29,14 @@ export function normalizeSameOriginUrl(
     return null
   }
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null
-  if (resolved.origin !== base.origin) return null
+  if (resolved.username || resolved.password || resolved.origin !== base.origin) return null
   const scopePrefix = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`
   const scopeRoot = scopePrefix.length > 1 ? scopePrefix.slice(0, -1) : '/'
   if (resolved.pathname !== scopeRoot && !resolved.pathname.startsWith(scopePrefix)) return null
   if (resolved.pathname.endsWith('/sw.js')) return null
   resolved.hash = ''
   if (stripSearch) resolved.search = ''
+  if (resolved.href.length > MAX_ASSET_URL_LENGTH) return null
   return resolved.href
 }
 
@@ -121,7 +132,7 @@ export function collectLoadedResourceUrls(scopeUrl: string): readonly string[] {
   const urls: string[] = []
   for (const entry of performance.getEntriesByType('resource')) {
     const normalized = normalizeSameOriginUrl(entry.name, scopeUrl, scopeUrl, false)
-    if (!normalized || seen.has(normalized)) continue
+    if (!normalized || seen.has(normalized) || !ASSET_EXT_PATTERN.test(new URL(normalized).pathname)) continue
     seen.add(normalized)
     urls.push(normalized)
   }

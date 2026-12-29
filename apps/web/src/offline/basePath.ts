@@ -1,6 +1,7 @@
 export const DEFAULT_HOSTING_BASE_PATH = '/'
 
-const TRAVERSAL_SEGMENT = /(?:^|\/)\.\.(?:\/|$)/
+const TRAVERSAL_SEGMENT = /(?:^|\/)(?:\.|%2e){2}(?:\/|$)/i
+const ENCODED_SEPARATOR = /%2f|%5c/i
 const UNSUPPORTED_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 
 /**
@@ -19,8 +20,8 @@ export function normalizeHostingBasePath(raw?: string | undefined): string {
   if (trimmed === '' || trimmed === '/') return DEFAULT_HOSTING_BASE_PATH
   if (trimmed === '.' || trimmed === './') return './'
 
-  if (trimmed.includes('\\')) {
-    throw new Error(`Invalid hosting base path "${raw}": backslashes are not allowed.`)
+  if (trimmed.includes('\\') || ENCODED_SEPARATOR.test(trimmed)) {
+    throw new Error(`Invalid hosting base path "${raw}": slashes and backslashes must not be escaped.`)
   }
   if (trimmed.includes('?') || trimmed.includes('#')) {
     throw new Error(`Invalid hosting base path "${raw}": query strings and hash fragments are not allowed.`)
@@ -70,7 +71,7 @@ export function resolveOfflineAssetUrl(assetPath: string, basePath?: string | un
   if (trimmed === '') {
     throw new Error('Asset path must not be empty.')
   }
-  if (trimmed.includes('\\') || trimmed.includes('?') || trimmed.includes('#')) {
+  if (trimmed.includes('\\') || ENCODED_SEPARATOR.test(trimmed) || trimmed.includes('?') || trimmed.includes('#')) {
     throw new Error(`Invalid offline asset path "${assetPath}".`)
   }
   if (trimmed.startsWith('//') || UNSUPPORTED_SCHEME.test(trimmed)) {

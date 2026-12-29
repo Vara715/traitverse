@@ -55,7 +55,11 @@ function sendWorkerMessage<T>(
 ): Promise<T | null> {
   return new Promise<T | null>(resolve => {
     if (typeof MessageChannel === 'undefined') {
-      worker.postMessage(message)
+      try {
+        worker.postMessage(message)
+      } catch {
+        // The worker may have been replaced.
+      }
       resolve(null)
       return
     }
@@ -64,7 +68,7 @@ function sendWorkerMessage<T>(
     const timer = setTimeout(() => {
       if (settled) return
       settled = true
-      channel.port1.onmessage = null
+      channel.port1.close()
       resolve(null)
     }, timeoutMs)
 
@@ -72,12 +76,14 @@ function sendWorkerMessage<T>(
       if (settled) return
       settled = true
       clearTimeout(timer)
+      channel.port1.close()
       resolve(event.data)
     }
     try {
       worker.postMessage(message, [channel.port2])
     } catch {
       clearTimeout(timer)
+      channel.port1.close()
       resolve(null)
     }
   })
@@ -217,7 +223,11 @@ export async function registerOfflineServiceWorker(
     error: container ? null : 'Offline caching is unavailable because this browser does not support service workers.',
   }
 
+  let disposed = false
+  const stateListeners = new Set<{ worker: ServiceWorker; handler: () => void }>()
+
   const update = (next: Partial<OfflineStatus>) => {
+    if (disposed) return
     current = { ...current, ...next }
     options?.onStatusChange?.(current)
   }
@@ -233,7 +243,10 @@ export async function registerOfflineServiceWorker(
       registration: null,
       refreshCache: async () => current,
       clearCache: async () => current,
-      dispose: stopConnectivity,
+      dispose: () => {
+        disposed = true
+        stopConnectivity()
+      },
     }
   }
 
@@ -257,48 +270,63 @@ export async function registerOfflineServiceWorker(
   }
 
   const onUpdateFound = () => {
+    if (disposed) return
     const installing = registration?.installing
     if (!installing) return
     update({ phase: 'updating' })
     const onStateChange = () => {
+      if (disposed) return
       if (installing.state === 'installed' && container.controller) {
         update({ phase: 'ready', updateAvailable: true })
       }
     }
     installing.addEventListener?.('statechange', onStateChange)
+    stateListeners.add({ worker: installing, handler: onStateChange })
   }
   registration.addEventListener?.('updatefound', onUpdateFound)
 
   const refreshCache = async (): Promise<OfflineStatus> => {
-    const resolvedScope = registration?.scope ?? defaultScopeUrl(scope)
+    if (disposed) return current
+    const rawScope = registration?.scope ?? defaultScopeUrl(scope)
+    const resolvedScope = rawScope.endsWith('/') ? rawScope : `${rawScope}/`
     const runtimeUrls = options?.loadedResourceUrls ?? collectLoadedResourceUrls(resolvedScope)
     const reply = runtimeUrls.length > 0
       ? await requestOfflineWarmup(runtimeUrls, registration, { timeoutMs, serviceWorker: container })
       : await getOfflineCacheStatus(registration, { timeoutMs, serviceWorker: container })
-    if (reply) {
+    if (disposed) return current
+    if (reply?.type === 'CACHE_STATUS' && Array.isArray(reply.cachedUrls)) {
+      const shellCached = reply.cachedUrls.includes(resolvedScope)
+        || reply.cachedUrls.includes(new URL('index.html', resolvedScope).href)
       update({
-        phase: 'ready',
+        phase: shellCached ? 'ready' : 'error',
         cacheName: reply.cacheName,
         cachedCount: reply.count,
         cachedUrls: reply.cachedUrls,
-        error: null,
+        error: shellCached ? null : 'The offline shell is missing. Reconnect and reload to cache it.',
       })
     } else {
-      update({ phase: 'ready', error: null })
+      update({ phase: 'error', error: 'Could not verify offline availability. Retry after the worker starts.' })
     }
     return current
   }
 
   const clearCache = async (): Promise<OfflineStatus> => {
+    if (disposed) return current
     const cleared = await clearOfflineCache(registration, { timeoutMs, serviceWorker: container })
+    if (disposed) return current
     if (cleared) {
-      update({ cachedCount: 0, cachedUrls: [], error: null })
+      update({ phase: 'idle', cachedCount: 0, cachedUrls: [], error: null })
     } else {
       update({ error: 'Could not clear the offline cache right now.' })
     }
     return current
   }
 
+  // The installing worker may reply before its shell writes have committed.
+  const onControllerChange = () => {
+    if (!disposed) void refreshCache()
+  }
+  container.addEventListener?.('controllerchange', onControllerChange)
   await refreshCache()
 
   return {
@@ -307,8 +335,14 @@ export async function registerOfflineServiceWorker(
     refreshCache,
     clearCache,
     dispose: () => {
+      disposed = true
       stopConnectivity()
+      container.removeEventListener?.('controllerchange', onControllerChange)
       registration?.removeEventListener?.('updatefound', onUpdateFound)
+      for (const entry of stateListeners) {
+        entry.worker.removeEventListener?.('statechange', entry.handler)
+      }
+      stateListeners.clear()
     },
   }
 }

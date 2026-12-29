@@ -190,6 +190,11 @@ describe('compressed scenario URL fragments', () => {
       code: 'incompatible',
     })
 
+    // Non-canonical leading-zero version matches sw.js rejection
+    await expect(parseScenarioFragment('scenario=v01.AAAA')).rejects.toMatchObject({
+      code: 'malformed',
+    })
+
     // Truncated / malformed deflate stream
     await expect(parseScenarioFragment(`${SCENARIO_FRAGMENT_PREFIX}AAAA`)).rejects.toMatchObject({
       code: 'malformed',

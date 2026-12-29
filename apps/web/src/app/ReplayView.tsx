@@ -1,5 +1,5 @@
 import { curatedConfig } from './launch'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import { Run } from '@traitverse/core/simulation/run'
 import { committedReplay } from '@traitverse/core/simulation/replay'
@@ -107,8 +107,10 @@ function SnapshotPreview({ player }: { readonly player: ReplayPlayer }) {
 
 export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
   const [items, setItems] = useState<readonly ReplayLibraryItem[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [player, setPlayer] = useState<ReplayPlayer | null>(null)
+  const [active, setActive] = useState<{ id: string; player: ReplayPlayer } | null>(null)
+  const player = active?.player
+  const requests = useRef({ open: 0, list: 0, openingId: null as string | null, mounted: true })
+  const [skipped, setSkipped] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -119,11 +121,11 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
     () => null,
   )
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    const listed = await listReplayLibrary(getStorage())
+  const receiveList = useCallback((request: number, listed: Awaited<ReturnType<typeof listReplayLibrary>>) => {
+    if (request !== requests.current.list) return
     if (listed.ok) {
       setItems(listed.value)
+      setSkipped(listed.skipped?.length ?? 0)
       setError(null)
     } else {
       setError(listed.error.message)
@@ -131,22 +133,24 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
     setLoading(false)
   }, [])
 
+  const refresh = async () => {
+    const request = ++requests.current.list
+    setLoading(true)
+    receiveList(request, await listReplayLibrary(getStorage()))
+  }
+
   useEffect(() => {
-    let cancelled = false
-    void listReplayLibrary(getStorage()).then((listed) => {
-      if (cancelled) return
-      if (listed.ok) {
-        setItems(listed.value)
-        setError(null)
-      } else {
-        setError(listed.error.message)
-      }
-      setLoading(false)
-    })
+    const pending = requests.current
+    pending.mounted = true
+    const request = ++pending.list
+    void listReplayLibrary(getStorage()).then(listed => receiveList(request, listed))
     return () => {
-      cancelled = true
+      pending.mounted = false
+      pending.list++
+      pending.open++
+      pending.openingId = null
     }
-  }, [])
+  }, [receiveList])
 
   useEffect(() => {
     return () => {
@@ -157,40 +161,45 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
   const handleOpen = async (id: string) => {
     setError(null)
     setNotice(null)
+    const request = ++requests.current.open
+    requests.current.openingId = id
     const loaded = await loadReplayEntry(getStorage(), id)
+    if (request !== requests.current.open) return
+    requests.current.openingId = null
     if (!loaded.ok) {
       setError(loaded.error.message)
       return
     }
-    player?.dispose()
-    const next = createReplayPlayer(loaded.value.raw)
-    setSelectedId(id)
-    setPlayer(next)
+    setActive({ id, player: createReplayPlayer(loaded.value.raw) })
     if (loaded.warning) setNotice(loaded.warning)
   }
 
   const handleRename = async (id: string, nextName: string) => {
     const res = await renameReplayInLibrary(getStorage(), id, nextName)
+    if (!requests.current.mounted) return
     if (!res.ok) setError(res.error.message)
     else void refresh()
   }
 
   const handleDelete = async (id: string) => {
     const res = await deleteReplayFromLibrary(getStorage(), id)
+    if (!requests.current.mounted) return
     if (!res.ok) {
       setError(res.error.message)
       return
     }
-    if (selectedId === id) {
-      player?.dispose()
-      setPlayer(null)
-      setSelectedId(null)
+    if (requests.current.openingId === id) {
+      requests.current.open++
+      requests.current.openingId = null
     }
+    setActive(current => current?.id === id ? null : current)
+    setNotice(null)
     void refresh()
   }
 
   const handleExport = async (id: string) => {
     const res = await exportReplayFromLibrary(getStorage(), id)
+    if (!requests.current.mounted) return
     if (!res.ok) {
       setError(res.error.message)
       return
@@ -201,21 +210,26 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
     a.href = url
     a.download = `${id}.traitverse-replay.json`
     a.click()
-    URL.revokeObjectURL(url)
-    setNotice(`Exported replay "${id}".`)
+    setTimeout(() => {
+      URL.revokeObjectURL(url)
+    }, 1000)
+    setNotice(res.warning ? `Exported replay "${id}". ${res.warning}` : `Exported replay "${id}".`)
   }
 
   const handleImportText = async (jsonText: string) => {
     setError(null)
     setNotice(null)
     const res = await importReplayIntoLibrary(getStorage(), jsonText)
+    if (!requests.current.mounted) return false
     if (!res.ok) {
       setError(res.error.message)
-      return
+      return false
     }
-    setNotice(`Imported replay "${res.value.name}".`)
+    setNotice(res.warning ? `Imported replay "${res.value.name}". ${res.warning}` : `Imported replay "${res.value.name}".`)
     await refresh()
+    if (!requests.current.mounted) return true
     await handleOpen(res.value.id)
+    return true
   }
 
   const handleRecordSample = async () => {
@@ -232,15 +246,19 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
       const saved = await saveReplayToLibrary(getStorage(), replay, {
         name: `${sampleScenario.name} sample (t=${replay.throughTick})`,
       })
+      if (!requests.current.mounted) return
       if (!saved.ok) {
         setError(saved.error.message)
         return
       }
       setNotice(`Recorded deterministic sample replay "${saved.value.name}".`)
       await refresh()
+      if (!requests.current.mounted) return
       await handleOpen(saved.value.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to record sample replay.')
+      if (requests.current.mounted) {
+        setError(err instanceof Error ? err.message : 'Unable to record sample replay.')
+      }
     }
   }
 
@@ -266,15 +284,18 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <ReplayLibraryPanel
           items={items}
-          selectedId={selectedId}
+          selectedId={active?.id}
           loading={loading}
           error={error}
-          notice={notice}
+          notice={[
+            skipped ? `${skipped} unreadable replay record(s) skipped.` : null,
+            notice,
+          ].filter(Boolean).join(' ') || null}
           onOpen={(id) => void handleOpen(id)}
           onRename={(id, next) => void handleRename(id, next)}
           onDelete={(id) => void handleDelete(id)}
           onExport={(id) => void handleExport(id)}
-          onImportText={(text) => void handleImportText(text)}
+          onImportText={handleImportText}
         />
 
         <div className="flex flex-col gap-4">
@@ -284,9 +305,8 @@ export function ReplayView({ onLaunchScenario }: ReplayViewProps) {
               <ReplayPlayerPanel
                 player={player}
                 onClose={() => {
-                  player.dispose()
-                  setPlayer(null)
-                  setSelectedId(null)
+                  requests.current.open++
+                  setActive(null)
                 }}
               />
               {onLaunchScenario && playerState?.config && (

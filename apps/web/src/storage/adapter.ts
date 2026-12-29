@@ -12,7 +12,6 @@ import { profileNames } from '../profiles'
 import type { Profile } from '../profiles'
 import {
   deleteTraitverseDatabase,
-  getIndexedDbFactory,
   openTraitverseDatabase,
   requestToPromise,
   runTransaction,
@@ -34,6 +33,7 @@ import type {
 import {
   LEGACY_PREFERENCES_STORE,
   ReplayRecordSchema,
+  ReplayMetadataSchema,
   STORE_NAMES,
   ScenarioRecordSchema,
   SettingRecordSchema,
@@ -130,6 +130,7 @@ export class TraitverseStorage {
   private readonly now: () => number
   private readonly createId: (prefix: string) => string
   private database: IDBDatabase | null = null
+  private generation = 0
   private opening: Promise<StorageResult<IDBDatabase>> | null = null
   private lastError: StorageErrorInfo | null = null
 
@@ -156,21 +157,17 @@ export class TraitverseStorage {
   private async ensureDatabase(): Promise<StorageResult<IDBDatabase>> {
     if (this.database) return storageOk(this.database)
     if (this.opening) return this.opening
-    this.opening = (async () => {
-      if (!getIndexedDbFactory(this.factory)) {
-        const result = storageFail<IDBDatabase>(
-          'unavailable',
-          'IndexedDB is not available in this environment.',
-          { recoverable: true },
-        )
-        if (!result.ok) this.lastError = result.error
-        return result
-      }
+    const generation = this.generation
+    const opening = (async () => {
       const opened = await openTraitverseDatabase({
         name: this.databaseName,
         version: this.version,
         factory: this.factory,
       })
+      if (generation !== this.generation) {
+        if (opened.ok) opened.value.close()
+        return storageFail<IDBDatabase>('transaction', 'Storage was closed while opening. Please retry.')
+      }
       if (!opened.ok) {
         this.lastError = opened.error
         return opened
@@ -181,7 +178,7 @@ export class TraitverseStorage {
         database.close()
         const result = storageFail<IDBDatabase>(
           'migration',
-          `Local storage is missing required stores: ${missing.join(', ')}. Reset local storage to recover.`,
+          `Local storage is missing required stores: ${missing.join(', ')}. Keep this database for recovery with a compatible build.`,
           { recoverable: true },
         )
         if (!result.ok) this.lastError = result.error
@@ -190,20 +187,30 @@ export class TraitverseStorage {
       database.onversionchange = () => {
         database.close()
         if (this.database === database) this.database = null
-        this.opening = null
       }
       database.onclose = () => {
         if (this.database === database) this.database = null
-        this.opening = null
       }
       this.database = database
       return storageOk(database)
     })()
+    this.opening = opening
     try {
-      return await this.opening
+      return await opening
     } finally {
-      this.opening = null
+      if (this.opening === opening) this.opening = null
     }
+  }
+
+  private invalidateIfClosed(database: IDBDatabase, error: unknown): void {
+    const name = error && typeof error === 'object' ? (error as { name?: unknown }).name : undefined
+    if (name !== 'InvalidStateError') return
+    try {
+      database.close()
+    } catch {
+      // The connection may already be closed.
+    }
+    if (this.database === database) this.database = null
   }
 
   private async withDatabase<T>(
@@ -215,6 +222,7 @@ export class TraitverseStorage {
       const value = await operation(opened.value)
       return storageOk(value)
     } catch (error) {
+      this.invalidateIfClosed(opened.value, error)
       return this.fail(error)
     }
   }
@@ -260,6 +268,7 @@ export class TraitverseStorage {
   }
 
   close(): void {
+    this.generation++
     this.database?.close()
     this.database = null
     this.opening = null
@@ -290,6 +299,7 @@ export class TraitverseStorage {
         lastError: this.lastError,
       })
     } catch (error) {
+      this.invalidateIfClosed(opened.value, error)
       return this.fail(error)
     }
   }
@@ -364,6 +374,7 @@ export class TraitverseStorage {
       }
       return storageOk(records, skipped)
     } catch (error) {
+      this.invalidateIfClosed(opened.value, error)
       return this.fail(error)
     }
   }
@@ -421,28 +432,24 @@ export class TraitverseStorage {
   }
 
   async getProfile(): Promise<StorageResult<Profile | null>> {
-    const stored = await this.getSetting('profile', ProfileSchema)
-    if (!stored.ok) return stored
-    if (stored.value !== null) return stored
-    const legacy = await this.withDatabase(async database => {
-      return runTransaction(database, [LEGACY_PREFERENCES_STORE], 'readonly', async transaction => {
-        return requestToPromise(
-          transaction.objectStore(LEGACY_PREFERENCES_STORE).get('profile') as IDBRequest<unknown>,
-        )
+    // Recheck settings and copy a legacy-only profile in one transaction so
+    // a concurrent profile change cannot be overwritten by a stale fallback.
+    return this.withDatabase(database => {
+      const hasLegacy = database.objectStoreNames.contains(LEGACY_PREFERENCES_STORE)
+      const stores = hasLegacy ? ['settings', LEGACY_PREFERENCES_STORE] : ['settings']
+      const mode: IDBTransactionMode = hasLegacy ? 'readwrite' : 'readonly'
+      return runTransaction(database, stores, mode, async transaction => {
+        const settings = transaction.objectStore('settings')
+        const current: unknown = await requestToPromise(settings.get('profile'))
+        if (current !== undefined) return ProfileSchema.parse(SettingRecordSchema.parse(current).value)
+        if (!hasLegacy) return null
+        const legacy: unknown = await requestToPromise(transaction.objectStore(LEGACY_PREFERENCES_STORE).get('profile'))
+        if (legacy === undefined) return null
+        const profile = ProfileSchema.parse(legacy)
+        await requestToPromise(settings.put({ key: 'profile', value: profile, updatedAt: this.now() }))
+        return profile
       })
     })
-    if (!legacy.ok) {
-      this.lastError = legacy.error
-      return storageOk(null)
-    }
-    const parsed = ProfileSchema.safeParse(legacy.value)
-    if (!parsed.success) return storageOk(null)
-    const migrated = await this.setSetting('profile', parsed.data, ProfileSchema)
-    if (!migrated.ok) {
-      this.lastError = migrated.error
-      return storageOk(parsed.data)
-    }
-    return storageOk(parsed.data)
   }
 
   async setProfile(profile: Profile): Promise<StorageResult<SettingRecord>> {
@@ -453,9 +460,13 @@ export class TraitverseStorage {
         value: parsed,
         updatedAt: this.now(),
       })
-      await runTransaction(database, ['settings', LEGACY_PREFERENCES_STORE], 'readwrite', async transaction => {
+      const hasLegacy = database.objectStoreNames.contains(LEGACY_PREFERENCES_STORE)
+      const stores = hasLegacy ? ['settings', LEGACY_PREFERENCES_STORE] : ['settings']
+      await runTransaction(database, stores, 'readwrite', async transaction => {
         await requestToPromise(transaction.objectStore('settings').put(record))
-        await requestToPromise(transaction.objectStore(LEGACY_PREFERENCES_STORE).put(parsed, 'profile'))
+        if (hasLegacy) {
+          await requestToPromise(transaction.objectStore(LEGACY_PREFERENCES_STORE).put(parsed, 'profile'))
+        }
       })
       return record
     })
@@ -468,29 +479,36 @@ export class TraitverseStorage {
     options?: TemplateSaveOptions,
   ): Promise<StorageResult<TemplateRecord>> {
     return this.withDatabase(async database => {
+      if (typeof input !== 'object' || input === null) {
+        throw new StorageAdapterError('validation', 'Template record must be an object.')
+      }
       const source = 'template' in input ? input.template : input
       const template = CharacterTemplateSchema.parse(source)
-      const existing = await this.readRaw<unknown>(database, 'templates', template.id)
-      let existingCreated: number | undefined
-      if (existing !== undefined) {
-        const parsedExisting = TemplateRecordSchema.safeParse(existing)
-        if (parsedExisting.success) existingCreated = parsedExisting.data.createdAt
-      }
-      const timestamp = this.now()
-      const createdAt = options?.createdAt
-        ?? ('createdAt' in input ? input.createdAt : undefined)
-        ?? existingCreated
-        ?? timestamp
-      const updatedAt = options?.updatedAt
-        ?? ('updatedAt' in input ? input.updatedAt : undefined)
-        ?? timestamp
-      const record = TemplateRecordSchema.parse({
-        id: template.id,
-        template,
-        createdAt,
-        updatedAt,
+      return runTransaction(database, ['templates'], 'readwrite', async transaction => {
+        const store = transaction.objectStore('templates')
+        const existing: unknown = await requestToPromise(store.get(template.id))
+        let existingCreated: number | undefined
+        if (existing !== undefined) {
+          const parsedExisting = TemplateRecordSchema.safeParse(existing)
+          if (parsedExisting.success) existingCreated = parsedExisting.data.createdAt
+        }
+        const timestamp = this.now()
+        const createdAt = options?.createdAt
+          ?? ('createdAt' in input ? input.createdAt : undefined)
+          ?? existingCreated
+          ?? timestamp
+        const updatedAt = options?.updatedAt
+          ?? ('updatedAt' in input ? input.updatedAt : undefined)
+          ?? timestamp
+        const record = TemplateRecordSchema.parse({
+          id: template.id,
+          template,
+          createdAt,
+          updatedAt,
+        })
+        await requestToPromise(store.put(record))
+        return record
       })
-      return this.putRaw(database, 'templates', record)
     })
   }
 
@@ -515,6 +533,9 @@ export class TraitverseStorage {
     options?: ScenarioSaveOptions,
   ): Promise<StorageResult<ScenarioRecord>> {
     return this.withDatabase(async database => {
+      if (typeof input !== 'object' || input === null) {
+        throw new StorageAdapterError('validation', 'Scenario record must be an object.')
+      }
       const rawConfig = isConfigurationInput(input) ? input : input.config
       const config = parseConfiguration(rawConfig)
       const recordId = options?.id
@@ -525,29 +546,33 @@ export class TraitverseStorage {
         ?? config.scenario.name
       const description = options?.description
         ?? (isConfigurationInput(input) ? undefined : input.description)
-      const existing = await this.readRaw<unknown>(database, 'scenarios', recordId)
-      let existingCreated: number | undefined
-      if (existing !== undefined) {
-        const parsedExisting = ScenarioRecordSchema.safeParse(existing)
-        if (parsedExisting.success) existingCreated = parsedExisting.data.createdAt
-      }
-      const timestamp = this.now()
-      const createdAt = options?.createdAt
-        ?? (isConfigurationInput(input) ? undefined : input.createdAt)
-        ?? existingCreated
-        ?? timestamp
-      const updatedAt = options?.updatedAt
-        ?? (isConfigurationInput(input) ? undefined : input.updatedAt)
-        ?? timestamp
-      const record = ScenarioRecordSchema.parse({
-        id: recordId,
-        name,
-        ...(description !== undefined ? { description } : {}),
-        config,
-        createdAt,
-        updatedAt,
+      return runTransaction(database, ['scenarios'], 'readwrite', async transaction => {
+        const store = transaction.objectStore('scenarios')
+        const existing: unknown = await requestToPromise(store.get(recordId))
+        let existingCreated: number | undefined
+        if (existing !== undefined) {
+          const parsedExisting = ScenarioRecordSchema.safeParse(existing)
+          if (parsedExisting.success) existingCreated = parsedExisting.data.createdAt
+        }
+        const timestamp = this.now()
+        const createdAt = options?.createdAt
+          ?? (isConfigurationInput(input) ? undefined : input.createdAt)
+          ?? existingCreated
+          ?? timestamp
+        const updatedAt = options?.updatedAt
+          ?? (isConfigurationInput(input) ? undefined : input.updatedAt)
+          ?? timestamp
+        const record = ScenarioRecordSchema.parse({
+          id: recordId,
+          name,
+          ...(description !== undefined ? { description } : {}),
+          config,
+          createdAt,
+          updatedAt,
+        })
+        await requestToPromise(store.put(record))
+        return record
       })
-      return this.putRaw(database, 'scenarios', record)
     })
   }
 
@@ -577,6 +602,25 @@ export class TraitverseStorage {
     })
   }
 
+  async renameReplayRecord(id: string, name: string): Promise<StorageResult<ReplayRecord>> {
+    const trimmed = name.trim()
+    if (!trimmed || trimmed.length > 80) {
+      return storageFail('validation', 'Replay name must be 1 to 80 characters.', { recoverable: true })
+    }
+    // A separate read and put can resurrect a replay deleted by another tab.
+    return this.withDatabase(database =>
+      runTransaction(database, ['replays'], 'readwrite', async transaction => {
+        const store = transaction.objectStore('replays')
+        const raw: unknown = await requestToPromise(store.get(id))
+        if (raw === undefined) throw new StorageAdapterError('not-found', `Replay "${id}" was not found.`)
+        const current = ReplayRecordSchema.parse(raw)
+        const record = ReplayMetadataSchema.parse({ ...current, name: trimmed, updatedAt: this.now() })
+        await requestToPromise(store.put(record))
+        return record
+      }),
+    )
+  }
+
   async getReplayRecord(id: string): Promise<StorageResult<ReplayRecord | null>> {
     return this.getRecord('replays', id, ReplayRecordSchema)
   }
@@ -596,7 +640,7 @@ export class TraitverseStorage {
 
   async validateReplayRecordSize(record: ReplayRecord): Promise<StorageResult<number>> {
     try {
-      const text = JSON.stringify(record)
+      const text = JSON.stringify(ReplayRecordSchema.parse(record))
       if (text === undefined) {
         return storageFail('validation', 'Replay record is not JSON serializable')
       }

@@ -4,13 +4,11 @@ import {
 } from '@traitverse/core/replay/index'
 import type { ReplayCompatibility } from '@traitverse/core/replay/index'
 import {
-  LIMITS,
   parseConfiguration,
-  parseReplay,
 } from '@traitverse/schema/index'
-import type { Configuration, Replay } from '@traitverse/schema/index'
+import type { Configuration } from '@traitverse/schema/index'
 import {
-  SharingError,
+  validateReplayPayload,
   exportRawReplayEnvelope,
   exportReplay,
   inspectReplayImport,
@@ -19,7 +17,7 @@ import {
 } from '../sharing/index'
 import type { SharingErrorInfo } from '../sharing/index'
 import {
-  ReplayRecordSchema,
+  ReplayMetadataSchema,
 } from '../storage/index'
 import type {
   ReplayRecord,
@@ -56,8 +54,6 @@ export interface SaveReplayOptions {
   readonly allowUnsupported?: boolean | undefined
 }
 
-const MAX_REPLAY_RECORD_BYTES = LIMITS.replayBytes + 16 * 1024
-
 function defaultReplayId(): string {
   const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -71,21 +67,23 @@ function clampName(name: string | null | undefined, fallback: string): string {
   return chosen.slice(0, 80)
 }
 
-function toLibraryItem(record: ReplayRecord): ReplayLibraryItem {
-  const compatibility = checkReplayCompatibility(record.replay)
+function toLibraryItem(
+  record: ReplayRecord,
+  compatibility = checkReplayCompatibility(record.replay),
+): ReplayLibraryItem {
   return {
     id: record.id,
     name: record.name,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
-    engineVersion: record.engineVersion ?? compatibility.engineVersion,
-    replayVersion: record.replayVersion ?? compatibility.replayVersion,
-    configVersion: record.configVersion ?? compatibility.configVersion,
-    runId: record.runId ?? compatibility.runId,
-    seed: record.seed ?? compatibility.seed,
-    scenarioName: record.scenarioName ?? compatibility.scenarioName,
-    throughTick: record.throughTick ?? compatibility.throughTick,
-    checkpointCount: record.checkpointCount,
+    engineVersion: compatibility.engineVersion ?? record.engineVersion,
+    replayVersion: compatibility.replayVersion ?? record.replayVersion,
+    configVersion: compatibility.configVersion ?? record.configVersion,
+    runId: compatibility.runId ?? record.runId,
+    seed: compatibility.seed ?? record.seed,
+    scenarioName: compatibility.scenarioName ?? record.scenarioName,
+    throughTick: compatibility.throughTick ?? record.throughTick,
+    checkpointCount: compatibility.checkpointTicks.length,
     byteSize: record.byteSize,
     compatibilityStatus: compatibility.status,
     compatibilityReason: compatibility.reason,
@@ -120,34 +118,13 @@ export function buildReplayRecord(
   input: unknown,
   options?: SaveReplayOptions,
 ): ReplayLibraryResult<{ readonly record: ReplayRecord; readonly compatibility: ReplayCompatibility }> {
-  let serialized: string
+  let validated: ReturnType<typeof validateReplayPayload>
   try {
-    serialized = JSON.stringify(input)
-  } catch {
-    return {
-      ok: false,
-      error: { code: 'validation', message: 'Replay is not JSON serializable.', recoverable: true },
-    }
+    validated = validateReplayPayload(input)
+  } catch (error) {
+    return { ok: false, error: fromSharingError(error) }
   }
-  if (serialized === undefined) {
-    return {
-      ok: false,
-      error: { code: 'validation', message: 'Replay must be a JSON object.', recoverable: true },
-    }
-  }
-  const byteSize = utf8ByteLength(serialized)
-  if (byteSize > MAX_REPLAY_RECORD_BYTES) {
-    return {
-      ok: false,
-      error: {
-        code: 'too-large',
-        message: `Replay exceeds the ${MAX_REPLAY_RECORD_BYTES}-byte storage limit.`,
-        recoverable: true,
-      },
-    }
-  }
-
-  const compatibility = checkReplayCompatibility(input)
+  const { compatibility } = validated
   if (compatibility.status === 'unsupported' && !options?.allowUnsupported) {
     return {
       ok: false,
@@ -159,22 +136,8 @@ export function buildReplayRecord(
     }
   }
 
-  let validatedReplay: unknown = input
-  if (compatibility.status === 'compatible') {
-    try {
-      validatedReplay = parseReplay(input)
-    } catch (error) {
-      return {
-        ok: false,
-        error: {
-          code: 'validation',
-          message: error instanceof Error ? error.message : 'Replay failed validation.',
-          recoverable: true,
-        },
-      }
-    }
-  }
-
+  const validatedReplay = validated.replay ?? input
+  const byteSize = utf8ByteLength(JSON.stringify(validatedReplay))
   const timestamp = Date.now()
   const fallbackName = compatibility.scenarioName
     ? `${compatibility.scenarioName} (${compatibility.seed ?? 'run'})`
@@ -196,7 +159,7 @@ export function buildReplayRecord(
     byteSize,
     replay: validatedReplay,
   }
-  const parsed = ReplayRecordSchema.safeParse(candidate)
+  const parsed = ReplayMetadataSchema.safeParse(candidate)
   if (!parsed.success) {
     const first = parsed.error.issues[0]
     return {
@@ -227,7 +190,7 @@ export async function saveReplayToLibrary(
   if (!stored.ok) return { ok: false, error: fromStorageError(stored.error) }
   return {
     ok: true,
-    value: toLibraryItem(stored.value),
+    value: toLibraryItem(stored.value, built.value.compatibility),
     ...(built.warning ? { warning: built.warning } : {}),
   }
 }
@@ -239,7 +202,7 @@ export async function listReplayLibrary(
   if (!result.ok) return { ok: false, error: fromStorageError(result.error) }
   return {
     ok: true,
-    value: result.value.map(toLibraryItem),
+    value: result.value.map(record => toLibraryItem(record)),
     ...(result.skipped ? { skipped: result.skipped } : {}),
   }
 }
@@ -257,17 +220,15 @@ export async function loadReplayEntry(
     }
   }
   const record = result.value
-  const compatibility = checkReplayCompatibility(record.replay)
-  const item = toLibraryItem(record)
-  const checkpoints = readRecordedCheckpoints(record.replay) ?? []
-  let replay: Replay | null = null
-  if (compatibility.status === 'compatible') {
-    try {
-      replay = parseReplay(record.replay)
-    } catch {
-      replay = null
-    }
+  let validated: ReturnType<typeof validateReplayPayload>
+  try {
+    validated = validateReplayPayload(record.replay)
+  } catch (error) {
+    return { ok: false, error: fromSharingError(error) }
   }
+  const { compatibility, replay } = validated
+  const item = toLibraryItem(record, compatibility)
+  const checkpoints = compatibility.canPlaySnapshots ? readRecordedCheckpoints(record.replay) ?? [] : []
   return {
     ok: true,
     value: {
@@ -293,19 +254,7 @@ export async function renameReplayInLibrary(
       error: { code: 'validation', message: 'Replay name must be 1 to 80 characters.', recoverable: true },
     }
   }
-  const existing = await storage.getReplayRecord(id)
-  if (!existing.ok) return { ok: false, error: fromStorageError(existing.error) }
-  if (!existing.value) {
-    return {
-      ok: false,
-      error: { code: 'not-found', message: `Replay "${id}" was not found.`, recoverable: true },
-    }
-  }
-  const updated = await storage.putReplayRecord({
-    ...existing.value,
-    name: trimmed,
-    updatedAt: Date.now(),
-  })
+  const updated = await storage.renameReplayRecord(id, trimmed)
   if (!updated.ok) return { ok: false, error: fromStorageError(updated.error) }
   return { ok: true, value: toLibraryItem(updated.value) }
 }
@@ -356,12 +305,11 @@ export async function exportReplayFromLibrary(
     return {
       ok: true,
       value: json,
-      ...(loaded.value.compatibility.status === 'snapshot-only'
+      ...(loaded.value.compatibility.status !== 'compatible'
         ? { warning: loaded.value.compatibility.reason }
         : {}),
     }
   } catch (error) {
-    if (error instanceof SharingError) return { ok: false, error: fromSharingError(error) }
     return { ok: false, error: fromSharingError(error) }
   }
 }

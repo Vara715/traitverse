@@ -7,6 +7,7 @@ import {
   CONFIG_VERSION,
   CharacterTemplateSchema,
   LIMITS,
+  REPLAY_VERSION,
   parseConfiguration,
   parseReplay,
 } from '@traitverse/schema/index'
@@ -93,6 +94,9 @@ function unwrapEnvelope(value: unknown, kind: ShareKind, label: string): Importe
     throw new SharingError('validation', `${label} must be a JSON object.`)
   }
   if (value.format !== SHARE_FORMAT) {
+    if ('format' in value || 'shareVersion' in value || 'data' in value) {
+      throw new SharingError('malformed', `${label} has an invalid share format.`)
+    }
     return { data: value, exportedAt: null, byteLength: 0, shareVersion: SHARE_VERSION }
   }
   if (typeof value.shareVersion !== 'number' || !Number.isInteger(value.shareVersion)) {
@@ -114,6 +118,13 @@ function unwrapEnvelope(value: unknown, kind: ShareKind, label: string): Importe
   if (!('data' in value)) {
     throw new SharingError('malformed', `${label} is missing its data payload.`)
   }
+  const allowed = ['format', 'kind', 'shareVersion', 'exportedAt', 'data']
+  if (Object.keys(value).some(key => !allowed.includes(key))) {
+    throw new SharingError('malformed', `${label} contains unexpected envelope fields.`)
+  }
+  if ('exportedAt' in value && !z.string().datetime({ offset: true }).safeParse(value.exportedAt).success) {
+    throw new SharingError('malformed', `${label} has an invalid export timestamp.`)
+  }
   const exportedAt = typeof value.exportedAt === 'string' ? value.exportedAt : null
   return { data: value.data, exportedAt, byteLength: 0, shareVersion: value.shareVersion }
 }
@@ -124,8 +135,9 @@ function decodeBoundedInput(
   label: string,
 ): { readonly value: unknown; readonly byteLength: number } {
   if (typeof input === 'string') {
-    const byteLength = utf8ByteLength(input)
-    return { value: parseJsonText(input, maxBytes, label), byteLength }
+    const value = parseJsonText(input, maxBytes, label)
+    assertBoundedJsonValue(value, maxBytes, label)
+    return { value, byteLength: utf8ByteLength(input) }
   }
   if (input instanceof Uint8Array) {
     if (input.byteLength > maxBytes) {
@@ -133,7 +145,9 @@ function decodeBoundedInput(
     }
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(input)
-      return { value: parseJsonText(text, maxBytes, label), byteLength: input.byteLength }
+      const value = parseJsonText(text, maxBytes, label)
+      assertBoundedJsonValue(value, maxBytes, label)
+      return { value, byteLength: input.byteLength }
     } catch (error) {
       if (error instanceof SharingError) throw error
       throw new SharingError('malformed', `${label} is not valid UTF-8 JSON.`, { cause: error })
@@ -153,6 +167,8 @@ function parseShareInput<T>(
   const { value, byteLength } = decodeBoundedInput(input, maxBytes, label)
   try {
     const unwrapped = unwrapEnvelope(value, kind, label)
+    if (!isRecord(unwrapped.data)) throw new SharingError('validation', `${label} payload must be an object.`)
+    assertBoundedJsonValue(unwrapped.data, maxBytes - SHARE_ENVELOPE_OVERHEAD_BYTES, label)
     const data = validate(unwrapped.data)
     return {
       data,
@@ -251,32 +267,33 @@ export function exportRawReplayEnvelope(rawReplay: unknown, now = new Date()): s
 export function inspectReplayImport(input: unknown): InspectedReplayImport {
   const { value, byteLength } = decodeBoundedInput(input, MAX_REPLAY_IMPORT_BYTES, 'Replay import')
   const unwrapped = unwrapEnvelope(value, 'replay', 'Replay import')
-  assertBoundedJsonValue(unwrapped.data, LIMITS.replayBytes, 'Replay import')
-  const compatibility = checkReplayCompatibility(unwrapped.data)
-  if (compatibility.status === 'compatible') {
-    try {
-      const replay = parseReplay(unwrapped.data)
-      return {
-        compatibility,
-        replay,
-        raw: unwrapped.data,
-        exportedAt: unwrapped.exportedAt,
-        byteLength,
-        shareVersion: unwrapped.shareVersion,
-      }
-    } catch (error) {
-      if (error instanceof z.ZodError) throw formatZodError(error, 'Replay import')
-      const info = toSharingErrorInfo(error)
-      throw new SharingError(info.code, info.message, { cause: error, recoverable: info.recoverable })
-    }
-  }
   return {
-    compatibility,
-    replay: null,
+    ...validateReplayPayload(unwrapped.data),
     raw: unwrapped.data,
     exportedAt: unwrapped.exportedAt,
     byteLength,
     shareVersion: unwrapped.shareVersion,
+  }
+}
+
+/** Compatibility checks alone do not validate the recording or its commands. */
+export function validateReplayPayload(input: unknown): Pick<InspectedReplayImport, 'compatibility' | 'replay'> {
+  assertBoundedJsonValue(input, LIMITS.replayBytes, 'Replay')
+  if (!isRecord(input) || input.kind !== 'replay' || !Number.isSafeInteger(input.replayVersion)) {
+    throw new SharingError('validation', 'Expected a versioned Traitverse replay object.')
+  }
+  const compatibility = checkReplayCompatibility(input)
+  if (compatibility.replayVersion === REPLAY_VERSION &&
+      (!compatibility.engineVersion || compatibility.configVersion === null || !compatibility.runId ||
+       compatibility.throughTick === null || !Array.isArray(input.commands) || !Array.isArray(input.checkpoints))) {
+    throw new SharingError('validation', 'The replay is missing required recording data.')
+  }
+  if (compatibility.status !== 'compatible') return { compatibility, replay: null }
+  try {
+    return { compatibility, replay: parseReplay(input) }
+  } catch (error) {
+    if (error instanceof z.ZodError) throw formatZodError(error, 'Replay')
+    throw new SharingError('validation', 'Replay failed validation.', { cause: error })
   }
 }
 

@@ -5,13 +5,14 @@ import {
   parseConfiguration,
   type Configuration,
 } from '@traitverse/schema/index'
+import { MAX_BASE_URL_LENGTH, MAX_SCENARIO_FRAGMENT_LENGTH } from './limits'
 import { SharingError } from './errors'
 import { isRecord, parseJsonText } from './json'
 
 export const SCENARIO_FRAGMENT_KEY = 'scenario'
 export const SCENARIO_FRAGMENT_VERSION = 1
 export const SCENARIO_FRAGMENT_PREFIX = `${SCENARIO_FRAGMENT_KEY}=v${SCENARIO_FRAGMENT_VERSION}.`
-export const MAX_SCENARIO_FRAGMENT_LENGTH = 64 * 1024
+export { MAX_SCENARIO_FRAGMENT_LENGTH }
 export const MAX_SHARE_FRAGMENT_LENGTH = MAX_SCENARIO_FRAGMENT_LENGTH
 export const MAX_COMPRESSED_SCENARIO_BYTES = LIMITS.configBytes + 1024
 export const MAX_DECODED_SCENARIO_BYTES = LIMITS.configBytes
@@ -189,7 +190,7 @@ async function runByteStream(
       const reason = writeResult.reason
       if (reason instanceof SharingError) throw reason
       throw new SharingError(
-        mode === 'compress' ? 'malformed' : 'malformed',
+        'malformed',
         mode === 'compress'
           ? 'Could not compress the scenario for sharing.'
           : 'The scenario link could not be decompressed.',
@@ -269,6 +270,11 @@ export async function createScenarioShareUrl(
   } catch (error) {
     throw new SharingError('validation', 'A valid base URL is required to create a share link.', { cause: error })
   }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+    throw new SharingError('validation', 'Use an HTTP or HTTPS share address without credentials.')
+  }
+  url.hash = ''
+  if (url.href.length > MAX_BASE_URL_LENGTH) throw new SharingError('too-large', 'The base share address is too long.')
   url.hash = fragment
   return url.toString()
 }
@@ -276,6 +282,7 @@ export async function createScenarioShareUrl(
 function extractScenarioPayload(input: string): string {
   let fragment = input
   const hashIndex = input.indexOf('#')
+  if (hashIndex > MAX_BASE_URL_LENGTH) throw new SharingError('too-large', 'The base share address is too long.')
   if (hashIndex >= 0) fragment = input.slice(hashIndex + 1)
   if (fragment.length > MAX_SCENARIO_FRAGMENT_LENGTH) {
     throw new SharingError(
@@ -283,7 +290,11 @@ function extractScenarioPayload(input: string): string {
       `The scenario link is ${fragment.length} characters, above the ${MAX_SCENARIO_FRAGMENT_LENGTH}-character limit.`,
     )
   }
-  for (const part of fragment.split('&')) {
+  const parts = fragment.split('&')
+  if (parts.filter(part => part.startsWith('scenario=')).length > 1) {
+    throw new SharingError('malformed', 'The link contains multiple shared scenarios.')
+  }
+  for (const part of parts) {
     const equals = part.indexOf('=')
     if (equals < 0) continue
     const key = part.slice(0, equals)
@@ -320,6 +331,12 @@ export async function parseScenarioFragment(input: string): Promise<Configuratio
       { recoverable: false },
     )
   }
+  if (versionMatch[1] !== String(SCENARIO_FRAGMENT_VERSION)) {
+    throw new SharingError(
+      'malformed',
+      'The scenario share link uses a non-canonical format version.',
+    )
+  }
   const payload = versionMatch[2] ?? ''
   if (!payload) {
     throw new SharingError('malformed', 'The scenario share link has no scenario data.')
@@ -333,7 +350,8 @@ export async function parseScenarioFragment(input: string): Promise<Configuratio
     throw new SharingError('malformed', 'The scenario link does not contain valid UTF-8 JSON.', { cause: error })
   }
   const value = parseJsonText(text, MAX_DECODED_SCENARIO_BYTES, 'Scenario link')
-  if (isRecord(value) && typeof value.configVersion === 'number' && value.configVersion !== CONFIG_VERSION) {
+  if (!isRecord(value)) throw new SharingError('validation', 'The shared scenario must be a JSON object.')
+  if (typeof value.configVersion === 'number' && value.configVersion !== CONFIG_VERSION) {
     throw new SharingError(
       'incompatible',
       `This scenario link uses configuration version ${value.configVersion}, but this build supports version ${CONFIG_VERSION}.`,

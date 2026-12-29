@@ -82,7 +82,11 @@ export class ReplayPlayer {
   constructor(input: unknown, options?: ReplayPlayerOptions) {
     this.speed = options?.speed ?? 1
     this.clock = options?.clock ?? defaultClock
-    this.tickIntervalMs = options?.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS
+    this.tickIntervalMs = options?.tickIntervalMs !== undefined
+      && Number.isFinite(options.tickIntervalMs)
+      && options.tickIntervalMs > 0
+      ? options.tickIntervalMs
+      : DEFAULT_TICK_INTERVAL_MS
     this.compatibility = checkReplayCompatibility(input)
 
     if (this.compatibility.status === 'compatible') {
@@ -121,6 +125,7 @@ export class ReplayPlayer {
   }
 
   subscribe = (listener: () => void): (() => void) => {
+    if (this.disposed) return () => {}
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
@@ -133,7 +138,7 @@ export class ReplayPlayer {
 
   play(): void {
     if (this.disposed || this.mode === 'unsupported') return
-    if (this.isAtEnd()) this.jumpToStart()
+    if (this.isAtEnd() && (!this.jumpToStart() || this.isAtEnd())) return
     if (this.playing) return
     this.playing = true
     this.accumulatorMs = 0
@@ -149,6 +154,11 @@ export class ReplayPlayer {
 
   pause(): void {
     if (!this.playing && this.timer === null) return
+    this.stopPlayback()
+    this.emit()
+  }
+
+  private stopPlayback(): void {
     this.playing = false
     this.accumulatorMs = 0
     this.lastTickTimeMs = null
@@ -156,7 +166,6 @@ export class ReplayPlayer {
       this.clock.clearInterval(this.timer)
       this.timer = null
     }
-    this.emit()
   }
 
   togglePlay(): void {
@@ -165,7 +174,7 @@ export class ReplayPlayer {
   }
 
   setSpeed(speed: SpeedMultiplier): void {
-    if (this.speed === speed) return
+    if (this.disposed || this.speed === speed) return
     this.speed = speed
     this.accumulatorMs = 0
     this.emit()
@@ -173,7 +182,7 @@ export class ReplayPlayer {
 
   /** Deterministically advance playback by elapsed wall-clock milliseconds. */
   advance(elapsedMs: number): number {
-    if (this.disposed || !this.playing || elapsedMs <= 0) return 0
+    if (this.disposed || !this.playing || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0
     if (this.mode === 'unsupported') {
       this.pause()
       return 0
@@ -200,24 +209,26 @@ export class ReplayPlayer {
         this.checkpointIndex++
         stepped++
       }
-      if (this.checkpointIndex >= this.checkpoints.length - 1 && this.accumulatorMs >= this.tickIntervalMs) {
-        this.pause()
-        return stepped
-      }
     }
-    if (stepped > 0) this.emit()
+    if (this.isAtEnd()) this.pause()
+    else if (stepped > 0) this.emit()
     return stepped
   }
 
   stepForward(): boolean {
     if (this.disposed || this.mode === 'unsupported') return false
     this.pause()
+    const hadError = this.error !== null
+    this.error = null
     if (this.mode === 'exact') {
       const moved = this.stepForwardInternal()
-      if (moved || this.error) this.emit()
+      if (moved || this.error || hadError) this.emit()
       return moved
     }
-    if (this.checkpointIndex >= this.checkpoints.length - 1) return false
+    if (this.checkpointIndex >= this.checkpoints.length - 1) {
+      if (hadError) this.emit()
+      return false
+    }
     this.checkpointIndex++
     this.emit()
     return true
@@ -226,32 +237,37 @@ export class ReplayPlayer {
   stepBackward(): boolean {
     if (this.disposed || this.mode === 'unsupported') return false
     this.pause()
+    const hadError = this.error !== null
+    this.error = null
     if (this.mode === 'exact' && this.stepper) {
       const current = this.stepper.getTick()
-      if (current <= 0) return false
+      if (current <= 0) {
+        if (hadError) this.emit()
+        return false
+      }
       return this.seek(current - 1)
     }
-    if (this.checkpointIndex <= 0) return false
+    if (this.checkpointIndex <= 0) {
+      if (hadError) this.emit()
+      return false
+    }
     this.checkpointIndex--
     this.emit()
     return true
   }
 
   seek(targetTick: number): boolean {
-    if (this.disposed || this.mode === 'unsupported') return false
+    if (!Number.isFinite(targetTick) || this.disposed || this.mode === 'unsupported') return false
     this.error = null
     if (this.mode === 'exact' && this.stepper && this.replay) {
       const clamped = Math.max(0, Math.min(this.replay.throughTick, Math.trunc(targetTick)))
       try {
         this.stepper.seek(clamped)
+        if (this.playing && this.isAtEnd()) this.stopPlayback()
         this.emit()
         return true
       } catch (err) {
-        this.playing = false
-        if (this.timer !== null) {
-          this.clock.clearInterval(this.timer)
-          this.timer = null
-        }
+        this.stopPlayback()
         this.error = err instanceof ReplaySeekError
           ? err.message
           : (err instanceof Error ? err.message : 'Unable to seek replay.')
@@ -262,11 +278,13 @@ export class ReplayPlayer {
     if (this.checkpoints.length === 0) return false
     const nextIndex = findCheckpointIndexAtOrBefore(this.checkpoints, targetTick)
     this.checkpointIndex = nextIndex
+    if (this.playing && this.isAtEnd()) this.stopPlayback()
     this.emit()
     return true
   }
 
   jumpToStart(): boolean {
+    if (this.disposed) return false
     if (this.mode === 'snapshot-only') {
       if (this.checkpoints.length === 0) return false
       this.pause()
@@ -278,6 +296,7 @@ export class ReplayPlayer {
   }
 
   jumpToEnd(): boolean {
+    if (this.disposed) return false
     if (this.mode === 'snapshot-only') {
       if (this.checkpoints.length === 0) return false
       this.pause()
@@ -290,6 +309,7 @@ export class ReplayPlayer {
   }
 
   jumpToCheckpoint(tick: number): boolean {
+    if (this.disposed) return false
     if (this.mode === 'snapshot-only') {
       const idx = this.checkpoints.findIndex(cp => cp.tick === tick)
       if (idx < 0) return false
@@ -302,13 +322,14 @@ export class ReplayPlayer {
   }
 
   jumpToCommandTick(commandIndex: number): boolean {
-    if (this.mode !== 'exact' || !this.replay) return false
+    if (this.disposed || this.mode !== 'exact' || !this.replay) return false
     const envelope = this.replay.commands[commandIndex]
     if (!envelope) return false
     return this.seek(envelope.tick)
   }
 
   jumpToNextEvent(predicate?: (event: Event) => boolean): boolean {
+    if (this.disposed) return false
     if (this.mode !== 'exact' || !this.replay || !this.stepper) return false
     const startTick = this.stepper.getTick()
     if (startTick >= this.replay.throughTick) return false
@@ -334,6 +355,7 @@ export class ReplayPlayer {
   }
 
   jumpToPrevEvent(predicate?: (event: Event) => boolean): boolean {
+    if (this.disposed) return false
     if (this.mode !== 'exact' || !this.stepper) return false
     const currentTick = this.stepper.getTick()
     const match = predicate ?? (() => true)
@@ -353,8 +375,8 @@ export class ReplayPlayer {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    this.pause()
     this.listeners.clear()
+    this.pause()
   }
 
   private stepForwardInternal(): boolean {
