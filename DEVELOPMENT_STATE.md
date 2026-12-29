@@ -1,5 +1,11 @@
 # Development state
 
+## V3 baseline · 2026-12-29 · Release on hold
+
+[Current verification ledger](docs/V3_BASELINE.md) and fresh raw artifacts ([core.json](benchmarks/v3/core.json), [native.json](benchmarks/v3/native.json), [indexeddb-2026-12-29.json](benchmarks/v3/indexeddb-2026-12-29.json), [chromium-2026-12-29.json](benchmarks/v3/chromium-2026-12-29.json)) supersede the earlier dependency-free run. With verifier-installed `node_modules`, `tooling` (8/8), `lint` (0/0), `typecheck`, `build` and `subpath` (7 assets each), `unit` (52/52 files, 353/353 tests), `integration` (5/5 files, 44/44 tests), `personality` (10/10), `native` (20/20), `components` (18/18), `services` (15/15), `desktop` (6/6), `rust` (7/7), `e2e` (27/27, zero `test.fail`, including formerly failing migration/Save Replay/long share-URL reload and exported video), `quick-start` (3/3, digest `d61b1815…`), `persistence` (1/1 IndexedDB v2), `capacity` (333.27–360.81 ticks/s isolated), `bench-core` (378.56–413.14 ticks/s, stalled `TickScheduler` parity across `0.5×–10×` at digest `c935f66a…`, 3,600-tick soak plateauing at `18.4–18.6 MiB` heap / `47 KiB` replay), and `bench-native` (108,000 ticks, digest `aafff708…`) all passed.
+
+`scripts/v3/verify.mjs` now deletes the unignored `tests/e2e/quick-start/build` output in a `finally` block after `quick-start` (fixing the prior verifier workspace-check failure and keeping `pnpm lint` clean); the stale leftover build directory was removed. Remaining open gates: SwiftShader software WebGL `render` failed both 30 ticks/s (`29.9780`) and 60 FPS (`27.4798`, `50.0 ms` p95, `1` lag report; hardware GPU pending), `licenses` failed in sandbox on missing pnpm store index for `oxlint@1.85.0`, `cargo`/Tauri lacked `webkit2gtk-4.1`/`javascriptcoregtk-4.1`/`cargo-tauri`/`patchelf`, and the verifier still owns `install-locked.mjs`, a disposable manifest-drift check, and the full `verify.mjs baseline` run.
+
 ## V3 Phase A audit & plan · 2026-12-29 · Blocked on host Git & verifier `node_modules`
 
 - Completed V3 checkout audit, full package/algorithm/randomness/learning/policy/persistence/replay/worker/renderer/flow inventory, doc-drift review, and lead-managed integration workflow in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md).
