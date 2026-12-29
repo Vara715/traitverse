@@ -1,0 +1,7 @@
+{
+  "name": "traitverse",
+  "compatibility_date": "2026-12-29",
+  "assets": {
+    "directory": "./apps/web/dist"
+  }
+}
