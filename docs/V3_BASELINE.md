@@ -72,9 +72,9 @@ node scripts/v3/verify.mjs persistence
 node scripts/v3/verify.mjs render
 ```
 
-## Passing concurrent baseline · 2026-12-29
+## Earlier concurrent baseline (`176 s`, predates path-guard and capacity-selection fixes) · 2026-12-29
 
-Same Linux x64 i7-13620H host (16 logical CPUs, 15.31 GiB RAM, Node `v26.14.0`, pnpm `10.28.0`, Chromium `141.0.7390.37`). `pnpm-lock.yaml` SHA-256 remained `26a6b86cf8bea5672a7f6177657710f68e5fed822ab069ebca9e15d6dec04837`, and `tests/e2e/quick-start/build` was absent after completion.
+Same Linux x64 i7-13620H host (16 logical CPUs, 15.31 GiB RAM, Node `v26.14.0`, pnpm `10.28.0`, Chromium `141.0.7390.37`). **Note:** the `176 s` ledger below predates the `scripts/v3/browser.config.ts` `test-results/` path restriction and `scripts/v3/verify.mjs` `capacity` non-empty Vitest JSON check (`scripts/v3/verify.test.mjs` now contains **13** tests, not 10; live browser output now writes under `test-results/v3-browser/{quick-start,smoke}/`). Final post-fix verification runs via HybridDev `node scripts/v3/verify.mjs baseline` (pending verifier pass below). `pnpm-lock.yaml` SHA-256 remained `26a6b86cf8bea5672a7f6177657710f68e5fed822ab069ebca9e15d6dec04837`, and `tests/e2e/quick-start/build` was absent after completion.
 
 `node scripts/v3/verify.mjs baseline` → **Exit `0` in `176 s` (`2m56s`)** (run with loopback enabled, no package install performed):
 

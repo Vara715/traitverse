@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { root, run, start } from './run.mjs'
 import { usePreview } from './preview.mjs'
+import { safeResultsPath } from './paths.mjs'
 
 function cli(...args) {
   const env = { ...process.env }
@@ -232,4 +233,48 @@ test('preview exposes the checked origin only and closes on stale content or tea
   await teardown()
   assert.equal(server.close.mock.callCount(), 2)
   assert.equal(process.env.PLAYWRIGHT_TEST_BASE_URL, previous)
+})
+
+test('safeResultsPath restricts browser output and report overrides to test-results/', () => {
+  for (const unsafe of ['.', 'test-results', 'test-results-evil', '../outside', '/tmp/traitverse-unsafe', 'benchmarks/v3/browser-results']) {
+    assert.throws(() => safeResultsPath(root, unsafe, 'V3_BROWSER_OUTPUT'), /test-results\//, unsafe)
+    assert.throws(() => safeResultsPath(root, unsafe, 'V3_BROWSER_REPORT'), /test-results\//, unsafe)
+  }
+  assert.equal(
+    safeResultsPath(root, 'test-results/v3-browser/custom', 'V3_BROWSER_OUTPUT'),
+    join(root, 'test-results/v3-browser/custom'),
+  )
+  assert.equal(
+    safeResultsPath(root, 'test-results/v3-browser/custom/report.json', 'V3_BROWSER_REPORT'),
+    join(root, 'test-results/v3-browser/custom/report.json'),
+  )
+})
+
+test('capacity fails if Vitest skips every test and passes when at least one matching test runs', () => {
+  function runCapacityWithReport(payload) {
+    const capture = `
+      import { EventEmitter } from 'node:events'
+      import { writeFileSync } from 'node:fs'
+      import processes from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      processes.spawn = (_program, args) => {
+        const outArg = args.find(arg => arg.startsWith('--outputFile='))
+        if (outArg && ${JSON.stringify(payload !== null)}) {
+          writeFileSync(outArg.slice('--outputFile='.length), ${JSON.stringify(JSON.stringify(payload))})
+        }
+        const child = new EventEmitter()
+        setImmediate(() => child.emit('close', 0, null))
+        return child
+      }
+      syncBuiltinESMExports()
+    `
+    const child = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(capture),
+      'scripts/v3/verify.mjs', 'capacity'], { cwd: root, stdio: 'ignore' })
+    assert.ifError(child.error)
+    return child.status
+  }
+  assert.notEqual(runCapacityWithReport(null), 0, 'missing JSON report must fail')
+  assert.notEqual(runCapacityWithReport({ numPassedTests: 0, numFailedTests: 0 }), 0, 'empty selection must fail')
+  assert.notEqual(runCapacityWithReport({ numPassedTests: 1, numFailedTests: 1 }), 0, 'failed test must fail')
+  assert.equal(runCapacityWithReport({ numPassedTests: 1, numFailedTests: 0 }), 0, 'executed passing test must pass')
 })

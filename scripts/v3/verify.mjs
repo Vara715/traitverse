@@ -111,7 +111,31 @@ const checks = {
   subpath,
   e2e: () => pnpm('test:e2e'),
   'quick-start': series(build, browserProject('quick-start', 1)),
-  capacity: () => vitest('tests/acceptance/runs.test.ts', '-t', 'ten-agent core capacity', '--maxWorkers=1', '--minWorkers=1'),
+  capacity: async () => {
+    const dir = mkdtempSync(join(root, 'benchmarks/v3/capacity-'))
+    const reportPath = join(dir, 'report.json')
+    try {
+      const code = await vitest('tests/acceptance/runs.test.ts', '-t', 'ten-agent core capacity',
+        '--maxWorkers=1', '--minWorkers=1', '--reporter=default', '--reporter=json', '--outputFile=' + reportPath)
+      if (code !== 0) return code
+      let report
+      try {
+        report = JSON.parse(readFileSync(reportPath, 'utf8'))
+      } catch (error) {
+        console.error('Capacity check produced no readable Vitest JSON report:', error.message)
+        return 1
+      }
+      const passed = Number(report.numPassedTests ?? 0)
+      const failed = Number(report.numFailedTests ?? 0)
+      if (!Number.isInteger(passed) || passed < 1 || failed !== 0) {
+        console.error(`Capacity check expected >=1 executed passing test, got passed=${passed}, failed=${failed}`)
+        return 1
+      }
+      return 0
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
   render: series(build, () => pnpm('exec', 'playwright', 'test', '--config',
     'tests/e2e/benchmark/playwright.config.ts', '--workers=1', '--output', 'test-results/v3-render')),
   persistence: () => pnpm('exec', 'playwright', 'test', '--config', 'benchmarks/v3/playwright.config.mjs'),

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 import smoke from '../../playwright.config'
 import course from '../../tests/e2e/quick-start/playwright.config'
+import { safeResultsPath } from './paths.mjs'
 
 // Both projects use the production build served by preview.mjs. Let the
 // Playwright baseURL fixture pick up its address in each worker.
@@ -15,9 +16,15 @@ function previewOptions({ baseURL, ...options }: NonNullable<typeof smoke.use>) 
   return options
 }
 
-const defaultOutputDir = fileURLToPath(new URL('../../test-results/v3-browser', import.meta.url))
-const outputDir = process.env.V3_BROWSER_OUTPUT ? resolve(process.env.V3_BROWSER_OUTPUT) : defaultOutputDir
-const reportFile = process.env.V3_BROWSER_REPORT ? resolve(process.env.V3_BROWSER_REPORT) : join(outputDir, 'report.json')
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+const resultsRoot = resolve(repoRoot, 'test-results')
+const defaultOutputDir = join(resultsRoot, 'v3-browser')
+const outputDir = process.env.V3_BROWSER_OUTPUT
+  ? safeResultsPath(repoRoot, process.env.V3_BROWSER_OUTPUT, 'V3_BROWSER_OUTPUT')
+  : defaultOutputDir
+const reportFile = process.env.V3_BROWSER_REPORT
+  ? safeResultsPath(repoRoot, process.env.V3_BROWSER_REPORT, 'V3_BROWSER_REPORT')
+  : join(outputDir, 'report.json')
 
 export default defineConfig({
   ...base,
