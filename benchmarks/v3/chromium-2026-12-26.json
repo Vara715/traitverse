@@ -1,0 +1,38 @@
+{
+  "chromium": "141.0.7390.37",
+  "node": "v26.14.0",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13620H",
+  "parallelism": 16,
+  "memoryGiB": 15.307785034179688,
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "backend": "Interpolated (read-only) · WEBGL",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "seed": 20261220,
+  "scenario": "obstacle-course",
+  "speed": 1,
+  "deviceScaleFactor": 1,
+  "lagReports": 8,
+  "agents": 10,
+  "start": {
+    "at": 2212.2000000001863,
+    "tick": 30
+  },
+  "end": {
+    "at": 8209.5,
+    "tick": 210
+  },
+  "elapsed": 5.997299999999814,
+  "frames": 97,
+  "ticksPerSecond": 30.013506077735915,
+  "fps": 16.17394494189102,
+  "p95DrawGapMs": 81.79999999981374,
+  "targets": {
+    "ticksPerSecond": 30,
+    "fps": 60
+  }
+}
