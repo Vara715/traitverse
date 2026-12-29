@@ -1,5 +1,53 @@
 # Handoff
 
+## V3 Phase A audit, workflow & blocked work · 2026-12-29
+
+**Gate status: Hold Phases 0–7 & V3 (awaiting host Git branch creation, verifier frozen install + workspace suite, hardware-GPU benchmark, and native desktop runners; external deployment/signing/hosted services NOT authorized).**
+
+- **Plan & full inventory:** [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md) records the complete checkout audit, package boundaries, simulation algorithms, randomness, learning, policies, persistence, replay, workers, rendering, user flows, doc drift, lead-managed integration workflow, ownership map, and measurable release criteria.
+- **Local verification executed (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc`/`cargo` `1.97.1`, no `node_modules`):**
+  - `node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs apps/web/src/results/story.spec.mjs apps/web/src/setup/allocation.spec.mjs apps/web/src/setup/conceptBuilder.spec.mjs packages/core/src/decision/adaptation.spec.mjs packages/renderer/src/capture/knowledge.spec.mjs` → **38/38 pass** (observation hash `38e37fb9e2cff5bbea08ce8105dc72742fae6e0317c55ce7ac0e9e6faf1c840e`, social hash `d5854411a6cfb8fcd6eafe723421a1b7afeed1c25660f55fc838c257c15ee422`).
+  - `node --test apps/desktop/scripts/verify-config.mjs` → **6/6 pass**.
+  - `node --test services/ai-proxy/test/handler.test.mjs` → **5/5 pass**; `services/ai-proxy/test/server.test.mjs` → **6/6 pass**; `services/gallery/test/gallery-service.test.mjs` → **4/4 pass** (loopback `127.0.0.1` listen worked in this sandbox).
+  - `node --check apps/web/public/sw.js` + standalone VM check (root, `/traitverse/`, ~4,000-char `#scenario=v1.` reload, oversized/asset/cross-scope rejections) → **pass**.
+  - `packages/core/src/personality/personality.spec.mjs` → **blocked without `node_modules`** (`ERR_MODULE_NOT_FOUND: vitest`).
+  - **Total dependency-free pass count:** **59/59** (+ `sw.js` syntax/VM check).
+
+### Provider & environment limitations (preserved blocked work)
+
+| Blocked item | Reason / limitation | Owner / resume path |
+| --- | --- | --- |
+| Git status, revision, branches, remotes, history, branch creation (`dev/v3-integration`), commit & push | Linked-worktree `.git` points outside this sandbox (`exit 128: fatal: gitfile does not point to a valid repository`). Headless policy forbids sandbox bypass, direct `.git` reads, and leaving the workspace. | **Host Integration Lead:** run `git status`/`rev-parse`/`branch -a`/`remote -v`/`log`, verify base commit (prior record cites `36d4573`, `hybrid/t_3f13d6bf45`, `origin/main`), create `dev/v3-integration`, commit these 3 docs conventionally, push verified dev branch only. |
+| `pnpm install --frozen-lockfile`, `oxlint`, `tsc -b`, `vite build`, `vitest`, `playwright` (`pnpm test:e2e`, `quick-start`, `benchmark`, `personality.spec.mjs`, video export) | `node_modules` absent; package install and network are disabled in headless mode. | **Verifier runner:** run the sequence in [Resume full-product acceptance](#resume-full-product-acceptance) (root + `VITE_BASE_PATH=/traitverse/` + `quick-start` + `ten-agent` capacity + `benchmark` + `pnpm licenses list`). |
+| `DEVELOPMENT_PROMPT.md` reconciliation | Absent from this worktree (prior 2026-12-20 handoff cites `/data/traitverse/DEVELOPMENT_PROMPT.md`, SHA-256 `15440154…`). | **Host Lead:** confirm hash against main checkout outside sandbox if required. |
+| Native desktop installers (Linux `.deb`/`.AppImage`, Windows NSIS `.exe`, macOS ARM64/Intel `.dmg`/`.app`) & WebView runtime checks | `webkit2gtk-4.1`, `javascriptcoregtk-4.1`, `cargo-tauri`, Windows, and macOS hosts are absent locally. | **CI / platform runners:** trigger `.github/workflows/desktop.yml` (`workflow_dispatch`, unsigned `contents: read`). |
+| Ten-agent 60 FPS target & tick headroom | Latest recorded benchmark artifact (`tests/e2e/benchmark/artifacts/.../ten-agents.json`) is SwiftShader software WebGL: `16.1739` FPS (fail vs `60`), `30.0135` ticks/s (zero margin), p95 draw gap `81.8 ms`, `8` lag reports. | **Renderer + hardware runner:** profile `scene.ts`, fix `redrawTrails` missing `scale` key, re-benchmark on hardware GPU. |
+| Optional AI providers, signing/notarization, external hosting (`wrangler.jsonc`, `services/*`) | No external network, credentials, certificates, or deployment authorization. | **Explicit owner approval required** before any external publish, signing, or hosted service rollout. |
+
+### Open V3 work preserved for next isolated worker slices
+
+1. **Doc drift (Lead):** reconcile `docs/desktop.md` (lines 66 `media-src`, 85 download extensions, 192 `apps/desktop/package.json` check), `docs/V2_DEVELOPMENT_PLAN.md` (stale audit bullets), `docs/policy-evaluation.md:5` (`actionSummary.test.ts:96`), `README.md:183-184` (stale troubleshooting notes), and `CONTRIBUTING.md:90` (`test.fail` count).
+2. **TypeScript project references (Lead):** add `tsconfig.json` for `packages/analytics` and `packages/ai-providers` and reference them from root `tsconfig.json`; add `security.rs`, `quick-start` parity, and `ten-agent` capacity steps to `.github/workflows/ci.yml`.
+3. **Hardening (isolated worker slices):**
+   - `apps/web/src/worker/policy.worker.ts` — replace 10-line hardcoded stub with configurable config/seed/budget protocol, progress, cancel, and error handling.
+   - `apps/web/src/storage/database.ts` — attach `onversionchange` handler; plan retirement of unversioned `idb-keyval` in `preferences.ts` and check `App.tsx` legacy `Profile explorer`.
+   - `packages/renderer/src/scene.ts:636` — include `scale` in `redrawTrails` cache key.
+   - `apps/web/src/app/AppShell.tsx:142` — add monotonic `launchId` to `ArenaWorkspace` React `key`.
+4. **Lead-managed serialization:** assign non-overlapping worker worktrees off `dev/v3-integration`; only the Lead edits shared docs (`DEVELOPMENT_STATE.md`, `HANDOFF.md`, `docs/ARCHITECTURE.md`, ADRs), lockfiles, root configs, and CI, runs conventional commits, executes full verifier gates, and pushes the verified development branch (no force pushes, no protected-branch commits).
+
+### Host Lead Git bootstrap commands
+
+```sh
+git status --short --branch --untracked-files=all
+git rev-parse HEAD
+git branch -a
+git remote -v
+git log -n 10 --oneline --decorate
+git switch -c dev/v3-integration
+git add docs/V3_DEVELOPMENT_PLAN.md DEVELOPMENT_STATE.md HANDOFF.md
+git commit -m "docs: record V3 audit, inventory, and lead-managed workflow"
+```
+
 ## V2 continuation pass · 2026-12-27 · Verification pending
 
 - **Changes completed** (see [docs/V2_DEVELOPMENT_PLAN.md](docs/V2_DEVELOPMENT_PLAN.md) for full detail):
