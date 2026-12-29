@@ -1,5 +1,5 @@
 import { curatedConfig } from './launch'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
 import type { Configuration } from '@traitverse/schema/index'
@@ -8,6 +8,9 @@ import {
   createScenarioShareUrl,
   exportConfiguration,
   importConfiguration,
+  isRecord,
+  MAX_REPLAY_IMPORT_BYTES,
+  parseJsonText,
   parseScenarioFragment,
 } from '../sharing/index'
 import { getStorage } from '../storage/index'
@@ -37,14 +40,54 @@ export function SharingView({
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const importRequest = useRef({ id: 0 })
+  const initialConfigRef = useRef(initialImportedConfig)
+  useEffect(() => {
+    let cancelled = false
+    const pending = importRequest.current
+    const readLink = async (clearBeforeParse: boolean) => {
+      const request = ++pending.id
+      const hash = window.location.hash
+      if (clearBeforeParse) setImportedConfig(null)
+      setErrorMessage(null)
+      setStatusMessage(null)
+      if (!/(?:^#|&)scenario=/.test(hash)) {
+        setImportedConfig(null)
+        return
+      }
+      try {
+        const config = await parseScenarioFragment(hash)
+        if (!cancelled && request === pending.id) setImportedConfig(config)
+      } catch (error) {
+        if (!cancelled && request === pending.id) {
+          setImportedConfig(null)
+          setErrorMessage(error instanceof Error ? error.message : 'Unable to open shared scenario.')
+        }
+      }
+    }
+    const onHashChange = () => void readLink(true)
+    window.addEventListener('hashchange', onHashChange)
+    if (/(?:^#|&)scenario=/.test(window.location.hash)) {
+      void readLink(initialConfigRef.current === null)
+    }
+    return () => {
+      cancelled = true
+      pending.id++
+      window.removeEventListener('hashchange', onHashChange)
+    }
+  }, [])
+
   const selectedScenario = CURATED_SCENARIOS.find((s) => s.id === selectedId) ?? CURATED_SCENARIOS[0]!
 
   const handleGenerateLink = async () => {
     setErrorMessage(null)
+    setStatusMessage(null)
+    setGeneratedUrl('')
+    setGeneratedJson('')
     try {
-      const url = await createScenarioShareUrl(curatedConfig(selectedScenario))
-      setGeneratedUrl(url)
-      setGeneratedJson(exportConfiguration(curatedConfig(selectedScenario)))
+      const config = curatedConfig(selectedScenario)
+      setGeneratedJson(exportConfiguration(config))
+      setGeneratedUrl(await createScenarioShareUrl(config))
       setStatusMessage(`Generated share link & JSON envelope for "${selectedScenario.name}".`)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to generate share link.')
@@ -52,6 +95,8 @@ export function SharingView({
   }
 
   const handleImport = async () => {
+    const request = ++importRequest.current.id
+    setImportedConfig(null)
     setErrorMessage(null)
     setStatusMessage(null)
     const trimmed = importInput.trim()
@@ -60,26 +105,31 @@ export function SharingView({
       return
     }
     try {
-      if (trimmed.includes('#scenario=') || trimmed.startsWith('scenario=')) {
+      if (!trimmed.startsWith('{') && /(?:^|[#&])scenario=/.test(trimmed)) {
         const config = await parseScenarioFragment(trimmed)
+        if (request !== importRequest.current.id) return
         setImportedConfig(config)
         setStatusMessage(`Imported scenario "${config.scenario.name}" from share link.`)
         return
       }
-      if (trimmed.includes('"kind":"replay"') || trimmed.includes('"kind": "replay"')) {
-        const res = await importReplayIntoLibrary(getStorage(), trimmed)
+      const value = parseJsonText(importInput, MAX_REPLAY_IMPORT_BYTES, 'Share import')
+      if (isRecord(value) && value.kind === 'replay') {
+        const res = await importReplayIntoLibrary(getStorage(), value)
+        if (request !== importRequest.current.id) return
         if (!res.ok) {
           setErrorMessage(res.error.message)
           return
         }
-        setStatusMessage(`Imported replay "${res.value.name}" into the Replay library.`)
+        setStatusMessage(res.warning
+          ? `Imported replay "${res.value.name}" into the Replay library. ${res.warning}`
+          : `Imported replay "${res.value.name}" into the Replay library.`)
         return
       }
-      const config = importConfiguration(trimmed)
+      const config = importConfiguration(importInput)
       setImportedConfig(config)
       setStatusMessage(`Imported scenario "${config.scenario.name}" from JSON envelope.`)
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Import failed.')
+      if (request === importRequest.current.id) setErrorMessage(error instanceof Error ? error.message : 'Import failed.')
     }
   }
 

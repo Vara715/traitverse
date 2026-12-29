@@ -19,8 +19,12 @@ export interface OpenDatabaseOptions {
 
 export function getIndexedDbFactory(factory?: IDBFactory): IDBFactory | null {
   if (factory) return factory
-  if (typeof indexedDB === 'undefined') return null
-  return indexedDB
+  try {
+    return globalThis.indexedDB ?? null
+  } catch {
+    // Some privacy modes throw on property access.
+    return null
+  }
 }
 
 export async function openTraitverseDatabase(
@@ -40,17 +44,52 @@ export async function openTraitverseDatabase(
     try {
       request = factory.open(name, version)
     } catch (error) {
-      resolve(storageFail('unavailable', toStorageErrorInfo(error).message, { cause: error }))
+      const info = toStorageErrorInfo(error)
+      resolve(storageFail(info.code === 'unknown' ? 'unavailable' : info.code, info.message, { cause: error }))
       return
     }
     let settled = false
     let migrationError: StorageAdapterError | null = null
 
+    const toMigrationError = (error: unknown, fallbackMessage: string): StorageAdapterError => {
+      if (error instanceof StorageAdapterError) return error
+      const info = toStorageErrorInfo(error)
+      if (info.code === 'quota' || info.code === 'unavailable' || info.code === 'validation') {
+        return new StorageAdapterError(info.code, info.message, { cause: error })
+      }
+      return new StorageAdapterError('migration', fallbackMessage, {
+        cause: error ?? undefined,
+      })
+    }
+
     request.onupgradeneeded = event => {
+      if (settled) {
+        try {
+          request.transaction?.abort()
+        } catch {
+          // The transaction may already be aborting or finished.
+        }
+        return
+      }
       const transaction = request.transaction
       if (!transaction) {
         migrationError = new StorageAdapterError('migration', 'Database upgrade has no transaction')
         return
+      }
+      let lastRequestError: DOMException | null = null
+      transaction.onerror = errorEvent => {
+        const target = errorEvent.target as { error?: DOMException | null } | null
+        const candidate = target?.error ?? transaction.error
+        if (candidate) lastRequestError = candidate
+      }
+      // The open request can report only AbortError after a quota failure.
+      // Capture the original error before the upgrade transaction goes away.
+      transaction.onabort = () => {
+        if (migrationError) return
+        migrationError = toMigrationError(
+          transaction.error ?? lastRequestError,
+          'Local storage upgrade was interrupted. Retry to resume.',
+        )
       }
       try {
         runMigrations({
@@ -58,11 +97,12 @@ export async function openTraitverseDatabase(
           transaction,
           oldVersion: event.oldVersion,
           newVersion: event.newVersion ?? version,
+          onError: error => {
+            migrationError ??= toMigrationError(error, 'Could not migrate local storage schema.')
+          },
         })
       } catch (error) {
-        migrationError = error instanceof StorageAdapterError
-          ? error
-          : new StorageAdapterError('migration', 'Could not migrate local storage schema.', { cause: error })
+        migrationError = toMigrationError(error, 'Could not migrate local storage schema.')
         try {
           transaction.abort()
         } catch {
@@ -105,6 +145,15 @@ export async function openTraitverseDatabase(
         return
       }
       settled = true
+      if (migrationError) {
+        database.close()
+        resolve(storageFail(migrationError.code, migrationError.message, {
+          recoverable: migrationError.recoverable,
+          cause: migrationError.cause,
+        }))
+        return
+      }
+      database.onversionchange = () => database.close()
       resolve(storageOk(database))
     }
   })
@@ -125,7 +174,8 @@ export async function deleteTraitverseDatabase(
     try {
       request = factory.deleteDatabase(name)
     } catch (error) {
-      resolve(storageFail('unavailable', toStorageErrorInfo(error).message, { cause: error }))
+      const info = toStorageErrorInfo(error)
+      resolve(storageFail(info.code === 'unknown' ? 'unavailable' : info.code, info.message, { cause: error }))
       return
     }
     let settled = false
@@ -162,8 +212,9 @@ export function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 export function transactionToPromise(transaction: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
-    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+    // A request error can be cancelled. Only complete/abort settle the write.
+    transaction.onabort = () => reject(transaction.error
+      ?? new StorageAdapterError('transaction', 'Local storage transaction was interrupted. Please retry.'))
   })
 }
 
@@ -174,7 +225,11 @@ export async function runTransaction<T>(
   operation: (transaction: IDBTransaction) => Promise<T> | T,
 ): Promise<T> {
   const transaction = database.transaction(stores, mode)
-  const completed = transactionToPromise(transaction)
+  // Observe an abort immediately even if the operation is still awaiting a request.
+  const completed = transactionToPromise(transaction).then(
+    () => ({ ok: true as const }),
+    (error: unknown) => ({ ok: false as const, error }),
+  )
   let result: T
   try {
     result = await operation(transaction)
@@ -184,13 +239,11 @@ export async function runTransaction<T>(
     } catch {
       // The transaction may already have aborted.
     }
-    try {
-      await completed
-    } catch {
-      // Preserve the operation error.
-    }
+    const outcome = await completed
+    if (!outcome.ok && toStorageErrorInfo(outcome.error).code === 'quota') throw outcome.error
     throw error
   }
-  await completed
+  const outcome = await completed
+  if (!outcome.ok) throw outcome.error
   return result
 }

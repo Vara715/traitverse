@@ -57,6 +57,11 @@ function createInMemoryStorage(): TraitverseStorage {
       replays.set(record.id, structuredClone(record))
       return { ok: true as const, value: structuredClone(record) }
     },
+    async renameReplayRecord(id: string, name: string) {
+      const record = { ...replays.get(id)!, name }
+      replays.set(id, record)
+      return { ok: true as const, value: record }
+    },
     async getReplayRecord(id: string) {
       const found = replays.get(id)
       return { ok: true as const, value: found ? structuredClone(found) : null }
@@ -300,5 +305,28 @@ describe('ReplayPlayer playback, live-edit seeking, event inspection and snapsho
     expect(unsupportedPlayer.getState().error).toBeTruthy()
     expect(unsupportedPlayer.stepForward()).toBe(false)
     unsupportedPlayer.dispose()
+  })
+
+  it('guards non-positive tickIntervalMs and stops playback immediately when seeking to the end', () => {
+    const replay = recordReplay(course, {
+      runId: RUN_ID,
+      throughTick: 20,
+      checkpointInterval: 10,
+    })
+    let cleared = 0
+    const player = createReplayPlayer(replay, {
+      tickIntervalMs: 0,
+      clock: {
+        setInterval: () => 1 as unknown as ReturnType<typeof setInterval>,
+        clearInterval: () => { cleared++ },
+        now: () => 0,
+      },
+    })
+    player.play()
+    expect(player.advance(40)).toBeGreaterThan(0)
+    expect(player.seek(20)).toBe(true)
+    expect(player.getState().playing).toBe(false)
+    expect(cleared).toBe(1)
+    player.dispose()
   })
 })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { validateReplayPayload } from '../sharing/envelope'
 import {
   CharacterTemplateSchema,
   ConfigurationSchema,
@@ -18,7 +19,7 @@ export const RecordIdSchema = z.string().regex(RECORD_ID_PATTERN, 'Expected a re
 
 export const SettingRecordSchema = z.object({
   key: z.string().min(1).max(128),
-  value: z.unknown(),
+  value: z.unknown().refine(value => value !== undefined, 'Missing setting value'),
   updatedAt: z.number().int().nonnegative(),
 }).strict()
 export type SettingRecord = z.infer<typeof SettingRecordSchema>
@@ -45,7 +46,7 @@ export const ScenarioRecordSchema = z.object({
 }).strict()
 export type ScenarioRecord = z.infer<typeof ScenarioRecordSchema>
 
-export const ReplayRecordSchema = z.object({
+export const ReplayMetadataSchema = z.object({
   id: RecordIdSchema,
   recordVersion: z.literal(1),
   name: NameSchema,
@@ -62,6 +63,16 @@ export const ReplayRecordSchema = z.object({
   byteSize: z.number().int().nonnegative().max(LIMITS.replayBytes + 16 * 1024),
   replay: z.unknown(),
 }).strict()
+
+// Stored byte counts are advisory. Historical builds sometimes counted UTF-16
+// code units. Check the actual payload before trusting its metadata.
+export const ReplayRecordSchema = ReplayMetadataSchema.superRefine((record, ctx) => {
+  try {
+    validateReplayPayload(record.replay)
+  } catch (error) {
+    issue(ctx, ['replay'], error instanceof Error ? error.message : 'Invalid replay payload')
+  }
+})
 export type ReplayRecord = z.infer<typeof ReplayRecordSchema>
 
 export const STORE_NAMES = ['settings', 'templates', 'scenarios', 'replays'] as const

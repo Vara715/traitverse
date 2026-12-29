@@ -1,4 +1,4 @@
-import { LEGACY_PREFERENCES_STORE, STORE_NAMES } from './records'
+import { KEY_PATHS, LEGACY_PREFERENCES_STORE, STORE_NAMES } from './records'
 
 export const DATABASE_NAME = 'traitverse'
 export const DATABASE_VERSION = 2
@@ -8,6 +8,7 @@ export interface StorageMigrationContext {
   readonly transaction: IDBTransaction
   readonly oldVersion: number
   readonly newVersion: number
+  readonly onError?: ((error: unknown) => void) | undefined
 }
 
 export interface StorageMigration {
@@ -17,28 +18,20 @@ export interface StorageMigration {
 }
 
 function ensureIndex(store: IDBObjectStore, name: string, keyPath: string): void {
-  if (!store.indexNames.contains(name)) store.createIndex(name, keyPath, { unique: false })
+  if (!store.indexNames.contains(name)) {
+    store.createIndex(name, keyPath, { unique: false })
+    return
+  }
+  if (typeof store.index === 'function' && store.index(name).keyPath !== keyPath) {
+    throw new Error(`Incompatible index key path for ${store.name}.${name}`)
+  }
 }
 
 function ensureBaseSchema(db: IDBDatabase): void {
-  if (!db.objectStoreNames.contains('settings')) {
-    const store = db.createObjectStore('settings', { keyPath: 'key' })
-    ensureIndex(store, 'updatedAt', 'updatedAt')
-  }
-  if (!db.objectStoreNames.contains('templates')) {
-    const store = db.createObjectStore('templates', { keyPath: 'id' })
-    ensureIndex(store, 'updatedAt', 'updatedAt')
-  }
-  if (!db.objectStoreNames.contains('scenarios')) {
-    const store = db.createObjectStore('scenarios', { keyPath: 'id' })
-    ensureIndex(store, 'updatedAt', 'updatedAt')
-    ensureIndex(store, 'name', 'name')
-  }
-  if (!db.objectStoreNames.contains('replays')) {
-    const store = db.createObjectStore('replays', { keyPath: 'id' })
-    ensureIndex(store, 'updatedAt', 'updatedAt')
-    ensureIndex(store, 'runId', 'runId')
-    ensureIndex(store, 'engineVersion', 'engineVersion')
+  for (const name of STORE_NAMES) {
+    if (!db.objectStoreNames.contains(name)) {
+      db.createObjectStore(name, { keyPath: KEY_PATHS[name] })
+    }
   }
   // Keep the legacy out-of-line key store so older preference code can open
   // the same database at any time.
@@ -48,6 +41,14 @@ function ensureBaseSchema(db: IDBDatabase): void {
 }
 
 function ensureIndexes(transaction: IDBTransaction): void {
+  for (const name of STORE_NAMES) {
+    if (transaction.objectStore(name).keyPath !== KEY_PATHS[name]) {
+      throw new Error(`Incompatible key path for ${name}`)
+    }
+  }
+  if (transaction.objectStore(LEGACY_PREFERENCES_STORE).keyPath !== null) {
+    throw new Error('Incompatible key path for legacy preferences')
+  }
   const settings = transaction.objectStore('settings')
   ensureIndex(settings, 'updatedAt', 'updatedAt')
   const templates = transaction.objectStore('templates')
@@ -61,34 +62,48 @@ function ensureIndexes(transaction: IDBTransaction): void {
   ensureIndex(replays, 'engineVersion', 'engineVersion')
 }
 
-function copyLegacyPreferences(transaction: IDBTransaction, db: IDBDatabase): void {
+function copyLegacyPreferences(
+  transaction: IDBTransaction,
+  db: IDBDatabase,
+  onError?: (error: unknown) => void,
+): void {
   if (!db.objectStoreNames.contains(LEGACY_PREFERENCES_STORE)) return
   const legacy = transaction.objectStore(LEGACY_PREFERENCES_STORE)
   const settings = transaction.objectStore('settings')
-  const cursorRequest = legacy.openCursor()
-  cursorRequest.onerror = event => {
-    // A corrupt legacy record must not block the schema migration.
-    event.preventDefault()
+  const failUpgrade = (error: unknown) => {
+    onError?.(error)
+    try {
+      transaction.abort()
+    } catch {
+      // The transaction may already be aborting.
+    }
   }
+  const cursorRequest = legacy.openCursor()
+  // Skip invalid keys without coercing them into a different user's setting.
+  // Request failures must abort the entire upgrade so a retry starts at v1.
   cursorRequest.onsuccess = () => {
-    const cursor = cursorRequest.result
-    if (!cursor) return
-    const key = typeof cursor.key === 'string' ? cursor.key : String(cursor.key)
-    const value: unknown = cursor.value
-    if (key.length > 0 && key.length <= 128) {
-      const existingRequest = settings.get(key)
-      existingRequest.onerror = event => {
-        event.preventDefault()
+    try {
+      const cursor = cursorRequest.result
+      if (!cursor) return
+      const key = cursor.key
+      if (typeof key !== 'string' || key.length === 0 || key.length > 128 || cursor.value === undefined) {
+        cursor.continue()
+        return
       }
-      existingRequest.onsuccess = () => {
-        if (existingRequest.result !== undefined) return
-        const putRequest = settings.put({ key, value, updatedAt: Date.now() })
-        putRequest.onerror = event => {
-          event.preventDefault()
+      const existing = settings.get(key)
+      existing.onsuccess = () => {
+        try {
+          if (existing.result === undefined) {
+            settings.put({ key, value: cursor.value, updatedAt: Date.now() })
+          }
+          cursor.continue()
+        } catch (error) {
+          failUpgrade(error)
         }
       }
+    } catch (error) {
+      failUpgrade(error)
     }
-    cursor.continue()
   }
 }
 
@@ -96,19 +111,20 @@ export const MIGRATIONS: readonly StorageMigration[] = Object.freeze([
   {
     version: 1,
     name: 'separate-stores',
-    upgrade({ db }) {
+    upgrade({ db, transaction }) {
       ensureBaseSchema(db)
+      ensureIndexes(transaction)
     },
   },
   {
     version: 2,
     name: 'indexes-and-legacy-preferences',
-    upgrade({ db, transaction }) {
+    upgrade({ db, transaction, onError }) {
       // A database created by the previous preferences-only app is already
       // version 1, so repair missing stores before migrating legacy rows.
       ensureBaseSchema(db)
       ensureIndexes(transaction)
-      copyLegacyPreferences(transaction, db)
+      copyLegacyPreferences(transaction, db, onError)
     },
   },
 ])

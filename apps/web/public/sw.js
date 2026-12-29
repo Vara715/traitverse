@@ -12,7 +12,7 @@ const MAX_SCAN_BYTES = 8 * 1024 * 1024
 const MAX_ASSET_URL_LENGTH = 2048
 // Navigation URLs may carry compressed #scenario=v1. fragments (up to 64 KiB).
 // Query and hash are stripped before cache lookup; path length stays <= 2048.
-const MAX_NAVIGATE_URL_LENGTH = 65536 + MAX_ASSET_URL_LENGTH
+const MAX_SCENARIO_FRAGMENT_LENGTH = 64 * 1024
 const ASSET_EXT_PATTERN = /\.(?:js|mjs|css|wasm|json|svg|png|webp|jpg|jpeg|ico|woff2?)$/i
 const JS_EXT_PATTERN = /\.(?:js|mjs)$/i
 
@@ -23,20 +23,18 @@ function getScopeUrl() {
   return new URL('./', self.location.href).href
 }
 
-function getSwPathname() {
-  try {
-    return new URL(self.location.href).pathname
-  } catch {
-    return '/sw.js'
-  }
-}
-
 function normalizeSameOrigin(raw, baseUrl, stripSearch) {
-  const maxRawLength = stripSearch ? MAX_NAVIGATE_URL_LENGTH : MAX_ASSET_URL_LENGTH
-  if (typeof raw !== 'string' || raw.length === 0 || raw.length > maxRawLength) return null
+  if (typeof raw !== 'string' || !raw) return null
+  if (raw.length > MAX_ASSET_URL_LENGTH) {
+    // Only scenario fragments get the larger budget, never paths or queries.
+    if (!stripSearch || raw.length > MAX_ASSET_URL_LENGTH + 1 + MAX_SCENARIO_FRAGMENT_LENGTH) return null
+    const hash = raw.indexOf('#')
+    if (hash < 0 || hash > MAX_ASSET_URL_LENGTH || raw.length - hash - 1 > MAX_SCENARIO_FRAGMENT_LENGTH) return null
+    if (!/^#scenario=v1\.[A-Za-z0-9_-]+$/.test(raw.slice(hash))) return null
+    raw = raw.slice(0, hash)
+  }
   const rawPath = raw.split(/[?#]/, 1)[0] || ''
-  if (rawPath.length > MAX_ASSET_URL_LENGTH) return null
-  if (/(?:^|\/)\.\.(?:\/|$)/.test(rawPath)) return null
+  if (/\\|%2f|%5c|(?:^|\/)(?:\.|%2e){2}(?:\/|$)/i.test(rawPath)) return null
   let base
   let resolved
   try {
@@ -46,11 +44,11 @@ function normalizeSameOrigin(raw, baseUrl, stripSearch) {
     return null
   }
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null
-  if (resolved.origin !== base.origin) return null
+  if (resolved.username || resolved.password || resolved.origin !== base.origin) return null
   const scopePrefix = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`
   const scopeRoot = scopePrefix.length > 1 ? scopePrefix.slice(0, -1) : '/'
   if (resolved.pathname !== scopeRoot && !resolved.pathname.startsWith(scopePrefix)) return null
-  if (resolved.pathname === getSwPathname()) return null
+  if (resolved.pathname.endsWith('/sw.js')) return null
   resolved.hash = ''
   if (stripSearch) resolved.search = ''
   if (resolved.href.length > MAX_ASSET_URL_LENGTH) return null
@@ -58,9 +56,32 @@ function normalizeSameOrigin(raw, baseUrl, stripSearch) {
 }
 
 function isCacheableResponse(response) {
-  if (!response || !response.ok) return false
+  if (!response || response.status !== 200) return false
   if (response.type && response.type !== 'basic' && response.type !== 'default') return false
+  const vary = response.headers && response.headers.get ? (response.headers.get('vary') || '') : ''
+  if (vary.split(',').some(token => token.trim() === '*')) return false
   return true
+}
+
+function createCleanShellResponse(html, source) {
+  const headers = new Headers(source.headers)
+  headers.delete('content-encoding')
+  headers.delete('content-length')
+  headers.delete('location')
+  headers.delete('transfer-encoding')
+  return new Response(html, {
+    status: source.status,
+    statusText: source.statusText,
+    headers,
+  })
+}
+
+function isHtml(response) {
+  return /^text\/html(?:;|$)/i.test(response?.headers.get('content-type') || '')
+}
+
+function isStaticAsset(url) {
+  return ASSET_EXT_PATTERN.test(new URL(url).pathname)
 }
 
 function extractHtmlAssets(html, pageUrl) {
@@ -148,7 +169,7 @@ function isJavaScriptAsset(url, response) {
 
 async function fetchAndCache(cache, url, fetchOptions) {
   const response = await fetch(url, fetchOptions)
-  if (!isCacheableResponse(response)) return null
+  if (!isCacheableResponse(response) || isHtml(response) || response.redirected) return null
   await cache.put(url, response.clone())
   return response
 }
@@ -157,16 +178,14 @@ async function discoverAndCache(cache) {
   const scope = getScopeUrl()
   const indexUrl = normalizeSameOrigin('./index.html', scope, true)
   const rootUrl = normalizeSameOrigin('./', scope, true)
-  if (!indexUrl || !rootUrl) return
+  if (!indexUrl || !rootUrl) throw new Error('Invalid offline shell address')
 
   const indexResponse = await fetch(indexUrl, { cache: 'no-cache' })
-  if (!isCacheableResponse(indexResponse)) {
+  if (!isCacheableResponse(indexResponse) || !isHtml(indexResponse)
+      || (indexResponse.redirected && indexResponse.url !== rootUrl)) {
     throw new Error(`Unable to precache application shell (${indexResponse ? indexResponse.status : 'no response'})`)
   }
-  await cache.put(indexUrl, indexResponse.clone())
-  await cache.put(rootUrl, indexResponse.clone())
-
-  const html = await indexResponse.text()
+  const html = await indexResponse.clone().text()
   const visited = new Set([indexUrl, rootUrl])
   const queue = extractHtmlAssets(html, indexUrl).map(url => ({ url, depth: 0 }))
 
@@ -179,7 +198,10 @@ async function discoverAndCache(cache) {
     try {
       response = await fetchAndCache(cache, item.url, { cache: 'no-cache' })
     } catch {
-      continue
+      // Optional resources can be unavailable on first visit.
+    }
+    if (!response && item.depth === 0 && /\.(?:m?js|css)$/i.test(new URL(item.url).pathname)) {
+      throw new Error('Unable to precache application entry assets')
     }
     if (!response || item.depth >= MAX_DISCOVERY_DEPTH) continue
     if (!isJavaScriptAsset(item.url, response)) continue
@@ -197,6 +219,13 @@ async function discoverAndCache(cache) {
       }
     }
   }
+
+  // Avoid replacing a working release with HTML whose entry assets failed.
+  const shellResponse = indexResponse.redirected
+    ? createCleanShellResponse(html, indexResponse)
+    : indexResponse
+  await cache.put(indexUrl, shellResponse.clone())
+  await cache.put(rootUrl, shellResponse)
 }
 
 async function getCacheStatus() {
@@ -218,11 +247,11 @@ async function cacheExplicitUrls(rawUrls) {
   const seen = new Set()
   for (const raw of list) {
     const normalized = normalizeSameOrigin(raw, scope, false)
-    if (!normalized || seen.has(normalized)) continue
+    if (!normalized || seen.has(normalized) || !isStaticAsset(normalized)) continue
     seen.add(normalized)
     try {
       const existing = await cache.match(normalized)
-      if (existing) continue
+      if (existing && isCacheableResponse(existing) && !isHtml(existing)) continue
       await fetchAndCache(cache, normalized, { cache: 'default' })
     } catch {
       // Best-effort warmup for optional or transiently unavailable URLs.
@@ -263,59 +292,92 @@ self.addEventListener('activate', event => {
   )
 })
 
+function unavailable(message) {
+  return new Response(message, {
+    status: 503,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  })
+}
+
+async function serveNavigation(request, url, scope) {
+  const index = new URL('index.html', scope).href
+  let response
+  try {
+    response = await fetch(request)
+  } catch {
+    // Look up the canonical shell below.
+  }
+  if (response && response.status < 500) {
+    // A deep link, redirect, error document or unrelated file must never replace the shell.
+    if ((url === index || url === scope) && isCacheableResponse(response)
+        && !response.redirected && isHtml(response) && !new URL(request.url).search) {
+      try {
+        const cache = await caches.open(CACHE_NAME)
+        const html = await response.clone().text()
+        for (const asset of extractHtmlAssets(html, index)) {
+          if (/\.(?:m?js|css)$/i.test(new URL(asset).pathname) && !await cache.match(asset)) return response
+        }
+        await cache.put(index, response.clone())
+        await cache.put(scope, response.clone())
+      } catch {
+        // Quota or cache permissions must not discard a working network response.
+      }
+    }
+    return response
+  }
+  try {
+    const cache = await caches.open(CACHE_NAME)
+    for (const key of [index, scope]) {
+      const cached = await cache.match(key)
+      if (isCacheableResponse(cached) && !cached.redirected && isHtml(cached)) return cached
+    }
+  } catch {
+    // Cache storage can be unavailable even with a controlling worker.
+  }
+  return response || unavailable('Traitverse is offline. Reconnect to cache the application shell.')
+}
+
+async function serveAsset(request, url) {
+  let cache
+  try {
+    cache = await caches.open(CACHE_NAME)
+    const cached = await cache.match(url)
+    if (isCacheableResponse(cached) && !isHtml(cached)) return cached
+  } catch {
+    // Continue to the network on cache read failures.
+  }
+  let response
+  try {
+    response = await fetch(request)
+  } catch {
+    return unavailable('Offline asset unavailable.')
+  }
+  if (isHtml(response)) return unavailable('Expected an application asset, received HTML.')
+  if (cache && isCacheableResponse(response) && !response.redirected) {
+    try {
+      await cache.put(url, response.clone())
+    } catch {
+      // The fetched asset is still usable.
+    }
+  }
+  return response
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request
-  if (!request || request.method !== 'GET') return
-  if (request.headers && request.headers.has && request.headers.has('range')) return
+  if (!request || request.method !== 'GET' || request.headers?.has('range')) return
 
   const scope = getScopeUrl()
-  const isNavigate = request.mode === 'navigate'
-  const normalizedUrl = normalizeSameOrigin(request.url, scope, isNavigate)
-  if (!normalizedUrl) return
-
-  if (isNavigate) {
-    const indexUrl = normalizeSameOrigin('./index.html', scope, true)
-    const rootUrl = normalizeSameOrigin('./', scope, true)
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME)
-      try {
-        const response = await fetch(request)
-        if (isCacheableResponse(response) && indexUrl && rootUrl) {
-          await cache.put(indexUrl, response.clone())
-          await cache.put(rootUrl, response.clone())
-        }
-        return response
-      } catch {
-        const cachedIndex = (indexUrl && await cache.match(indexUrl))
-          || (rootUrl && await cache.match(rootUrl))
-          || await cache.match(normalizedUrl)
-        if (cachedIndex) return cachedIndex
-        return new Response('Traitverse is offline and the application shell has not been cached yet.', {
-          status: 503,
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
-        })
-      }
-    })())
-    return
+  const navigate = request.mode === 'navigate'
+  const url = normalizeSameOrigin(request.url, scope, navigate)
+  if (!url) return
+  const path = new URL(url).pathname
+  if (isStaticAsset(url)) {
+    const asset = normalizeSameOrigin(request.url, scope, false)
+    if (asset) event.respondWith(serveAsset(request, asset))
+  } else if (navigate && (url === new URL('index.html', scope).href || !/\.[^/]+$/.test(path))) {
+    event.respondWith(serveNavigation(request, url, scope))
   }
-
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME)
-    const cached = await cache.match(normalizedUrl)
-    if (cached) return cached
-    try {
-      const response = await fetch(request)
-      if (isCacheableResponse(response)) {
-        await cache.put(normalizedUrl, response.clone())
-      }
-      return response
-    } catch {
-      return new Response('Offline asset unavailable.', {
-        status: 503,
-        headers: { 'content-type': 'text/plain; charset=utf-8' },
-      })
-    }
-  })())
 })
 
 self.addEventListener('message', event => {

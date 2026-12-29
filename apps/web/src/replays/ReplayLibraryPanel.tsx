@@ -12,7 +12,7 @@ export interface ReplayLibraryPanelProps {
   readonly onRename?: ((id: string, nextName: string) => void) | undefined
   readonly onDelete?: ((id: string) => void) | undefined
   readonly onExport?: ((id: string) => void) | undefined
-  readonly onImportText?: ((jsonText: string) => void) | undefined
+  readonly onImportText?: ((jsonText: string) => void | Promise<boolean>) | undefined
 }
 
 function compatibilityBadge(item: ReplayLibraryItem): { readonly label: string; readonly className: string } {
@@ -47,6 +47,7 @@ export function ReplayLibraryPanel({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
   const [importDraft, setImportDraft] = useState('')
+  const [importing, setImporting] = useState(false)
   const [showImport, setShowImport] = useState(false)
 
   const commitRename = (id: string) => {
@@ -116,11 +117,16 @@ export function ReplayLibraryPanel({
             </button>
             <button
               type="button"
-              disabled={!importDraft.trim()}
-              onClick={() => {
-                onImportText(importDraft)
-                setImportDraft('')
-                setShowImport(false)
+              disabled={importing || !importDraft.trim()}
+              onClick={async () => {
+                setImporting(true)
+                try {
+                  const imported = await onImportText(importDraft)
+                  if (imported !== false) setImportDraft('')
+                  setShowImport(false)
+                } finally {
+                  setImporting(false)
+                }
               }}
               className="rounded-lg border border-teal-800 bg-teal-800 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-45"
             >

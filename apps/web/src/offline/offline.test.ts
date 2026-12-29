@@ -1,18 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import vm from 'node:vm'
+import { deflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import {
-  OFFLINE_CACHE_NAME,
-  OFFLINE_CACHE_PREFIX,
-  extractBundleAssetUrls,
-  extractHtmlAssetUrls,
-  normalizeHostingBasePath,
-  normalizeSameOriginUrl,
-  registerOfflineServiceWorker,
-  resolveOfflineAssetUrl,
-  resolveServiceWorkerUrls,
-} from './index'
+import { OFFLINE_CACHE_NAME, OFFLINE_CACHE_PREFIX } from './constants'
+import { extractBundleAssetUrls, extractHtmlAssetUrls, normalizeSameOriginUrl } from './discovery'
+import { normalizeHostingBasePath, resolveOfflineAssetUrl, resolveServiceWorkerUrls } from './basePath'
+import { registerOfflineServiceWorker } from './register'
+import { MAX_SCENARIO_FRAGMENT_LENGTH } from '../sharing/limits'
 
 const ORIGIN = 'https://traitverse.local'
 const SCOPE = `${ORIGIN}/`
@@ -346,6 +341,8 @@ describe('offline asset discovery and service worker', () => {
 
     expect(() => normalizeHostingBasePath('//evil.example/traitverse/')).toThrow()
     expect(() => normalizeHostingBasePath('/traitverse/../other/')).toThrow()
+    expect(() => normalizeHostingBasePath('/traitverse/%2e%2e/other/')).toThrow()
+    expect(() => normalizeHostingBasePath('/traitverse%2fother/')).toThrow()
     expect(() => normalizeHostingBasePath('/traitverse/?debug=1')).toThrow()
     expect(() => normalizeHostingBasePath('/traitverse/#top')).toThrow()
     expect(() => normalizeHostingBasePath(['https://', 'user', ':', 'pass', '@example.org/traitverse/'].join(''))).toThrow()
@@ -355,6 +352,8 @@ describe('offline asset discovery and service worker', () => {
     expect(resolveOfflineAssetUrl('sw.js', '/')).toBe('/sw.js')
     expect(resolveOfflineAssetUrl('/sw.js', '/traitverse/')).toBe('/traitverse/sw.js')
     expect(resolveOfflineAssetUrl('./sw.js', './')).toBe('./sw.js')
+    expect(() => resolveOfflineAssetUrl('a%2fb.js', '/')).toThrow()
+    expect(() => resolveOfflineAssetUrl('%2e%2e/sw.js', '/')).toThrow()
     expect(resolveServiceWorkerUrls('/traitverse/')).toEqual({
       scriptUrl: '/traitverse/sw.js',
       scope: '/traitverse/',
@@ -411,6 +410,8 @@ describe('offline asset discovery and service worker', () => {
       loadedResourceUrls: [],
     })
     expect(registered).toEqual([{ scriptUrl: '/traitverse/sw.js', scope: '/traitverse/' }])
+    expect(handle.status.phase).toBe('error')
+    expect(handle.status.error).toContain('verify offline availability')
     handle.dispose()
 
     // Service worker under /traitverse/ discovers subpath mapDeps and rejects sibling scopes.
@@ -426,5 +427,182 @@ describe('offline asset discovery and service worker', () => {
     expect(subStatus.cachedUrls).toContain(`${subScope}index.html`)
     expect(subStatus.cachedUrls).toContain(`${subScope}assets/lazy-2.js`)
     expect(subStatus.cachedUrls).not.toContain(`${ORIGIN}/traitverse2/assets/leak.js`)
+  })
+})
+
+describe('offline navigation boundaries', () => {
+  const scope = `${ORIGIN}/traitverse/`
+  const navigation = (url: string) => ({
+    method: 'GET', mode: 'navigate', url, headers: new Headers(),
+  }) as unknown as Request
+  const share = 'scenario=v1.'.padEnd(MAX_SCENARIO_FRAGMENT_LENGTH, 'A')
+  const files = new Map([
+    ['/traitverse/index.html', { body: 'shell', contentType: 'text/html' }],
+    ['/traitverse/', { body: 'online', contentType: 'text/html' }],
+    ['/traitverse/assets/app.js', { body: 'code', contentType: 'application/javascript' }],
+    ['/traitverse/assets/bad.js', { body: 'redirected shell', contentType: 'text/html' }],
+  ])
+
+  it.each(['obstacle-course', 'coop-gate'])('opens the compressed %s fixture offline', async name => {
+    const json = readFileSync(resolve(process.cwd(), 'content/scenarios', `${name}.json`), 'utf8')
+    const payload = deflateRawSync(JSON.stringify(JSON.parse(json))).toString('base64url')
+    const link = `${scope}#scenario=v1.${payload}`
+    expect(link.length).toBeGreaterThan(2048)
+    const harness = createServiceWorkerHarness(files, '/traitverse/')
+    await harness.dispatch('install', {})
+    await harness.dispatch('activate', {})
+    harness.setOffline(true)
+    for (const url of [link, scope, link]) {
+      const response = await harness.dispatchFetch(navigation(url))
+      expect(response?.status).toBe(200)
+      expect(await response?.text()).toBe('shell')
+    }
+    const cache = harness.cachesMap.get(OFFLINE_CACHE_NAME)!
+    expect([...cache.entries.keys()].sort()).toEqual([scope, `${scope}index.html`])
+  })
+
+  it('keeps both canonical shell keys intact through asset navigation and offline reload', async () => {
+    const harness = createServiceWorkerHarness(files, '/traitverse/')
+    await harness.dispatch('install', {})
+    const asset = await harness.dispatchFetch(navigation(`${scope}assets/app.js`))
+    expect(await asset?.text()).toBe('code')
+    const bad = await harness.dispatchFetch(new Request(`${scope}assets/bad.js`))
+    expect(bad?.status).toBe(503)
+    harness.setOffline(true)
+    const url = `${scope}?offline=1#${share}`
+    expect(normalizeSameOriginUrl(url, scope, scope, true)).toBe(scope)
+    expect(await (await harness.dispatchFetch(navigation(url)))?.text()).toBe('shell')
+    const missing = await harness.dispatchFetch(navigation(`${scope}assets/missing.js`))
+    expect(missing?.status).toBe(503)
+    expect(missing?.headers.get('content-type')).toContain('text/plain')
+    const cache = harness.cachesMap.get(OFFLINE_CACHE_NAME)!
+    expect([...cache.entries.keys()].sort()).toEqual([scope, `${scope}assets/app.js`, `${scope}index.html`])
+    cache.entries.clear()
+    expect((await harness.dispatchFetch(navigation(url)))?.status).toBe(503)
+  })
+
+  it('does not extend the asset, query, scope or worker budgets for long links', async () => {
+    const harness = createServiceWorkerHarness(files, '/traitverse/')
+    for (const url of [
+      `${scope}#${share}A`, `${scope}?q=${'A'.repeat(2800)}`, `${scope}#other=${'A'.repeat(2800)}`,
+      `${scope}sw.js#${share}`, `${scope}%2e%2e/traitverse/`, `${ORIGIN}/traitverse2/#${share}`,
+      `https://outside.invalid/#${share}`, `${scope}${'x'.repeat(2100)}`,
+    ]) {
+      expect(normalizeSameOriginUrl(url, scope, scope, true)).toBeNull()
+      expect(await harness.dispatchFetch(navigation(url))).toBeUndefined()
+    }
+    expect(await harness.dispatchFetch(new Request(`${scope}assets/app.js#${share}`))).toBeUndefined()
+    expect(await harness.dispatchFetch(new Request(`${scope}assets/app.js`, { headers: { Range: 'bytes=1-2' } }))).toBeUndefined()
+    expect(await harness.dispatchFetch(new Request(`${scope}api/records`))).toBeUndefined()
+  })
+
+  it('retains the last working shell after an incomplete update', async () => {
+    const updatedFiles = new Map(files)
+    const harness = createServiceWorkerHarness(updatedFiles, '/traitverse/')
+    await harness.dispatch('install', {})
+    updatedFiles.set('/traitverse/index.html', {
+      body: '<script src="./assets/missing.js"></script>', contentType: 'text/html',
+    })
+    await expect(harness.dispatch('install', {})).rejects.toThrow('entry assets')
+    harness.setOffline(true)
+    expect(await (await harness.dispatchFetch(navigation(scope)))?.text()).toBe('shell')
+  })
+
+  it('returns successful network responses even when the cache is full', async () => {
+    const harness = createServiceWorkerHarness(files, '/traitverse/')
+    await harness.dispatch('install', {})
+    const cache = harness.cachesMap.get(OFFLINE_CACHE_NAME)!
+    cache.put = async () => { throw new DOMException('Full', 'QuotaExceededError') }
+    expect(await (await harness.dispatchFetch(navigation(scope)))?.text()).toBe('online')
+    expect(await (await harness.dispatchFetch(new Request(`${scope}assets/app.js`)))?.text()).toBe('code')
+    harness.setOffline(true)
+    expect(await (await harness.dispatchFetch(navigation(scope)))?.text()).toBe('shell')
+  })
+
+  it('does not cache partial or vary-star responses and strips redirected metadata from the cached shell', async () => {
+    const cachesMap = new Map<string, MockCache>()
+    const listeners = new Map<string, Array<(event: unknown) => void>>()
+    const openCache = (name: string): MockCache => {
+      let existing = cachesMap.get(name)
+      if (!existing) {
+        const entries = new Map<string, Response>()
+        existing = {
+          entries,
+          async put(key, value) { entries.set(typeof key === 'string' ? key : key.url, value.clone()) },
+          async match(key) { const found = entries.get(typeof key === 'string' ? key : key.url); return found ? found.clone() : undefined },
+          async keys() { return [...entries.keys()].map(url => new Request(url)) },
+        }
+        cachesMap.set(name, existing)
+      }
+      return existing
+    }
+    let offline = false
+    const ctx = vm.createContext({
+      self: {
+        location: new URL(`${scope}sw.js`),
+        registration: { scope },
+        clients: { async claim() {} },
+        async skipWaiting() {},
+        addEventListener(type: string, handler: (event: unknown) => void) {
+          const list = listeners.get(type) ?? []
+          list.push(handler)
+          listeners.set(type, list)
+        },
+      },
+      caches: {
+        open: async (name: string) => openCache(name),
+        keys: async () => [...cachesMap.keys()],
+        delete: async (name: string) => cachesMap.delete(name),
+      },
+      fetch: async (input: string | Request) => {
+        if (offline) throw new TypeError('offline')
+        const url = typeof input === 'string' ? input : input.url
+        if (url === `${scope}index.html`) {
+          const res = new Response('<script src="./assets/app.js"></script>', {
+            status: 200,
+            headers: { 'content-type': 'text/html; charset=utf-8', location: scope },
+          })
+          Object.defineProperty(res, 'redirected', { value: true })
+          Object.defineProperty(res, 'url', { value: scope })
+          return res
+        }
+        if (url === `${scope}assets/app.js`) {
+          return new Response('code', { status: 200, headers: { 'content-type': 'application/javascript' } })
+        }
+        if (url === `${scope}assets/partial.js`) {
+          return new Response('part', { status: 206, headers: { 'content-type': 'application/javascript' } })
+        }
+        if (url === `${scope}assets/vary.js`) {
+          return new Response('vary', { status: 200, headers: { 'content-type': 'application/javascript', vary: '*' } })
+        }
+        return new Response('not found', { status: 404 })
+      },
+      URL, Response, Request, Headers, Set, Map, Promise, RegExp,
+    })
+    vm.runInContext(readFileSync(SW_PATH, 'utf8'), ctx, { filename: SW_PATH })
+    const waiters: Promise<unknown>[] = []
+    for (const handler of listeners.get('install') ?? []) {
+      handler({ waitUntil(p: Promise<unknown>) { waiters.push(p) } })
+    }
+    await Promise.all(waiters)
+    const dispatchFetch = async (request: Request) => {
+      let pending: Promise<Response> | undefined
+      for (const handler of listeners.get('fetch') ?? []) {
+        handler({ request, respondWith(p: Promise<Response>) { pending = p }, waitUntil() {} })
+      }
+      return pending ? await pending : undefined
+    }
+    await dispatchFetch(new Request(`${scope}assets/partial.js`))
+    await dispatchFetch(new Request(`${scope}assets/vary.js`))
+    const cache = cachesMap.get(OFFLINE_CACHE_NAME)!
+    expect(cache.entries.has(`${scope}assets/partial.js`)).toBe(false)
+    expect(cache.entries.has(`${scope}assets/vary.js`)).toBe(false)
+    const cachedShell = await cache.match(scope)
+    expect(cachedShell?.redirected).toBe(false)
+    expect(cachedShell?.headers.get('location')).toBeNull()
+    offline = true
+    const served = await dispatchFetch(navigation(`${scope}#${share}`))
+    expect(served?.status).toBe(200)
+    expect(served?.redirected).toBe(false)
   })
 })

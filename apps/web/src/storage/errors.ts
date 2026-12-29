@@ -43,7 +43,7 @@ export class StorageAdapterError extends Error {
   readonly path: readonly (string | number)[] | undefined
 
   constructor(code: StorageErrorCode, message: string, options?: StorageErrorOptions) {
-    super(message)
+    super(message, { cause: options?.cause })
     this.name = 'StorageAdapterError'
     this.code = code
     this.recoverable = options?.recoverable ?? true
@@ -112,6 +112,8 @@ export function toStorageErrorInfo(error: unknown): StorageErrorInfo {
     case 'NotFoundError':
       return { code: 'not-found', message, recoverable: true }
     case 'InvalidStateError':
+    case 'TransactionInactiveError':
+    case 'ReadOnlyError':
     case 'AbortError':
       return { code: 'transaction', message, recoverable: true }
     case 'SecurityError':

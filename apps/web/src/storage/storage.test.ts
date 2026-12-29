@@ -72,6 +72,7 @@ function createMockIdbFactory(options?: {
   const databases = new Map<string, DbData>()
   const state = {
     failPutError: options?.failPutError ?? null,
+    failPutStore: null as string | null,
     blockOpen: options?.blockOpen ?? false,
     lastDb: null as (IDBDatabase & { triggerVersionChange(): void; triggerClose(): void }) | null,
     rawDatabases: databases,
@@ -109,7 +110,8 @@ function createMockIdbFactory(options?: {
         }
         fn()
         tx.pending--
-        tx.checkComplete()
+        // Let promise continuations enqueue the next request before commit.
+        queueMicrotask(() => tx.checkComplete())
       })
     }
 
@@ -159,7 +161,7 @@ function createMockIdbFactory(options?: {
             if (req.fail(err)) tx.abortWith(err)
             return
           }
-          if (state.failPutError) {
+          if (state.failPutError && (!state.failPutStore || state.failPutStore === storeName)) {
             const err = state.failPutError
             if (req.fail(err)) tx.abortWith(err)
             return
@@ -354,27 +356,16 @@ function createMockIdbFactory(options?: {
           } catch (error) {
             tx.abortWith(makeDomError('AbortError', error instanceof Error ? error.message : 'Upgrade failed'))
           }
-          queueMicrotask(() => {
-            if (tx.aborted) {
-              data.version = oldVersion
-              data.stores = backupStores
-              req.error = tx.error ?? makeDomError('AbortError', 'Upgrade aborted')
-              req.onerror?.(new Event('error'))
-              return
-            }
-            tx.pending = 0
-            tx.checkComplete()
-            queueMicrotask(() => {
-              if (tx.aborted) {
-                data.version = oldVersion
-                data.stores = backupStores
-                req.error = tx.error ?? makeDomError('AbortError', 'Upgrade aborted')
-                req.onerror?.(new Event('error'))
-                return
-              }
-              req.onsuccess?.(new Event('success'))
-            })
-          })
+          const onAbort = tx.onabort
+          tx.onabort = event => {
+            onAbort?.(event)
+            data.version = oldVersion
+            data.stores = backupStores
+            req.error = tx.error ?? makeDomError('AbortError', 'Upgrade aborted')
+            req.onerror?.(new Event('error'))
+          }
+          tx.oncomplete = () => req.onsuccess?.(new Event('success'))
+          queueMicrotask(() => tx.checkComplete())
           return
         }
         req.onsuccess?.(new Event('success'))
@@ -451,6 +442,67 @@ describe('TraitverseStorage IndexedDB adapter', () => {
     storage.close()
   })
 
+  it('rolls back an interrupted upgrade and retries without replacing current settings', async () => {
+    const current = { key: 'profile', value: 'Balanced', updatedAt: 7 }
+    const mock = createMockIdbFactory({
+      seed(data) {
+        data.version = 1
+        data.stores.set('settings', {
+          keyPath: 'key', records: new Map([['profile', current]]), indexes: new Map(),
+        })
+        data.stores.set('preferences', {
+          keyPath: null, indexes: new Map(),
+          records: new Map<string, unknown>([
+            ['profile', 'Focused'], ['', 'invalid'], ['x'.repeat(129), 'invalid'],
+            ['ui-settings', { reducedMotion: true }], ['theme', 'dark'],
+          ]),
+        })
+      },
+      failPutError: makeDomError('QuotaExceededError', 'Full'),
+    })
+    const storage = createStorageAdapter({ factory: mock.factory })
+    expect(await storage.open()).toMatchObject({ ok: false, error: { code: 'quota', recoverable: true } })
+    const data = mock.state.rawDatabases.get(storage.databaseName)!
+    expect(data.version).toBe(1)
+    expect([...data.stores.keys()]).toEqual(['settings', 'preferences'])
+    expect(data.stores.get('preferences')?.records.size).toBe(5)
+    mock.state.failPutError = null
+    const first = await storage.listSettings()
+    expect(first).toMatchObject({ ok: true, value: [
+      current, { key: 'theme', value: 'dark' }, { key: 'ui-settings', value: { reducedMotion: true } },
+    ] })
+    storage.close()
+    expect(await storage.listSettings()).toEqual(first)
+    storage.close()
+  })
+
+  it('rolls back both profile stores when the second write fails, then allows retry', async () => {
+    const { state, factory } = createMockIdbFactory()
+    const storage = createStorageAdapter({ factory })
+    expect((await storage.setProfile('Balanced')).ok).toBe(true)
+    state.failPutStore = LEGACY_PREFERENCES_STORE
+    state.failPutError = makeDomError('QuotaExceededError', 'Full')
+    expect(await storage.setProfile('Focused')).toMatchObject({ ok: false, error: { code: 'quota', recoverable: true } })
+    storage.close()
+    expect(await storage.getProfile()).toEqual({ ok: true, value: 'Balanced' })
+    expect(state.rawDatabases.get(storage.databaseName)?.stores.get('preferences')?.records.get('profile')).toBe('Balanced')
+    state.failPutError = null
+    expect((await storage.setProfile('Focused')).ok).toBe(true)
+    expect(await storage.getProfile()).toEqual({ ok: true, value: 'Focused' })
+    storage.close()
+  })
+
+  it('invalidates an in-flight open on close and retries with a new connection', async () => {
+    const mock = createMockIdbFactory()
+    const storage = createStorageAdapter({ factory: mock.factory })
+    const opening = storage.open()
+    storage.close()
+    const retry = storage.open()
+    expect(await opening).toMatchObject({ ok: false, error: { code: 'transaction' } })
+    expect(await retry).toMatchObject({ ok: true })
+    storage.close()
+  })
+
   it('keeps saved scenarios completely independent of recorded replays', async () => {
     const mock = createMockIdbFactory()
     const storage = createStorageAdapter({ factory: mock.factory, now: () => 5000 })
@@ -482,7 +534,18 @@ describe('TraitverseStorage IndexedDB adapter', () => {
       replay,
     }
     expect((await storage.putReplayRecord(record)).ok).toBe(true)
+    mock.state.failPutError = makeDomError('QuotaExceededError', 'Disk full')
+    expect(await storage.renameReplayRecord(record.id, 'Lost rename')).toMatchObject({
+      ok: false, error: { code: 'quota', recoverable: true },
+    })
+    storage.close()
+    expect(await storage.getReplayRecord(record.id)).toEqual({ ok: true, value: record })
+    mock.state.failPutError = null
+    expect((await storage.renameReplayRecord(record.id, 'Retried rename')).ok).toBe(true)
     expect((await storage.deleteReplayRecord('replay_1')).ok).toBe(true)
+    expect(await storage.renameReplayRecord(record.id, 'Late rename')).toMatchObject({
+      ok: false, error: { code: 'not-found' },
+    })
 
     // Saved scenario still loads and launches a fresh simulation run.
     const reloadedScenario = await storage.getScenario('scenario_main')
@@ -572,5 +635,71 @@ describe('TraitverseStorage IndexedDB adapter', () => {
     if (!result.ok) {
       expect(result.error.recoverable).toBe(true)
     }
+  })
+
+  it('recovers profile operations when the legacy store is absent and rejects blank replay names', async () => {
+    const mock = createMockIdbFactory({
+      seed(data) {
+        data.version = DATABASE_VERSION
+        for (const name of STORE_NAMES) {
+          data.stores.set(name, {
+            keyPath: name === 'settings' ? 'key' : 'id',
+            records: new Map(),
+            indexes: new Map(),
+          })
+        }
+      },
+    })
+    const storage = createStorageAdapter({ factory: mock.factory, now: () => 3000 })
+    expect(await storage.getProfile()).toEqual({ ok: true, value: null })
+    expect((await storage.setProfile('Focused')).ok).toBe(true)
+    expect(await storage.getProfile()).toEqual({ ok: true, value: 'Focused' })
+    expect(await storage.renameReplayRecord('replay_1', '   ')).toMatchObject({
+      ok: false,
+      error: { code: 'validation', recoverable: true },
+    })
+    storage.close()
+  })
+
+  it('reopens after InvalidStateError and preserves createdAt atomically for templates and scenarios', async () => {
+    const mock = createMockIdbFactory()
+    let now = 100
+    const storage = createStorageAdapter({ factory: mock.factory, now: () => now })
+    const template = course.characters[0]!
+    expect(await storage.saveTemplate(template)).toMatchObject({
+      ok: true,
+      value: { createdAt: 100, updatedAt: 100 },
+    })
+    now = 250
+    expect(await storage.saveTemplate(template)).toMatchObject({
+      ok: true,
+      value: { createdAt: 100, updatedAt: 250 },
+    })
+    expect(await storage.saveScenario(course, { id: 'sc_1' })).toMatchObject({
+      ok: true,
+      value: { createdAt: 250, updatedAt: 250 },
+    })
+    now = 400
+    expect(await storage.saveScenario(course, { id: 'sc_1', name: 'Renamed' })).toMatchObject({
+      ok: true,
+      value: { name: 'Renamed', createdAt: 250, updatedAt: 400 },
+    })
+
+    const db = mock.state.lastDb!
+    const origTx = db.transaction
+    let failOnce = true
+    db.transaction = ((stores: string | string[], mode: IDBTransactionMode = 'readonly') => {
+      if (failOnce) {
+        failOnce = false
+        throw makeDomError('InvalidStateError', 'The database connection is closing.')
+      }
+      return origTx.call(db, stores, mode)
+    }) as typeof db.transaction
+    expect(await storage.getSetting('theme')).toMatchObject({
+      ok: false,
+      error: { code: 'transaction', recoverable: true },
+    })
+    expect(await storage.getSetting('theme')).toEqual({ ok: true, value: null })
+    storage.close()
   })
 })
