@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { root, run } from './run.mjs'
+import { root, run, start } from './run.mjs'
+import { usePreview } from './preview.mjs'
 
 function cli(...args) {
   const env = { ...process.env }
@@ -26,9 +27,11 @@ test('targeted requires real project tests and cannot switch off failure reporti
   }
 })
 
-test('child exit status propagates and missing executables fail', () => {
+test('child exit status propagates and missing executables fail', async () => {
   assert.equal(run(process.execPath, ['-e', 'process.exitCode = 37']), 37)
   assert.notEqual(run('traitverse-missing-executable', []), 0)
+  assert.equal(await start(process.execPath, ['-e', 'process.exitCode = 37']), 37)
+  assert.notEqual(await start('traitverse-missing-executable', []), 0)
 })
 
 test('dispatches a real dependency-free project suite', () => {
@@ -36,23 +39,22 @@ test('dispatches a real dependency-free project suite', () => {
 })
 
 // Exercise the CLI in a fresh process without installing packages or building assets.
-function dispatch(script, args, status = 0) {
+function dispatch(script, args, status = 0, failingArg = null) {
   const capture = `
-    import fs from 'node:fs'
+    import { EventEmitter } from 'node:events'
     import processes from 'node:child_process'
     import { syncBuiltinESMExports } from 'node:module'
-    processes.spawnSync = (program, args, { cwd, env }) => {
-      console.log(JSON.stringify({ program, args, cwd, base: env.VITE_BASE_PATH }))
-      return { status: ${status} }
+    function record(program, args, { cwd, env = process.env }, concurrent) {
+      console.log(JSON.stringify({ program, args, cwd, base: env.VITE_BASE_PATH, concurrent }))
+      const failingArg = ${JSON.stringify(failingArg)}
+      return failingArg === null || args.includes(failingArg) ? ${status} : 0
     }
-    const realRmSync = fs.rmSync
-    fs.rmSync = (target, options) => {
-      if (String(target).endsWith('tests/e2e/quick-start/build') ||
-          String(target).endsWith('tests\\\\e2e\\\\quick-start\\\\build')) {
-        console.log(JSON.stringify({ removed: String(target), options }))
-        return
-      }
-      return realRmSync(target, options)
+    processes.spawnSync = (...args) => ({ status: record(...args, false) })
+    processes.spawn = (...args) => {
+      const child = new EventEmitter()
+      const code = record(...args, true)
+      setImmediate(() => child.emit('close', code, null))
+      return child
     }
     syncBuiltinESMExports()
   `
@@ -90,30 +92,63 @@ test('baseline includes CI, both build roots, profiling and browser checks, and 
   assert.equal(status, 0)
   const pnpm = calls.filter(call => call.program === 'pnpm')
   assert.deepEqual(pnpm.filter(call => call.args[0] === 'build').map(call => call.base),
-    ['/', '/traitverse/', '/'])
+    ['/traitverse/', '/'])
   assert.deepEqual(calls.filter(call => call.args?.includes('scripts/v3/check-bundle.mjs'))
-    .map(call => call.args.at(-1)), ['/', '/traitverse/'])
-  for (const command of ['lint', 'typecheck', 'test', 'test:e2e']) {
+    .map(call => call.args.at(-1)), ['/traitverse/', '/'])
+  for (const command of ['lint', 'typecheck']) {
     assert.ok(pnpm.some(call => call.args[0] === command), command)
   }
   for (const file of ['apps/desktop/scripts/verify-config.mjs', 'tests/acceptance/native.mjs',
     'services/gallery/test/gallery-service.test.mjs', 'benchmarks/v3/profile.mjs',
-    'tests/e2e/quick-start/playwright.config.ts', 'benchmarks/v3/playwright.config.mjs']) {
+    'scripts/v3/browser.config.ts', 'benchmarks/v3/playwright.config.mjs', 'scripts/v3/personality.config.mjs',
+    'packages/renderer/src/capture/knowledge.spec.mjs', 'services/ai-proxy/test/server.test.mjs',
+    'tests/acceptance/runs.test.ts']) {
     assert.ok(calls.some(call => call.args?.includes(file)), file)
   }
+  const rootScan = calls.findLastIndex(call => call.args.includes('scripts/v3/check-bundle.mjs'))
+  const vitestRuns = calls.filter(call => call.args[0] === 'exec' && call.args[1] === 'vitest' && !call.args.includes('--config'))
+  assert.deepEqual(vitestRuns.map(call => call.args), [
+    ['exec', 'vitest', 'run', 'tests/acceptance/runs.test.ts', '--maxWorkers=1', '--minWorkers=1'],
+    ['exec', 'vitest', 'run', '--exclude', 'tests/acceptance/runs.test.ts', '--maxWorkers=2', '--minWorkers=1'],
+  ])
+  const browsers = calls.filter(call => call.args.includes('scripts/v3/browser.config.ts'))
+  assert.deepEqual(browsers.map(call => call.args), [
+    ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1'],
+    ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=smoke', '--workers=5'],
+  ])
+  assert.ok(calls.indexOf(vitestRuns[0]) < rootScan, 'runs.test.ts should overlap builds')
+  assert.ok(calls.indexOf(vitestRuns[1]) > rootScan, 'offline.test.ts needs scanned root build')
+  assert.ok(calls.indexOf(vitestRuns[1]) < calls.indexOf(browsers[1]), 'remaining Vitest should finish before smoke')
+  assert.ok(browsers.every(call => call.concurrent && calls.indexOf(call) > rootScan))
+  assert.ok(calls.every(call => call.concurrent), 'a synchronous job delays completion reporting')
+  assert.deepEqual(calls.filter(call => call.args.includes('benchmarks/v3/profile.mjs'))
+    .map(call => call.args.at(-1)), ['core', 'native'])
   const failure = dispatch('verify.mjs', ['baseline'], 37)
   assert.equal(failure.status, 37)
   assert.equal(failure.calls.length, 1)
 })
 
-test('quick-start removes its generated build directory on success and failure', () => {
-  const expected = join(root, 'tests/e2e/quick-start/build')
+test('baseline returns failures from each concurrent branch and restores the root after a bad scan', () => {
+  for (const arg of ['typecheck', 'tests/acceptance/runs.test.ts', '--exclude', '--project=quick-start',
+    '--project=smoke', 'core', 'native', 'benchmarks/v3/playwright.config.mjs']) {
+    const result = dispatch('verify.mjs', ['baseline'], 37, arg)
+    assert.equal(result.status, 37, arg)
+  }
+  const failed = dispatch('verify.mjs', ['baseline'], 37, '/traitverse/')
+  assert.equal(failed.status, 37)
+  assert.deepEqual(failed.calls.filter(call => call.program === 'pnpm' && call.args[0] === 'build')
+    .map(call => call.base), ['/traitverse/', '/'])
+  assert.ok(!failed.calls.some(call => call.args.includes('--exclude')))
+  assert.ok(!failed.calls.some(call => call.args.includes('scripts/v3/browser.config.ts')))
+})
+
+test('standalone E2E uses CI and Quick Start uses the root preview without a second build', () => {
+  assert.deepEqual(dispatch('verify.mjs', ['e2e']).calls.map(call => call.args), [['test:e2e']])
   for (const code of [0, 37]) {
-    const { calls, status } = dispatch('verify.mjs', ['quick-start'], code)
+    const { calls, status } = dispatch('verify.mjs', ['quick-start'], code, '--project=quick-start')
     assert.equal(status, code)
-    assert.equal(calls.length, 2)
-    assert.ok(calls[0].args?.includes('tests/e2e/quick-start/playwright.config.ts'))
-    assert.deepEqual(calls[1], { removed: expected, options: { recursive: true, force: true } })
+    assert.deepEqual(calls.map(call => call.args), [['build'], ['exec', 'playwright', 'test',
+      '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1']])
   }
 })
 
@@ -127,4 +162,25 @@ test('targeted routes mixed paths to Node and Vitest without dropping tests', ()
   assert.equal(calls[0].args.at(-1), nodeTest)
   assert.equal(calls[1].program, 'pnpm')
   assert.deepEqual(calls[1].args, ['exec', 'vitest', 'run', ...project])
+  const failed = dispatch('verify.mjs', ['targeted', ...project, nodeTest], 37, nodeTest)
+  assert.equal(failed.status, 37)
+  assert.equal(failed.calls.length, 1)
+})
+
+test('preview exposes the checked origin only and closes on stale content or teardown', async t => {
+  const previous = process.env.PLAYWRIGHT_TEST_BASE_URL
+  const origin = 'http://127.0.0.1:39218'
+  const server = { httpServer: { address: () => ({ port: 39218 }) }, close: t.mock.fn() }
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, origin)
+    return new Response('built HTML')
+  })
+  await assert.rejects(usePreview(server, 'stale HTML'), /scanned root build/)
+  assert.equal(server.close.mock.callCount(), 1)
+  assert.equal(process.env.PLAYWRIGHT_TEST_BASE_URL, previous)
+  const teardown = await usePreview(server, 'built HTML')
+  assert.equal(process.env.PLAYWRIGHT_TEST_BASE_URL, origin)
+  await teardown()
+  assert.equal(server.close.mock.callCount(), 2)
+  assert.equal(process.env.PLAYWRIGHT_TEST_BASE_URL, previous)
 })

@@ -1,13 +1,14 @@
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { root, run } from './run.mjs'
+import { root, run, start } from './run.mjs'
 
-const node = (...args) => run(process.execPath, args)
-const pnpm = (...args) => run('pnpm', args)
+const node = (...args) => start(process.execPath, args)
+const pnpm = (...args) => start('pnpm', args)
 const vitest = (...args) => pnpm('exec', 'vitest', 'run', ...args)
-const series = (...steps) => () => {
+const runsTest = 'tests/acceptance/runs.test.ts'
+const series = (...steps) => async () => {
   for (const step of steps) {
-    const code = step()
+    const code = await step()
     if (code !== 0) return code
   }
   return 0
@@ -21,12 +22,42 @@ function serviceFiles(name) {
   if (!files.length) throw Error('No service tests for ' + name)
   return files.map(file => 'services/' + name + '/test/' + file)
 }
-const browser = project => () => pnpm('exec', 'playwright', 'test', '--config',
-  'tests/e2e/' + project + '/playwright.config.ts', '--workers=1')
-const profile = mode => () => {
+const browserArgs = ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts']
+// The other jobs can outlive Playwright by minutes. Repeat the first error
+// after joining them so a truncated CI console still identifies the failure.
+function browserFailure(since, reportPath = join(root, 'benchmarks/v3/browser-results/report.json')) {
+  console.error('Browser verification failed. Playwright report:', reportPath)
+  try {
+    if (statSync(reportPath).mtimeMs < since) return
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'))
+    const suites = [...report.suites]
+    let error = report.errors[0]
+    while (!error && suites.length) {
+      const suite = suites.shift()
+      suites.push(...(suite.suites ?? []))
+      error = suite.specs.flatMap(spec => spec.tests.flatMap(test => test.results)).find(r => r.error)?.error
+    }
+    if (error) console.error((error.message ?? error.stack ?? '').slice(0, 600))
+  } catch (error) {
+    console.error('No readable browser report:', error.message)
+  }
+}
+function browserProject(project, workers) {
+  const dir = join(root, 'benchmarks/v3/browser-results', project)
+  const report = join(dir, 'report.json')
+  return async () => {
+    const since = Date.now()
+    const code = await start('pnpm', [...browserArgs, '--project=' + project, '--workers=' + workers], {
+      V3_BROWSER_OUTPUT: dir, V3_BROWSER_REPORT: report,
+    })
+    if (code) browserFailure(since, report)
+    return code
+  }
+}
+const profile = mode => async () => {
   const dir = mkdtempSync(join(root, 'benchmarks/v3/storage-'))
   try {
-    return node('--experimental-strip-types', '--expose-gc', '--experimental-webstorage',
+    return await node('--experimental-strip-types', '--expose-gc', '--experimental-webstorage',
       '--localstorage-file=' + join(dir, 'sample.db'), 'benchmarks/v3/profile.mjs', mode)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -34,23 +65,14 @@ const profile = mode => () => {
 }
 function build(base = '/') {
   console.error('VITE_BASE_PATH=' + base)
-  return run('pnpm', ['build'], { VITE_BASE_PATH: base })
+  return start('pnpm', ['build'], { VITE_BASE_PATH: base })
 }
 const scan = (base = '/') => node('--experimental-strip-types', 'scripts/v3/check-bundle.mjs', base)
 
-function quickStart() {
-  const buildDir = join(root, 'tests/e2e/quick-start/build')
-  try {
-    return browser('quick-start')()
-  } finally {
-    rmSync(buildDir, { recursive: true, force: true })
-  }
-}
-
-function subpath() {
+async function subpath() {
   const base = '/traitverse/'
-  const code = build(base) || scan(base)
-  const restored = build()
+  const code = await build(base) || await scan(base)
+  const restored = await build()
   return code || restored
 }
 
@@ -83,9 +105,10 @@ const checks = {
   build: series(build, scan),
   subpath,
   e2e: () => pnpm('test:e2e'),
-  'quick-start': quickStart,
+  'quick-start': series(build, () => pnpm(...browserArgs, '--project=quick-start', '--workers=1')),
   capacity: () => vitest('tests/acceptance/runs.test.ts', '-t', 'ten-agent core capacity', '--maxWorkers=1', '--minWorkers=1'),
-  render: series(build, browser('benchmark')),
+  render: series(build, () => pnpm('exec', 'playwright', 'test', '--config',
+    'tests/e2e/benchmark/playwright.config.ts', '--workers=1', '--output', 'benchmarks/v3/render-results')),
   persistence: () => pnpm('exec', 'playwright', 'test', '--config', 'benchmarks/v3/playwright.config.mjs'),
   'bench-native': profile('native'),
   'bench-core': profile('core'),
@@ -94,11 +117,33 @@ const checks = {
 }
 checks.static = series(checks.lint, checks.typecheck)
 checks.ci = series(checks.static, checks.build, checks.unit, checks.desktop, checks.services, checks.native, subpath)
-checks.browser = series(checks.e2e, checks['quick-start'])
+checks.browser = series(checks.build, () => pnpm(...browserArgs))
 checks.benchmark = series(checks.capacity, checks['bench-core'], checks['bench-native'], checks.persistence, checks.render)
-// Keep the hardware-dependent FPS gate independently reproducible.
-checks.baseline = series(checks.tooling, checks.ci, checks.components, checks.personality,
-  checks['bench-core'], checks['bench-native'], checks.browser, checks.persistence)
+// Both offline.test.ts and Chromium read apps/web/dist. Start runs.test.ts
+// (which does not read dist) and independent checks alongside the subpath and
+// root builds. Once the restored root build passes scanning, run the remaining
+// 51 Vitest files alongside single-worker quick-start, then run multi-worker
+// smoke so 5s Vitest deadlines never compete with 7 browser/worker processes.
+checks.baseline = series(checks.lint, checks.tooling, checks.desktop, checks.services,
+  async () => {
+    const codes = await Promise.all([
+      vitest(runsTest, '--maxWorkers=1', '--minWorkers=1'),
+      series(
+        async () => await subpath() || await scan(),
+        async () => {
+          const midCodes = await Promise.all([
+            vitest('--exclude', runsTest, '--maxWorkers=2', '--minWorkers=1'),
+            browserProject('quick-start', 1)(),
+          ])
+          return midCodes.find(code => code !== 0) ?? 0
+        },
+        browserProject('smoke', 5),
+      )(),
+      series(checks.persistence, checks.typecheck, checks.personality, checks.native,
+        checks.components, checks['bench-core'], checks['bench-native'])(),
+    ])
+    return codes.find(code => code !== 0) ?? 0
+  })
 checks.full = series(checks.baseline, checks.licenses, checks.capacity, checks.render)
 
 const [name, ...files] = process.argv.slice(2)
@@ -107,9 +152,9 @@ if (name === 'targeted' && files.length && files.every(file =>
   && statSync(join(root, file), { throwIfNoEntry: false })?.isFile())) {
   const tools = files.filter(file => file.endsWith('.mjs'))
   const project = files.filter(file => file.endsWith('.ts'))
-  process.exitCode = (tools.length && native(...tools)) || (project.length && vitest(...project))
+  process.exitCode = (tools.length && await native(...tools)) || (project.length && await vitest(...project))
 } else if (!files.length && Object.hasOwn(checks, name)) {
-  process.exitCode = checks[name]()
+  process.exitCode = await checks[name]()
 } else {
   console.error('Usage: node scripts/v3/verify.mjs <' + Object.keys(checks).join('|') + '|targeted <test-files...>>')
   process.exitCode = 2

@@ -1,0 +1,1215 @@
+{
+  "config": {
+    "configFile": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/browser.config.ts",
+    "rootDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/scripts/v3/preview.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 4
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "../../benchmarks/v3/browser-results/report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "smoke",
+        "name": "smoke",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/smoke",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 4
+        },
+        "id": "quick-start",
+        "name": "quick-start",
+        "testDir": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start",
+        "testIgnore": [],
+        "testMatch": [
+          "course.spec.ts"
+        ],
+        "timeout": 180000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 4,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "smoke/entry.spec.ts",
+      "file": "smoke/entry.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "starts with six agents and supports both lineup limits",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2970,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.555Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a2a3eba492b1b8e90f7d-62a6fcc9211803a0b6e3",
+          "file": "smoke/entry.spec.ts",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "opens the built application and remembers the selected profile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4144,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:44.761Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a2a3eba492b1b8e90f7d-91dbff53552ee4cc8b05",
+          "file": "smoke/entry.spec.ts",
+          "line": 20,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/experiments.spec.ts",
+      "file": "smoke/experiments.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "offline experiments cancel, release workers, rerun 100 seeds and export all outcomes",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 360000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 202446,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.549Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "c79e7228dc2a358a6d86-b78c339d287dc5fee202",
+          "file": "smoke/experiments.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/full-product.spec.ts",
+      "file": "smoke/full-product.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "all seven modes, advanced long-duration rules and Mode standings work offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 11948,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.902Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-af6f1e08cf65bdab0984",
+          "file": "smoke/full-product.spec.ts",
+          "line": 60,
+          "column": 1
+        },
+        {
+          "title": "procedural creation, local AI creation, gallery draft banner, consent gate and secret block work offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 17465,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:54.141Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-98badc8b1e5b539411ae",
+          "file": "smoke/full-product.spec.ts",
+          "line": 94,
+          "column": 1
+        },
+        {
+          "title": "gallery accumulates imported traits, gates moderation role and logs moderation actions offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 9828,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:11.680Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-79761a122b2f4b4395ca",
+          "file": "smoke/full-product.spec.ts",
+          "line": 194,
+          "column": 1
+        },
+        {
+          "title": "settings trains and selects a session tabular Q-policy and resets to heuristic offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 10864,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:21.601Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-44caed9390ef5a51fe48",
+          "file": "smoke/full-product.spec.ts",
+          "line": 255,
+          "column": 1
+        },
+        {
+          "title": "captures and verifies a representative exported video in Chromium offline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 41488,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:32.524Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "representative-export-video",
+                      "contentType": "video/webm",
+                      "body": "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"
+                    },
+                    {
+                      "name": "representative-export-report.json",
+                      "contentType": "application/json",
+                      "body": "ewogICJmaWxlbmFtZSI6ICJ0cmFpdHZlcnNlLXRyaS1sYW5lLW9ic3RhY2xlLWNvdXJzZS1saXZlLTE2eDktMjAyNi0xMi0yOVQxNC0xOC0xMC53ZWJtIiwKICAiYnl0ZVNpemUiOiAzOTEzOCwKICAiY29udGFpbmVyIjogIndlYm0iLAogICJkZWNvZGVkIjogewogICAgInJlYWR5U3RhdGUiOiA0LAogICAgInZpZGVvV2lkdGgiOiAxMjgwLAogICAgInZpZGVvSGVpZ2h0IjogNzIwLAogICAgImR1cmF0aW9uIjogMi4wNjEKICB9Cn0="
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-76ae383b5166d800a23f",
+          "file": "smoke/full-product.spec.ts",
+          "line": 275,
+          "column": 1
+        },
+        {
+          "title": "desktop offline launch locks remote gallery URL and unsupported capture keeps play working",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 12946,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:14.088Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-bd28eae50249ddb0fea0",
+          "file": "smoke/full-product.spec.ts",
+          "line": 366,
+          "column": 1
+        },
+        {
+          "title": "saved ui-settings survive v2 offline reload without clobbering legacy profile",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 7815,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:27.114Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "63646ae4696f5c4c9616-26dca1bd5dd1a5148936",
+          "file": "smoke/full-product.spec.ts",
+          "line": 428,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/migration.spec.ts",
+      "file": "smoke/migration.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "opening Replays upgrades a real v1 profile and retains it on offline relaunch",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 4447,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:41.482Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ac847df766ec21d7b635-e1dd791d30602e23f318",
+          "file": "smoke/migration.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/player.spec.ts",
+      "file": "smoke/player.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "offline scenario keys switch trait budgets and launch an unlimited run",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 11460,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:46.254Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-0e65ad4e8f5d90c4e07f",
+          "file": "smoke/player.spec.ts",
+          "line": 4,
+          "column": 1
+        },
+        {
+          "title": "offline setup validates seeds, applies a custom intensity and restarts the same two-agent course",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 22884,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:57.805Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-4a9306b67526f22dc532",
+          "file": "smoke/player.spec.ts",
+          "line": 49,
+          "column": 1
+        },
+        {
+          "title": "offline Quick Start, paused edits, inspection and standings",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 61923,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:20.883Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-929a7cee04b0e8418e05",
+          "file": "smoke/player.spec.ts",
+          "line": 187,
+          "column": 1
+        },
+        {
+          "title": "offline Quick Start saves, replays and reimports a completed run",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 47008,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:22.880Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-e90f3da9794e4318895c",
+          "file": "smoke/player.spec.ts",
+          "line": 192,
+          "column": 1
+        },
+        {
+          "title": "offline import validation, undo/redo and test-play of an edited course",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 8807,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:09.931Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-6e09e827efce17cfb6c3",
+          "file": "smoke/player.spec.ts",
+          "line": 242,
+          "column": 1
+        },
+        {
+          "title": "offline relaunch of a generated long share URL after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 3232,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:18.782Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-03f285d4c7af50814d75",
+          "file": "smoke/player.spec.ts",
+          "line": 327,
+          "column": 1
+        },
+        {
+          "title": "offline imported course shows a verified tie result for every agent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 5414,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:22.052Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-bc171088804d7622c65a",
+          "file": "smoke/player.spec.ts",
+          "line": 410,
+          "column": 3
+        },
+        {
+          "title": "offline imported course saves and replays its tie result",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 7153,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:27.503Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-f3c376019eeb9a99eb39",
+          "file": "smoke/player.spec.ts",
+          "line": 415,
+          "column": 3
+        },
+        {
+          "title": "offline imported course shows a verified unreachable result for every agent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 13535,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:34.687Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-48bca047532820bdc631",
+          "file": "smoke/player.spec.ts",
+          "line": 410,
+          "column": 3
+        },
+        {
+          "title": "offline imported course saves and replays its unreachable result",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 16012,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:19:48.259Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-5c22cc7b14e144d081c0",
+          "file": "smoke/player.spec.ts",
+          "line": 415,
+          "column": 3
+        },
+        {
+          "title": "offline curated map through results — Cooperative Gate Arena",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 9933,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:04.309Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-8738c23426b514cc5846",
+          "file": "smoke/player.spec.ts",
+          "line": 432,
+          "column": 3
+        },
+        {
+          "title": "offline curated map through results — Clue & Key Vault",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 11142,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:14.283Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-f4630079e3e2c9f1fe48",
+          "file": "smoke/player.spec.ts",
+          "line": 432,
+          "column": 3
+        },
+        {
+          "title": "keyboard controls, reduced motion and no horizontal page overflow at 390px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 5530,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:25.465Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-86643e9c597fc8c2a570",
+          "file": "smoke/player.spec.ts",
+          "line": 480,
+          "column": 3
+        },
+        {
+          "title": "keyboard controls, reduced motion and no horizontal page overflow at 1280px",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 8274,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:31.031Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-c6774a0193c291f8f387",
+          "file": "smoke/player.spec.ts",
+          "line": 480,
+          "column": 3
+        },
+        {
+          "title": "offline custom character creation with single trait persists across scenario switches and runs",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 7041,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:20:39.337Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f0d17164d8f62ffcd92a-d4d83d87c28aecc05d44",
+          "file": "smoke/player.spec.ts",
+          "line": 551,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smoke/production.spec.ts",
+      "file": "smoke/production.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "production shell, service worker, simulation, experiment and other assets pass the credential scan",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 301,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Production assets checked \u001b[33m7\u001b[39m\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:48.986Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ed69554c53210704c98c-9483d23db776702411bf",
+          "file": "smoke/production.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "e2e/quick-start/course.spec.ts",
+      "file": "e2e/quick-start/course.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Quick Start matches headless results at 1×, drawing every 1 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 41796,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m1\u001b[39m,\n  frameStride: \u001b[33m1\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:16:53.040Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-b080c6567d77cd35ad41",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 1 display frames",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 34519,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n\n    at /data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts:81:30",
+                    "location": {
+                      "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                      "column": 30,
+                      "line": 81
+                    },
+                    "snippet": "  79 |     await expect(page.getByTitle(/^Renderer only interpolates/)).toContainText(/WEBGL|CANVAS/)\n  80 |     const stepButton = controls.getByRole('button', { name: 'Step +1' })\n> 81 |     await expect(stepButton).toBeEnabled()\n     |                              ^\n  82 |     const progress = controls.getByText(/^\\d+ \\/ \\d+$/)\n  83 |     const pausedTick = Number((await progress.innerText()).split(' / ')[0])\n  84 |     const speedButton = controls.getByRole('button', { name: `${speed}×`, exact: true })"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                        "column": 30,
+                        "line": 81
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeEnabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeEnabled\" with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('region', { name: 'Simulation playback controls' }).getByRole('button', { name: 'Step +1' })\u001b[22m\n\u001b[2m    7 × locator resolved to <button disabled type=\"button\" title=\"Run has ended\" class=\"rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700\">Step +1</button>\u001b[22m\n\u001b[2m      - unexpected value \"disabled\"\u001b[22m\n\n\n  79 |     await expect(page.getByTitle(/^Renderer only interpolates/)).toContainText(/WEBGL|CANVAS/)\n  80 |     const stepButton = controls.getByRole('button', { name: 'Step +1' })\n> 81 |     await expect(stepButton).toBeEnabled()\n     |                              ^\n  82 |     const progress = controls.getByText(/^\\d+ \\/ \\d+$/)\n  83 |     const pausedTick = Number((await progress.innerText()).split(' / ')[0])\n  84 |     const speedButton = controls.getByRole('button', { name: `${speed}×`, exact: true })\n    at /data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts:81:30"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:17:35.173Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/benchmarks/v3/browser-results/course-Quick-Start-matches-67cf0-wing-every-1-display-frames-quick-start/error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/data/traitverse/.hybriddev/worktrees/t_5f12ac60a3/tests/e2e/quick-start/course.spec.ts",
+                    "column": 30,
+                    "line": 81
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-90c1bda37a1706f38c6e",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        },
+        {
+          "title": "Quick Start matches headless results at 10×, drawing every 4 display frames",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "quick-start",
+              "projectName": "quick-start",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 25281,
+                  "errors": [],
+                  "stdout": [
+                    {
+                      "text": "Browser course {\n  chromium: \u001b[32m'141.0.7390.37'\u001b[39m,\n  node: \u001b[32m'v26.14.0'\u001b[39m,\n  speed: \u001b[33m10\u001b[39m,\n  frameStride: \u001b[33m4\u001b[39m,\n  seed: \u001b[33m20261220\u001b[39m,\n  tick: \u001b[33m390\u001b[39m,\n  events: \u001b[33m279\u001b[39m,\n  digest: \u001b[32m'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b'\u001b[39m\n}\n"
+                    }
+                  ],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-29T14:18:13.638Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "05abb6b8cf5ad10e7f56-057ff9f65fe53a142891",
+          "file": "e2e/quick-start/course.spec.ts",
+          "line": 5,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-29T14:16:38.788Z",
+    "duration": 247679.16700000002,
+    "expected": 29,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
