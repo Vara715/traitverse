@@ -1,5 +1,11 @@
 # Development state
 
+## V3 baseline · 2026-12-29 · Release on hold
+
+The [V2 baseline](docs/V3_BASELINE.md) separates the current restricted run from an earlier 176 s aggregate pass. The current `baseline` exits 1 because HTTP services cannot bind loopback. Chromium collected 30 cases but could not start a preview. Both production builds, lint, strict TypeScript, 44 integration cases, six desktop configuration checks and seven standalone Rust security tests passed. The full Vitest suite passed 353/353 with three workers. A default-worker run timed out on two cases that passed when targeted. Once the soak finished, the default command passed all 353 tests in 86.53 s.
+
+The [one-hour core measurement](benchmarks/v3/core-hour.json) ran 108,000 authoritative ticks. Second-half retained heap went from 14.769 to 14.588 MiB. The same seed produced identical ordered traces at five speeds despite discarded wall-clock debt. The archived SwiftShader result failed both delivery and rendering targets. Frozen installation, a loopback-enabled verification run, reference GPU measurements, native packaging, license inventory and a longer browser soak remain open.
+
 ## V3 Phase A audit & plan · 2026-12-29 · Blocked on host Git & verifier `node_modules`
 
 - Completed V3 checkout audit, full package/algorithm/randomness/learning/policy/persistence/replay/worker/renderer/flow inventory, doc-drift review, and lead-managed integration workflow in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md).
