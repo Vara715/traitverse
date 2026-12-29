@@ -1,11 +1,14 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { root, run, start } from './run.mjs'
 
 const node = (...args) => start(process.execPath, args)
 const pnpm = (...args) => start('pnpm', args)
 const vitest = (...args) => pnpm('exec', 'vitest', 'run', ...args)
 const runsTest = 'tests/acceptance/runs.test.ts'
+const offlineTest = 'apps/web/src/offline/offline.test.ts'
+const browserRoot = join(root, 'test-results/v3-browser')
+const defaultBrowserReport = join(browserRoot, 'report.json')
 const series = (...steps) => async () => {
   for (const step of steps) {
     const code = await step()
@@ -25,7 +28,7 @@ function serviceFiles(name) {
 const browserArgs = ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts']
 // The other jobs can outlive Playwright by minutes. Repeat the first error
 // after joining them so a truncated CI console still identifies the failure.
-function browserFailure(since, reportPath = join(root, 'benchmarks/v3/browser-results/report.json')) {
+function browserFailure(since, reportPath = defaultBrowserReport) {
   console.error('Browser verification failed. Playwright report:', reportPath)
   try {
     if (statSync(reportPath).mtimeMs < since) return
@@ -43,7 +46,7 @@ function browserFailure(since, reportPath = join(root, 'benchmarks/v3/browser-re
   }
 }
 function browserProject(project, workers) {
-  const dir = join(root, 'benchmarks/v3/browser-results', project)
+  const dir = join(browserRoot, project)
   const report = join(dir, 'report.json')
   return async () => {
     const since = Date.now()
@@ -68,6 +71,8 @@ function build(base = '/') {
   return start('pnpm', ['build'], { VITE_BASE_PATH: base })
 }
 const scan = (base = '/') => node('--experimental-strip-types', 'scripts/v3/check-bundle.mjs', base)
+const buildRoot = series(build, scan)
+const unitTest = () => pnpm('test')
 
 async function subpath() {
   const base = '/traitverse/'
@@ -91,7 +96,7 @@ function rust() {
 const checks = {
   lint: () => pnpm('lint'),
   typecheck: () => pnpm('typecheck'),
-  unit: () => pnpm('test'),
+  unit: series(buildRoot, unitTest),
   integration: () => vitest('tests/acceptance', 'tests/integration', '--maxWorkers=1', '--minWorkers=1'),
   personality: () => vitest('--config', 'scripts/v3/personality.config.mjs'),
   native: () => native('tests/core/primitives.spec.mjs', 'tests/acceptance/native.mjs'),
@@ -102,13 +107,13 @@ const checks = {
   desktop: () => node('--test', 'apps/desktop/scripts/verify-config.mjs'),
   rust,
   cargo: () => run('cargo', ['test', '--manifest-path', 'apps/desktop/src-tauri/Cargo.toml', '--lib']),
-  build: series(build, scan),
+  build: buildRoot,
   subpath,
   e2e: () => pnpm('test:e2e'),
-  'quick-start': series(build, () => pnpm(...browserArgs, '--project=quick-start', '--workers=1')),
+  'quick-start': series(build, browserProject('quick-start', 1)),
   capacity: () => vitest('tests/acceptance/runs.test.ts', '-t', 'ten-agent core capacity', '--maxWorkers=1', '--minWorkers=1'),
   render: series(build, () => pnpm('exec', 'playwright', 'test', '--config',
-    'tests/e2e/benchmark/playwright.config.ts', '--workers=1', '--output', 'benchmarks/v3/render-results')),
+    'tests/e2e/benchmark/playwright.config.ts', '--workers=1', '--output', 'test-results/v3-render')),
   persistence: () => pnpm('exec', 'playwright', 'test', '--config', 'benchmarks/v3/playwright.config.mjs'),
   'bench-native': profile('native'),
   'bench-core': profile('core'),
@@ -116,8 +121,20 @@ const checks = {
   tooling: () => native('scripts/v3/verify.test.mjs'),
 }
 checks.static = series(checks.lint, checks.typecheck)
-checks.ci = series(checks.static, checks.build, checks.unit, checks.desktop, checks.services, checks.native, subpath)
-checks.browser = series(checks.build, () => pnpm(...browserArgs))
+checks.ci = series(checks.static, buildRoot, unitTest, checks.desktop, checks.services, checks.native, subpath)
+checks.browser = series(buildRoot, async () => {
+  const since = Date.now()
+  const code = await pnpm(...browserArgs)
+  if (code) {
+    const reportPath = process.env.V3_BROWSER_REPORT
+      ? resolve(process.env.V3_BROWSER_REPORT)
+      : process.env.V3_BROWSER_OUTPUT
+        ? join(resolve(process.env.V3_BROWSER_OUTPUT), 'report.json')
+        : defaultBrowserReport
+    browserFailure(since, reportPath)
+  }
+  return code
+})
 checks.benchmark = series(checks.capacity, checks['bench-core'], checks['bench-native'], checks.persistence, checks.render)
 // Both offline.test.ts and Chromium read apps/web/dist. Start runs.test.ts
 // (which does not read dist) and independent checks alongside the subpath and
@@ -152,7 +169,10 @@ if (name === 'targeted' && files.length && files.every(file =>
   && statSync(join(root, file), { throwIfNoEntry: false })?.isFile())) {
   const tools = files.filter(file => file.endsWith('.mjs'))
   const project = files.filter(file => file.endsWith('.ts'))
-  process.exitCode = (tools.length && await native(...tools)) || (project.length && await vitest(...project))
+  const needsRootBuild = project.includes(offlineTest)
+  process.exitCode = (tools.length && await native(...tools))
+    || (needsRootBuild && await buildRoot())
+    || (project.length && await vitest(...project))
 } else if (!files.length && Object.hasOwn(checks, name)) {
   process.exitCode = await checks[name]()
 } else {

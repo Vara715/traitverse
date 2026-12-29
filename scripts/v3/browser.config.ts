@@ -1,3 +1,5 @@
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 import smoke from '../../playwright.config'
 import course from '../../tests/e2e/quick-start/playwright.config'
@@ -13,8 +15,9 @@ function previewOptions({ baseURL, ...options }: NonNullable<typeof smoke.use>) 
   return options
 }
 
-const outputDir = process.env.V3_BROWSER_OUTPUT || '../../benchmarks/v3/browser-results'
-const reportFile = process.env.V3_BROWSER_REPORT || `${outputDir}/report.json`
+const defaultOutputDir = fileURLToPath(new URL('../../test-results/v3-browser', import.meta.url))
+const outputDir = process.env.V3_BROWSER_OUTPUT ? resolve(process.env.V3_BROWSER_OUTPUT) : defaultOutputDir
+const reportFile = process.env.V3_BROWSER_REPORT ? resolve(process.env.V3_BROWSER_REPORT) : join(outputDir, 'report.json')
 
 export default defineConfig({
   ...base,

@@ -45,7 +45,8 @@ function dispatch(script, args, status = 0, failingArg = null) {
     import processes from 'node:child_process'
     import { syncBuiltinESMExports } from 'node:module'
     function record(program, args, { cwd, env = process.env }, concurrent) {
-      console.log(JSON.stringify({ program, args, cwd, base: env.VITE_BASE_PATH, concurrent }))
+      console.log(JSON.stringify({ program, args, cwd, base: env.VITE_BASE_PATH,
+        browserOutput: env.V3_BROWSER_OUTPUT, browserReport: env.V3_BROWSER_REPORT, concurrent }))
       const failingArg = ${JSON.stringify(failingArg)}
       return failingArg === null || args.includes(failingArg) ? ${status} : 0
     }
@@ -116,6 +117,10 @@ test('baseline includes CI, both build roots, profiling and browser checks, and 
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1'],
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=smoke', '--workers=5'],
   ])
+  assert.deepEqual(browsers.map(call => [call.browserOutput, call.browserReport]), [
+    [join(root, 'test-results/v3-browser/quick-start'), join(root, 'test-results/v3-browser/quick-start/report.json')],
+    [join(root, 'test-results/v3-browser/smoke'), join(root, 'test-results/v3-browser/smoke/report.json')],
+  ])
   assert.ok(calls.indexOf(vitestRuns[0]) < rootScan, 'runs.test.ts should overlap builds')
   assert.ok(calls.indexOf(vitestRuns[1]) > rootScan, 'offline.test.ts needs scanned root build')
   assert.ok(calls.indexOf(vitestRuns[1]) < calls.indexOf(browsers[1]), 'remaining Vitest should finish before smoke')
@@ -142,14 +147,58 @@ test('baseline returns failures from each concurrent branch and restores the roo
   assert.ok(!failed.calls.some(call => call.args.includes('scripts/v3/browser.config.ts')))
 })
 
-test('standalone E2E uses CI and Quick Start uses the root preview without a second build', () => {
+test('standalone E2E uses CI, Quick Start isolates live output, and render writes to test-results', () => {
   assert.deepEqual(dispatch('verify.mjs', ['e2e']).calls.map(call => call.args), [['test:e2e']])
   for (const code of [0, 37]) {
     const { calls, status } = dispatch('verify.mjs', ['quick-start'], code, '--project=quick-start')
     assert.equal(status, code)
     assert.deepEqual(calls.map(call => call.args), [['build'], ['exec', 'playwright', 'test',
       '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1']])
+    assert.equal(calls[1].browserOutput, join(root, 'test-results/v3-browser/quick-start'))
+    assert.equal(calls[1].browserReport, join(root, 'test-results/v3-browser/quick-start/report.json'))
   }
+  const render = dispatch('verify.mjs', ['render'])
+  assert.equal(render.status, 0)
+  assert.equal(render.calls[1].args.at(-1), 'test-results/v3-render')
+})
+
+test('unit, ci and targeted offline tests prepare a scanned root build without duplicating ci builds', () => {
+  const unit = dispatch('verify.mjs', ['unit'])
+  assert.equal(unit.status, 0)
+  assert.deepEqual(unit.calls.map(call => call.args), [
+    ['build'],
+    ['--experimental-strip-types', 'scripts/v3/check-bundle.mjs', '/'],
+    ['test'],
+  ])
+  assert.equal(unit.calls[0].base, '/')
+  const unitFail = dispatch('verify.mjs', ['unit'], 37, 'build')
+  assert.equal(unitFail.status, 37)
+  assert.equal(unitFail.calls.length, 1)
+
+  const ci = dispatch('verify.mjs', ['ci'])
+  assert.equal(ci.status, 0)
+  const ciBuilds = ci.calls.filter(call => call.program === 'pnpm' && call.args[0] === 'build')
+  assert.deepEqual(ciBuilds.map(call => call.base), ['/', '/traitverse/', '/'])
+  assert.ok(ci.calls.indexOf(ciBuilds[0]) < ci.calls.findIndex(call => call.args[0] === 'test'))
+
+  const offline = 'apps/web/src/offline/offline.test.ts'
+  const targetedOffline = dispatch('verify.mjs', ['targeted', offline])
+  assert.equal(targetedOffline.status, 0)
+  assert.deepEqual(targetedOffline.calls.map(call => call.args), [
+    ['build'],
+    ['--experimental-strip-types', 'scripts/v3/check-bundle.mjs', '/'],
+    ['exec', 'vitest', 'run', offline],
+  ])
+  assert.equal(targetedOffline.calls[0].base, '/')
+  const targetedOfflineFail = dispatch('verify.mjs', ['targeted', offline], 37, 'scripts/v3/check-bundle.mjs')
+  assert.equal(targetedOfflineFail.status, 37)
+  assert.equal(targetedOfflineFail.calls.length, 2)
+
+  const targetedOther = dispatch('verify.mjs', ['targeted', 'apps/web/src/worker/worker.test.ts'])
+  assert.equal(targetedOther.status, 0)
+  assert.deepEqual(targetedOther.calls.map(call => call.args), [
+    ['exec', 'vitest', 'run', 'apps/web/src/worker/worker.test.ts'],
+  ])
 })
 
 test('targeted routes mixed paths to Node and Vitest without dropping tests', () => {
