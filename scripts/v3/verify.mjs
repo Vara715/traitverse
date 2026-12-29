@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { root, run, start } from './run.mjs'
+import { safeResultsPath } from './paths.mjs'
 
 const node = (...args) => start(process.execPath, args)
 const pnpm = (...args) => start('pnpm', args)
@@ -26,8 +27,7 @@ function serviceFiles(name) {
   return files.map(file => 'services/' + name + '/test/' + file)
 }
 const browserArgs = ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts']
-// The other jobs can outlive Playwright by minutes. Repeat the first error
-// after joining them so a truncated CI console still identifies the failure.
+// Surface the first error even when Playwright failed during global setup.
 function browserFailure(since, reportPath = defaultBrowserReport) {
   console.error('Browser verification failed. Playwright report:', reportPath)
   try {
@@ -95,7 +95,9 @@ function rust() {
 
 const checks = {
   lint: () => pnpm('lint'),
-  typecheck: () => pnpm('typecheck'),
+  typecheck: series(() => pnpm('typecheck'), () => pnpm('exec', 'tsc', '--noEmit', '--skipLibCheck',
+    '--strict', '--exactOptionalPropertyTypes', '--target', 'ES2022', '--module', 'ESNext',
+    '--moduleResolution', 'Bundler', 'scripts/v3/browser.config.ts')),
   unit: series(buildRoot, unitTest),
   integration: () => vitest('tests/acceptance', 'tests/integration', '--maxWorkers=1', '--minWorkers=1'),
   personality: () => vitest('--config', 'scripts/v3/personality.config.mjs'),
@@ -141,8 +143,10 @@ const checks = {
   persistence: () => pnpm('exec', 'playwright', 'test', '--config', 'benchmarks/v3/playwright.config.mjs'),
   'bench-native': profile('native'),
   'bench-core': profile('core'),
+  'soak-core': profile('soak-core'),
   licenses: () => pnpm('licenses', 'list'),
   tooling: () => native('scripts/v3/verify.test.mjs'),
+  evidence: () => native('scripts/v3/evidence.test.mjs'),
 }
 checks.static = series(checks.lint, checks.typecheck)
 checks.ci = series(checks.static, buildRoot, unitTest, checks.desktop, checks.services, checks.native, subpath)
@@ -155,7 +159,7 @@ checks.browser = series(buildRoot, async () => {
       : process.env.V3_BROWSER_OUTPUT
         ? join(resolve(process.env.V3_BROWSER_OUTPUT), 'report.json')
         : defaultBrowserReport
-    browserFailure(since, reportPath)
+    browserFailure(since, safeResultsPath(root, reportPath, 'Playwright report'))
   }
   return code
 })

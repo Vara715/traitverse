@@ -6,7 +6,8 @@ import { arch, availableParallelism, cpus, platform, totalmem } from 'node:os'
 import { config } from './scenario.mjs'
 import { loadCollection, saveCollection } from '../../apps/web/src/progression/collection.ts'
 
-const mode = process.argv[2]
+const longRun = process.argv[2] === 'soak-core'
+const mode = longRun ? 'core' : process.argv[2]
 assert.ok(mode === 'core' || mode === 'native')
 assert.ok(global.gc, 'Use verify.mjs bench-native or bench-core with GC enabled')
 assert.ok(process.execArgv.some(arg => arg.startsWith('--localstorage-file=')), 'Use a dedicated storage file')
@@ -166,25 +167,27 @@ function costs() {
     write: stats(write), read: stats(read), collectionRoundTrip: stats(collection) }
 }
 
-function soak() {
-  const run = create(config, true)
+function soak(duration) {
+  const run = create(config, duration)
   const samples = []
   const start = performance.now()
   let events = 0
-  for (let tick = 0; tick <= soakTicks; tick++) {
+  for (let tick = 0; tick <= duration; tick++) {
     if (tick) {
       run.step()
       assert.equal(run.tick, tick)
       events += run.drain().length
     }
-    if (tick % (soakTicks / 12) === 0) {
+    if (tick % (duration / 12) === 0) {
       const bytes = Buffer.byteLength(run.serialize())
       global.gc()
       const { heapUsed, rss } = process.memoryUsage()
       samples.push({ tick, heapUsed, rss, bytes })
+      if (longRun) console.error('Core soak', tick, '/', duration)
     }
   }
-  return { events, wallMs: performance.now() - start, samples }
+  if (mode === 'core') assert.ok(run.ended, 'Sealed run should end at the configured limit')
+  return { duration, simulatedSeconds: duration / hz, events, wallMs: performance.now() - start, samples }
 }
 
 trial(60)
@@ -196,11 +199,11 @@ for (const row of scheduled) assert.equal(row.digest, reference.digest, 'Diverge
 const measurements = costs()
 assert.equal(Object.values(measurements.eventCounts).reduce((a, b) => a + b, 0), reference.events)
 console.info(JSON.stringify({
-  command: 'node scripts/v3/verify.mjs bench-' + mode,
+  command: 'node scripts/v3/verify.mjs ' + (longRun ? 'soak-core' : 'bench-' + mode),
   configSha256: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
   rendering: 'SnapshotInterpolator only', storage: 'Node file-backed localStorage',
   mode, node: process.version, platform: platform(), arch: arch(), cpu: cpus()[0]?.model,
   parallelism: availableParallelism(), memoryGiB: totalmem() / 2 ** 30, hz,
   seed: config.seed, agents: config.characters.length, scenario: config.scenario.id,
-  warmup: 60, trials, reference, stall, scheduled, costs: measurements, soak: soak(),
+  warmup: 60, trials, reference, stall, scheduled, costs: measurements, soak: soak(longRun ? hz * 3600 : soakTicks),
 }, null, 2))

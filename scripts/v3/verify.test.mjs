@@ -113,7 +113,7 @@ test('baseline includes CI, both build roots, profiling and browser checks, and 
     ['exec', 'vitest', 'run', 'tests/acceptance/runs.test.ts', '--maxWorkers=1', '--minWorkers=1'],
     ['exec', 'vitest', 'run', '--exclude', 'tests/acceptance/runs.test.ts', '--maxWorkers=2', '--minWorkers=1'],
   ])
-  const browsers = calls.filter(call => call.args.includes('scripts/v3/browser.config.ts'))
+  const browsers = calls.filter(call => call.args.includes('playwright') && call.args.includes('scripts/v3/browser.config.ts'))
   assert.deepEqual(browsers.map(call => call.args), [
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1'],
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=smoke', '--workers=5'],
@@ -145,7 +145,23 @@ test('baseline returns failures from each concurrent branch and restores the roo
   assert.deepEqual(failed.calls.filter(call => call.program === 'pnpm' && call.args[0] === 'build')
     .map(call => call.base), ['/traitverse/', '/'])
   assert.ok(!failed.calls.some(call => call.args.includes('--exclude')))
-  assert.ok(!failed.calls.some(call => call.args.includes('scripts/v3/browser.config.ts')))
+  assert.ok(!failed.calls.some(call => call.args.includes('playwright') && call.args.includes('scripts/v3/browser.config.ts')))
+})
+
+test('typecheck includes the browser config and propagates its diagnostics', () => {
+  const { status, calls } = dispatch('verify.mjs', ['typecheck'], 37, 'tsc')
+  assert.equal(status, 37)
+  assert.deepEqual(calls[0].args, ['typecheck'])
+  assert.ok(calls[1].args.includes('--strict'))
+  assert.equal(calls[1].args.at(-1), 'scripts/v3/browser.config.ts')
+})
+
+test('the extended soak is opt-in and propagates simulation failures', () => {
+  const { status, calls } = dispatch('verify.mjs', ['soak-core'], 37)
+  assert.equal(status, 37)
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].args.includes('--expose-gc'))
+  assert.deepEqual(calls[0].args.slice(-2), ['benchmarks/v3/profile.mjs', 'soak-core'])
 })
 
 test('standalone E2E uses CI, Quick Start isolates live output, and render writes to test-results', () => {
