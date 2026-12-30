@@ -1,0 +1,86 @@
+import { z } from 'zod'
+import { AgentIdSchema, ContentIdSchema as id, LIMITS, ObjectIdSchema, RunIdSchema,
+  SignedSchema, TickSchema, UnitSchema, integer, issue, uniqueIds } from '../shared'
+import { ActionKnowledgeSchema, TraitValuesSchema, TransientStateSchema } from './options'
+import { STREAM_NAMES, V3_LIMITS, V3_VERSION } from './keys'
+
+export const UtilityFactorsSchema = z.object({
+  progress: SignedSchema, personality: SignedSchema, learned: SignedSchema, social: SignedSchema,
+  information: SignedSchema, cost: SignedSchema, uncertainty: SignedSchema, repeatedFailure: SignedSchema, noise: SignedSchema,
+}).strict()
+const subject = z.union([AgentIdSchema, ObjectIdSchema])
+export const SocialKnowledgeSchema = z.object({
+  subject, from: AgentIdSchema, observedTick: TickSchema, receivedTick: TickSchema,
+  confidence: UnitSchema, hops: integer(8),
+}).strict().refine(row => row.observedTick <= row.receivedTick, 'Report precedes observation')
+export type SocialKnowledge = z.infer<typeof SocialKnowledgeSchema>
+
+export const DecisionExplanationSchema = z.object({
+  selected: z.object({
+    actionId: id, utility: z.number().finite().min(-16).max(16), factors: UtilityFactorsSchema,
+  }).strict().nullable(),
+  observedSubjects: z.array(subject).max(V3_LIMITS.evidence),
+  alternativesConsidered: integer(LIMITS.actions),
+}).strict()
+export type DecisionExplanation = z.infer<typeof DecisionExplanationSchema>
+
+// A separate sequence keeps optional diagnostics out of the V1 event and learning order.
+const change = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('uncertaintySampled'), stream: z.enum(STREAM_NAMES), value: UnitSchema }).strict(),
+  z.object({ type: z.literal('traitChanged'), traitId: id, before: UnitSchema, after: UnitSchema,
+    cause: z.enum(['drift', 'emergence', 'evolution', 'carryover']) }).strict(),
+  z.object({ type: z.literal('stateChanged'), state: TransientStateSchema.keyof(), before: UnitSchema, after: UnitSchema }).strict(),
+  z.object({ type: z.literal('actionLearned'), actionId: id, reward: SignedSchema, value: SignedSchema }).strict(),
+  z.object({ type: z.literal('knowledgeReceived'), report: SocialKnowledgeSchema }).strict(),
+  z.object({ type: z.literal('worldAction'), actionId: id, target: ObjectIdSchema,
+    outcome: z.enum(['applied', 'failed', 'blocked']) }).strict(),
+  z.object({ type: z.literal('decisionExplained'), explanation: DecisionExplanationSchema }).strict(),
+  z.object({ type: z.literal('roundCompleted'), tournamentId: id, round: integer(V3_LIMITS.rounds).min(1) }).strict(),
+])
+export type FeatureChange = z.infer<typeof change>
+export const FeatureChangeSchema: z.ZodType<FeatureChange, z.ZodTypeDef, unknown> = change
+const event = z.object({
+  runId: RunIdSchema, tick: TickSchema, sequence: z.number().int().positive().safe(),
+  agentId: AgentIdSchema, change: FeatureChangeSchema,
+}).strict().superRefine((value, ctx) => {
+  if (value.change.type === 'knowledgeReceived' && value.change.report.receivedTick !== value.tick) {
+    issue(ctx, ['change', 'report'], 'Report must match event tick')
+  }
+})
+export type FeatureEvent = z.infer<typeof event>
+export const FeatureEventSchema: z.ZodType<FeatureEvent, z.ZodTypeDef, unknown> = event
+
+const agent = z.object({
+  agentId: AgentIdSchema, traits: TraitValuesSchema.optional(), transientStates: TransientStateSchema.optional(),
+  learning: ActionKnowledgeSchema.optional(), knowledge: z.array(SocialKnowledgeSchema).max(V3_LIMITS.knowledge).optional(),
+}).strict()
+export type FeatureAgentView = z.infer<typeof agent>
+const view = z.object({
+  version: z.literal(V3_VERSION), agents: z.array(agent).min(2).max(LIMITS.agents),
+  history: z.array(FeatureEventSchema).max(V3_LIMITS.history),
+}).strict().superRefine((value, ctx) => {
+  uniqueIds(value.agents.map(a => a.agentId), ctx, ['agents'], 'agentId')
+  const roster = new Set<string>(value.agents.map(a => a.agentId))
+  function checkReport(report: SocialKnowledge, owner: string, path: (string | number)[]) {
+    if (owner === report.from || !roster.has(report.from) ||
+        (report.subject.startsWith('agent:') && !roster.has(report.subject))) {
+      issue(ctx, path, 'Invalid report participants')
+    }
+  }
+  value.agents.forEach((a, i) => a.knowledge?.forEach((row, j) =>
+    checkReport(row, a.agentId, ['agents', i, 'knowledge', j])))
+  value.history.forEach((entry, i) => {
+    const previous = value.history[i - 1]
+    if (!roster.has(entry.agentId)) issue(ctx, ['history', i], 'Unknown agent')
+    if (previous && (entry.tick < previous.tick || entry.sequence <= previous.sequence)) {
+      issue(ctx, ['history', i], 'Expected ordered feature events')
+    }
+    if (entry.change.type === 'decisionExplained' && entry.change.explanation.observedSubjects.some(
+      subject => subject.startsWith('agent:') && !roster.has(subject))) {
+      issue(ctx, ['history', i], 'Unknown observed agent')
+    }
+    if (entry.change.type === 'knowledgeReceived') checkReport(entry.change.report, entry.agentId, ['history', i])
+  })
+})
+export type FeatureSnapshot = z.infer<typeof view>
+export const FeatureSnapshotSchema: z.ZodType<FeatureSnapshot, z.ZodTypeDef, unknown> = view

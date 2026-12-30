@@ -10,6 +10,7 @@ import { defaultSensorConfig, perceiveWorld, headingFromVelocity } from '../perc
 import { integratePerception } from '../memory/beliefs/store'
 import type { BeliefState } from '../memory/beliefs/types'
 import { createSocialRuntime, registerSocialAgent, stepSocialRuntime } from '../social'
+import { RunFeatures, transientState } from './features'
 import { execute, steer } from './execution'
 import { resolveRunPolicy, runtimeReferences } from './options'
 import { isTimedObjectOpen } from '../interactions/puzzle'
@@ -49,6 +50,7 @@ export const EVENT_CAPACITY = LIMITS.frameEvents
 
 export class Run {
   readonly actors
+  readonly features
   readonly registry
   readonly socialEntries
   readonly capabilities
@@ -102,6 +104,7 @@ export class Run {
     this.id = id
     if (hook && config.runtime?.policy) throw new Error('Cannot override a recorded policy')
     this.hook = hook ?? resolveRunPolicy(config).hook
+    this.features = RunFeatures.create(config, id)
     this.actors = spawn(config, id)
     this.capabilities = detectScenarioCapabilities(config)
     const built = buildScenarioRegistry(config)
@@ -480,9 +483,7 @@ export class Run {
         if (adaptive) {
           const { runtimeConfig, traitChanges, practice } = actor.learning
           actor.abilities = getEffectiveCapabilities(actor.personalityConfig.capabilities, practice).values
-          const frustration = actor.lastFailure
-            ? Math.max(0, 1 - (this.tick - actor.lastFailure.tick) / (DECISION_INTERVAL * 8)) : 0
-          const state = createTemporaryState({ ...actor.stats, frustration, commitment: actor.remaining ? 1 : 0.5 })
+          const state = createTemporaryState(transientState(actor, this.tick))
           actor.dimensions = computeEffectiveDimensions(runtimeConfig, { traitChanges, context: { state } }).values
         }
         const sensor = defaultSensorConfig(actor.radius)
@@ -573,7 +574,10 @@ export class Run {
 
     // 6. Emit decision events
     for (const actor of active) {
-      if (actor.lastDecision?.tick === this.tick) this.emit({ type: 'decision', decision: actor.lastDecision })
+      if (actor.lastDecision?.tick === this.tick) {
+        this.features?.decision(actor.lastDecision)
+        this.emit({ type: 'decision', decision: actor.lastDecision })
+      }
     }
 
     // 7. Objectives & goal crossings
@@ -613,6 +617,7 @@ export class Run {
 
   snapshot(): Snapshot {
     return copy({ runId: this.id, tick: this.tick, status: this.ended ? 'ended' : 'running',
+      ...(this.features ? { v3: this.features.snapshot(this.tick, this.actors, this.social) } : {}),
       agents: this.actors.map(a => ({ id: a.id, position: a.position, radius: a.radius, energy: a.stats.energy,
         result: a.result, lastDecision: a.lastDecision })),
       objects: [...this.objects.values()].sort(byId).map(o => ({

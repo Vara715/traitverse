@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { parseBoundary } from './boundary'
+import { FeatureSnapshotSchema, UtilityFactorsSchema } from './v3/views'
 import { ObjectKindSchema, WorldObjectSchema } from '@traitverse/schema/content'
 import { AgentIdSchema, ContentIdSchema, ExtentSchema, LIMITS, ObjectIdSchema, PointSchema, RunIdSchema,
-  SignedSchema, TickSchema, UnitSchema, issue, uniqueIds } from '@traitverse/schema/shared'
+  TickSchema, UnitSchema, issue, uniqueIds } from '@traitverse/schema/shared'
 
 export const SimulationCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('addObject'), object: WorldObjectSchema }).strict(),
@@ -26,10 +28,7 @@ export type Observation = z.infer<typeof ObservationSchema>
 
 const feasible = z.object({
   feasible: z.literal(true), actionId: ContentIdSchema, utility: z.number().finite().min(-16).max(16),
-  factors: z.object({
-    progress: SignedSchema, personality: SignedSchema, learned: SignedSchema, social: SignedSchema,
-    information: SignedSchema, cost: SignedSchema, uncertainty: SignedSchema, repeatedFailure: SignedSchema, noise: SignedSchema,
-  }).strict(),
+  factors: UtilityFactorsSchema,
 }).strict()
 export const DecisionRecordSchema = z.object({
   tick: TickSchema, agentId: AgentIdSchema, observations: z.array(ObservationSchema).max(LIMITS.observations),
@@ -73,12 +72,25 @@ const ObjectView = z.object({
   width: ExtentSchema, height: ExtentSchema, active: z.boolean(),
 }).strict()
 
-export const SnapshotSchema = z.object({
+const snapshotView = z.object({
   runId: RunIdSchema, tick: TickSchema, status: z.enum(['running', 'ended']),
+  v3: FeatureSnapshotSchema.optional(),
   agents: z.array(AgentView).min(2).max(LIMITS.agents), objects: z.array(ObjectView).max(LIMITS.objects),
 }).strict().superRefine((snapshot, ctx) => {
   uniqueIds(snapshot.agents.map(a => a.id), ctx, ['agents'], 'id')
   uniqueIds(snapshot.objects.map(o => o.id), ctx, ['objects'], 'id')
+  if (snapshot.v3) {
+    const ids = new Set(snapshot.agents.map(a => a.id))
+    if (snapshot.v3.agents.length !== ids.size || snapshot.v3.agents.some(a => !ids.has(a.agentId))) {
+      issue(ctx, ['v3', 'agents'], 'Feature roster must match snapshot')
+    }
+    snapshot.v3.agents.forEach((a, i) => {
+      if (a.knowledge?.some(k => k.receivedTick > snapshot.tick)) issue(ctx, ['v3', 'agents', i], 'Future report')
+    })
+    snapshot.v3.history.forEach((e, i) => {
+      if (e.runId !== snapshot.runId || e.tick > snapshot.tick) issue(ctx, ['v3', 'history', i], 'Event outside snapshot')
+    })
+  }
   snapshot.agents.forEach((agent, i) => {
     if (agent.result.status === 'finished' && agent.result.finishTick > snapshot.tick) {
       issue(ctx, ['agents', i, 'result', 'finishTick'], 'Finish is later than the snapshot')
@@ -90,4 +102,14 @@ export const SnapshotSchema = z.object({
     }
   })
 })
-export type Snapshot = z.infer<typeof SnapshotSchema>
+export type Snapshot = z.infer<typeof snapshotView>
+export const SnapshotSchema: z.ZodType<Snapshot, z.ZodTypeDef, unknown> = snapshotView
+
+export const parseSnapshot = (input: unknown): Snapshot => parseBoundary(SnapshotSchema, input, LIMITS.messageBytes)
+
+/** For V1 consumers only. Always checksum the original, full snapshot before projecting. */
+export function legacySnapshot(input: unknown): Snapshot {
+  const snapshot = parseSnapshot(input)
+  delete snapshot.v3
+  return snapshot
+}
