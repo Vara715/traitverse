@@ -2,6 +2,14 @@
 
 **Current status.** Hold Phase B and release pending the [integration gate](#7-integrated-stabilization-checkpoint--2026-12-30). Sections 1–4 describe the original audit on a different checkout.
 
+## Shared contracts before feature work
+
+The [V3 architecture](V3_ARCHITECTURE.md) defines the versioned extensions, simulation phases and [exclusive implementation paths](V3_ARCHITECTURE.md#write-ownership-after-the-gate). The Integration Lead owns orchestration and shared boundary changes. Treat the earlier priority table as historical wherever the new path assignments overlap.
+
+1. Verify the contract candidate with `node scripts/v3/verify.mjs contracts` and `node scripts/v3/verify.mjs static`. Record the candidate and evidence. The native subset alone cannot open this gate.
+2. After both the contract and integration gates pass, split feature work by the architecture table. Each workstream supplies a typed implementation, deterministic fixture, disabled comparison and resource-bound tests. Keep hooks and migrations out of authored data.
+3. The lead integrates one port at a time, reviews whether engine or wire versions must change, then repeats the contract profile, affected tests and baseline. Merge tournament consumers only after learning and evolution summaries have passed round trips.
+
 ## 1. Repository state & audit scope · historical
 
 - **Checkout path:** `/data/traitverse/.hybriddev/worktrees/t_305b27c6a9`

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { StreamStateSchema } from './v3/streams'
+import { V3_LIMITS, V3_VERSION } from './v3/keys'
 import { bounded, parseBoundary } from '@traitverse/schema/boundary'
 import { ConfigurationSchema } from '@traitverse/schema/content'
 import { CommandEnvelopeSchema, SnapshotSchema } from '@traitverse/schema/runtime'
@@ -8,12 +10,14 @@ const checkpoint = z.object({
   snapshot: SnapshotSchema, checksum: z.string().regex(/^[0-9a-f]{8}$/, 'Expected eight lowercase hex digits'),
 }).strict()
 
-const replay = z.object({
+const replayFields = z.object({
   kind: z.literal('replay'), replayVersion: z.literal(REPLAY_VERSION), engineVersion: z.literal(ENGINE_VERSION),
   runId: RunIdSchema, throughTick: TickSchema.max(LIMITS.replayTicks), initialConfig: ConfigurationSchema,
   commands: z.array(CommandEnvelopeSchema).max(LIMITS.commands),
   checkpoints: z.array(checkpoint).max(LIMITS.checkpoints),
-}).strict().superRefine((record, ctx) => {
+}).strict()
+
+function validateReplay(record: z.infer<typeof replayFields>, ctx: z.RefinementCtx) {
   const { scenario } = record.initialConfig
   if (scenario.tickLimit !== null && record.throughTick > scenario.tickLimit) issue(ctx, ['throughTick'], 'Recording exceeds tick limit')
   let lastTick = 0
@@ -47,6 +51,9 @@ const replay = z.object({
     }
   })
   const agents = new Set(record.initialConfig.characters.map(c => 'agent:' + c.id))
+  const v3 = record.initialConfig.runtime?.v3
+  const extended = Object.values(v3?.experiments ?? {}).some(Boolean)
+  if (v3?.tournament?.previous?.sourceRunId === record.runId) issue(ctx, ['runId'], 'Cannot carry over from the same run')
   let previous = -1
   record.checkpoints.forEach(({ snapshot }, i) => {
     const path = ['checkpoints', i, 'snapshot']
@@ -54,9 +61,51 @@ const replay = z.object({
     if (snapshot.tick <= previous || snapshot.tick > record.throughTick) issue(ctx, [...path, 'tick'], 'Expected increasing checkpoint ticks within the recording')
     if (snapshot.status === 'ended' && snapshot.tick !== record.throughTick) issue(ctx, [...path, 'status'], 'Ended snapshot precedes final tick')
     if (snapshot.agents.length !== agents.size || snapshot.agents.some(a => !agents.has(a.id))) issue(ctx, [...path, 'agents'], 'Checkpoint lineup differs from initial configuration')
+    if (Boolean(snapshot.v3) !== extended) issue(ctx, [...path, 'v3'], 'Feature version does not match configuration')
+    if (snapshot.v3 && snapshot.v3.history.length > (v3?.explanations?.history ?? V3_LIMITS.defaultHistory)) {
+      issue(ctx, [...path, 'v3', 'history'], 'Configured history limit exceeded')
+    }
     previous = snapshot.tick
   })
-})
+}
+const replay = replayFields.superRefine(validateReplay)
 export type Replay = z.infer<typeof replay>
 export const ReplaySchema: z.ZodType<Replay, z.ZodTypeDef, unknown> = bounded(replay, LIMITS.replayBytes)
 export const parseReplay = (input: unknown): Replay => parseBoundary(replay, input, LIMITS.replayBytes)
+
+// A legacy save is a replay with an optional next-tick queue. Extended saves add
+// a versioned continuation witness. Neither field belongs in a shared replay.
+const continuation = z.object({
+  pending: z.array(CommandEnvelopeSchema).max(LIMITS.commands),
+  commandSequence: TickSchema, eventSequence: TickSchema,
+}).strict()
+const save = replayFields.extend({
+  continuation: continuation.optional(),
+  saveVersion: z.literal(V3_VERSION).optional(),
+  streams: z.array(StreamStateSchema).max(LIMITS.agents).optional(),
+}).superRefine((record, ctx) => {
+  validateReplay(record, ctx)
+  const { streams, saveVersion, initialConfig, continuation: next } = record
+  if ((saveVersion === undefined) !== (streams === undefined)) issue(ctx, ['streams'], 'Incomplete versioned save')
+  if (streams) {
+    const owners = initialConfig.characters.map(c => 'agent:' + c.id).sort()
+    if (!Object.values(initialConfig.runtime?.v3?.experiments ?? {}).some(Boolean) ||
+        streams.length !== owners.length || streams.some((s, i) => s.owner !== owners[i] || s.seed !== initialConfig.seed)) {
+      issue(ctx, ['streams'], 'Expected one ordered stream bank per agent with the run seed')
+    }
+  }
+  if (!next) return
+  let sequence = record.commands.at(-1)?.sequence ?? 0
+  next.pending.forEach((command, i) => {
+    if (command.runId !== record.runId || command.tick !== record.throughTick + 1 || command.sequence <= sequence) {
+      issue(ctx, ['continuation', 'pending', i], 'Expected ordered commands for the next tick of this run')
+    }
+    sequence = command.sequence
+  })
+  if (next.commandSequence < sequence || (next.pending.length && next.commandSequence !== sequence)) {
+    issue(ctx, ['continuation', 'commandSequence'], 'Invalid command sequence')
+  }
+})
+export type SimulationSave = z.infer<typeof save>
+export const SimulationSaveSchema: z.ZodType<SimulationSave, z.ZodTypeDef, unknown> = bounded(save, LIMITS.replayBytes)
+export const parseSimulationSave = (input: unknown): SimulationSave => parseBoundary(save, input, LIMITS.replayBytes)

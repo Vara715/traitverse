@@ -180,6 +180,8 @@ export function applyStartRotation(config: Configuration, rotation: number): Con
 
 export function buildExperimentPlan(request: ExperimentPlanRequest): ExperimentPlan {
   const { config } = request
+  const settings = config.runtime?.v3
+  const round = settings?.experiments?.tournament ? settings.tournament?.round : undefined
   const seedSet = parseSeedSet(request.seeds)
   const startCount = config.scenario.starts.length
   const rotations = resolveRotations(request.rotations, request.rotationCount, startCount)
@@ -203,7 +205,7 @@ export function buildExperimentPlan(request: ExperimentPlanRequest): ExperimentP
           })),
         },
       }
-      const runId = `run:exp-${String(index).padStart(4, '0')}-s${seed}-r${rotation}`
+      const runId = `run:exp-${round === undefined ? '' : 'round' + round + '-'}${String(index).padStart(4, '0')}-s${seed}-r${rotation}`
       runs.push({ index, runId, seed, rotation, startAssignments, config: jobConfig })
       index += 1
     }
