@@ -1,3 +1,4 @@
+import { V3OptionsSchema } from './v3/options'
 import { TraitDefinitionSchema } from './traits'
 import { z } from 'zod'
 import { PredicateSchema, EffectSchema } from './rules'
@@ -99,6 +100,7 @@ const options = z.object({
   version: z.literal(1), ruleset: ruleset.optional(), extensions: extensions.optional(),
   capabilitiesByCharacterId: z.record(id, characterCapabilities).optional(),
   adaptive: flag.optional(),
+  v3: V3OptionsSchema.optional(),
   generation: generation.optional(),
   emergence: z.array(z.object({
     trait: TraitDefinitionSchema,

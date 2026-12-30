@@ -1,5 +1,11 @@
 # Development state
 
+## V3 contract candidate · 2026-12-30
+
+Added [versioned opt-in contracts](docs/V3_ARCHITECTURE.md), seeded stream banks, strict save parsing, bounded snapshot history, explanation projection, experiment and carryover adapters, and a dedicated verifier profile. Feature algorithms remain pending. No release or parallel implementation gate has advanced.
+
+Local checks passed 4/4 `contracts-native`, 20/20 `native` and 27/27 `components`. Native observation and social digests remain unchanged. Zod is unavailable in this checkout. Full validated round trips, static checks and the existing integration gate remain pending on the provisioned verifier.
+
 ## V2.1 stabilization · 2026-12-30 · Phase B on hold
 
 The integrated source base is `64b042a556e951f19950a959ef4f9a6270ce9d58`. See the [issue ledger](docs/V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) and [checkpoint protocol](HANDOFF.md#protocol-for-every-integration-gate).

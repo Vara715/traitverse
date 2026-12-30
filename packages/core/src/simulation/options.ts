@@ -22,7 +22,9 @@ export function resolveRunPolicy(config: Configuration) {
 export function runtimeReferences(config: Configuration, id: string): boolean {
   const rules = config.runtime?.ruleset
   const ext = config.runtime?.extensions
+  const v3 = config.runtime?.v3
   return Boolean(
+    (v3?.experiments?.worldActions && v3.worldActions?.some(row => row.targetObjectId === id)) ||
     (rules?.recoveryPolicy.recoverWhen && references(rules.recoveryPolicy.recoverWhen, id)) ||
     rules?.objectives.some(o => references(o.completeWhen, id) ||
       (o.eliminationWhen && references(o.eliminationWhen, id)) || o.progressStages.some(s => references(s.when, id))) ||

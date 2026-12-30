@@ -12,7 +12,8 @@ import type { CapabilityValues, CharacterPersonalityConfig, DimensionVector } fr
 import type { PlanningDecision } from '../planning'
 import { distanceToRect, solid } from '../physics/movement'
 import type { Body } from '../physics/movement'
-import { RandomStream } from '../random/stream'
+import { NamedStreams } from '../random/named'
+import type { RandomStream } from '../random/stream'
 import type { Stats } from '../world/rules'
 import type { ActorState, WorldObjectState } from '../interactions/types'
 
@@ -27,6 +28,7 @@ export interface Actor extends Body {
   personalityConfig: CharacterPersonalityConfig
   learning: AgentLearningState
   random: RandomStream
+  streams: NamedStreams
   memory: BeliefState
   remaining: number
   route: PlannedRoute | null
@@ -118,10 +120,11 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
     const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog: config.traits }).values
     const retention = 0.5 + personalityConfig.capabilities.values.memoryCapacity
     const memory = defaultBeliefConfig({ maxGridCells: 1024 })
+    const streams = new NamedStreams(config.seed, id)
     actors.push({ id, position: { ...position }, radius, velocity: { x: 0, y: 0 },
       stats: { energy: 1, morale: 0.5, focus: 0.5, confidence: 0.5 }, dimensions,
       personalityConfig, learning, abilities: personalityConfig.capabilities.values,
-      random: RandomStream.named(config.seed, id),
+      streams, random: streams.get('decision'),
       memory: createBeliefState(id, width, height, {
         ...memory,
         objectHalfLifeTicks: Math.round(memory.objectHalfLifeTicks * retention),

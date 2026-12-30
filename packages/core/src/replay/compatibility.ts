@@ -6,7 +6,7 @@ import {
   LIMITS,
   REPLAY_VERSION,
   RunIdSchema,
-  SnapshotSchema,
+  parseSnapshot,
 } from '@traitverse/schema/index'
 import type { RunId, Snapshot } from '@traitverse/schema/index'
 import { verifySnapshotChecksum } from './checksum'
@@ -60,6 +60,7 @@ function readNumber(input: unknown): number | null {
 }
 
 function readRunId(input: unknown): RunId | null {
+  if (typeof input !== 'string') return null
   const parsed = RunIdSchema.safeParse(input)
   return parsed.success ? parsed.data : null
 }
@@ -79,15 +80,15 @@ export function readRecordedCheckpoints(input: unknown): readonly RecordedCheckp
 
   const result: RecordedCheckpoint[] = []
   let previousTick = -1
-  for (const rawCheckpoint of checkpoints) {
+  for (let index = 0; index < checkpoints.length; index++) {
+    const rawCheckpoint: unknown = Object.getOwnPropertyDescriptor(checkpoints, String(index))?.value
     if (!isRecord(rawCheckpoint)) return null
     const rawSnapshot = ownValue(rawCheckpoint, 'snapshot')
     const checksum = readString(ownValue(rawCheckpoint, 'checksum'))
     if (checksum === null || !CHECKSUM_PATTERN.test(checksum)) return null
     if (!isRecord(rawSnapshot)) return null
-    const parsedSnapshot = SnapshotSchema.safeParse(rawSnapshot)
-    if (!parsedSnapshot.success) return null
-    const snapshot = parsedSnapshot.data
+    let snapshot: Snapshot
+    try { snapshot = parseSnapshot(rawSnapshot) } catch { return null }
     if (snapshot.runId !== runId) return null
     if (snapshot.tick <= previousTick || snapshot.tick > throughTick) return null
     if (snapshot.status === 'ended' && snapshot.tick !== throughTick) return null
