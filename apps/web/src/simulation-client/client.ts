@@ -19,14 +19,17 @@ import type {
 } from '@traitverse/schema/index'
 import {
   DEFAULT_MAX_CATCH_UP_TICKS,
+  defaultSchedulerClock,
   parseLagMessage,
 } from '../worker/scheduler'
 import type { SchedulerClock, SpeedMultiplier } from '../worker/scheduler'
+import { MAX_PENDING_REQUESTS, presentationStride } from '../worker/delivery'
 import type { WorkerErrorCode } from '../worker/runtime'
 import type {
   CommandRejection,
   LagState,
   SimulationClient,
+  SimulationClientDiagnostics,
   SimulationClientOptions,
   SimulationClientState,
   SimulationStatus,
@@ -42,6 +45,7 @@ const DEFAULT_MAX_REJECTIONS = 128
 const DEFAULT_MAX_ERRORS = 128
 const DEFAULT_LAG_THRESHOLD_TICKS = 2
 const DEFAULT_LAG_CLEAR_COOLDOWN_MS = 500
+const MAX_SEEN_RUN_IDS = 1024
 const FALLBACK_RUN_ID = 'run:none' as RunId
 
 let fallbackRunCounter = 0
@@ -87,14 +91,13 @@ export type GoalCrossedEvent = Extract<Event, { type: 'goalCrossed' }>
 export type EndedEvent = Extract<Event, { type: 'ended' }>
 
 export function selectGoalCrossings(state: SimulationClientState): readonly GoalCrossedEvent[] {
-  return state.events.filter((event): event is GoalCrossedEvent => event.type === 'goalCrossed')
+  return state.goalCrossings ?? state.events.filter((event): event is GoalCrossedEvent => event.type === 'goalCrossed')
 }
 
 export function selectFirstGoalCrossings(state: SimulationClientState): readonly GoalCrossedEvent[] {
   const seen = new Set<string>()
   const result: GoalCrossedEvent[] = []
-  for (const event of state.events) {
-    if (event.type !== 'goalCrossed') continue
+  for (const event of selectGoalCrossings(state)) {
     if (seen.has(event.agentId)) continue
     seen.add(event.agentId)
     result.push(event)
@@ -108,14 +111,6 @@ export function selectRunResult(state: SimulationClientState): EndedEvent | null
     if (event?.type === 'ended') return event
   }
   return null
-}
-
-const defaultClock: SchedulerClock = {
-  now: () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now()),
-  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
 function freezeValue<T>(value: T): T {
@@ -180,6 +175,7 @@ interface PendingRequest {
   readonly kind: WorkerRequest['type']
   readonly runId: RunId
   readonly speed?: SpeedMultiplier | undefined
+  readonly onStepFrame?: ((snapshot: Snapshot) => void) | undefined
   readonly resolve: (response: WorkerResponse) => void
   readonly reject: (error: SimulationClientError) => void
 }
@@ -225,7 +221,7 @@ function readRawRunId(input: unknown): RunId | null {
 
 export function createSimulationClient(options: SimulationClientOptions): SimulationClient {
   const transport: WorkerTransport = options.transport
-  const clock: SchedulerClock = options.clock ?? defaultClock
+  const clock: SchedulerClock = options.clock ?? defaultSchedulerClock
   const maxEvents = validatePositiveInt(options.maxEvents ?? DEFAULT_MAX_EVENTS, 'maxEvents')
   const maxRejections = validatePositiveInt(options.maxRejections ?? DEFAULT_MAX_REJECTIONS, 'maxRejections')
   const maxErrors = validatePositiveInt(options.maxErrors ?? DEFAULT_MAX_ERRORS, 'maxErrors')
@@ -245,7 +241,11 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   const generateRunId = options.createRunId ?? (() => createRunId())
 
   let nextRequestId = 1
+  let lastTransitionId = 0
+  let lastPlaybackAck = 0
+  let lastSpeedAck = 0
   let disposed = false
+  let transportFailure: string | null = null
   let lagPollTimer: unknown = null
   let lagAnchorMs: number | null = null
   let lagAnchorTick = 0
@@ -253,11 +253,39 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
 
   const seenRunIds = new Set<RunId>()
   const pending = new Map<number, PendingRequest>()
+  // A transition can cancel promises before the worker processes their
+  // requests. Keep those IDs charged to the transport until their replies.
+  const superseded = new Set<number>()
   const stateListeners = new Set<() => void>()
   const eventListeners = new Set<(events: readonly Event[], snapshot: Snapshot) => void>()
   const rejectionListeners = new Set<(rejection: CommandRejection) => void>()
   const errorListeners = new Set<(error: WorkerFailure) => void>()
   const lagListeners = new Set<(lag: LagState) => void>()
+
+  let emptyEventBatchesSkipped = 0
+  let lagReportsReceived = 0
+  let droppedDebtReports = 0
+  let slowWorkReports = 0
+
+  function rememberRunId(runId: RunId): void {
+    if (seenRunIds.has(runId)) {
+      seenRunIds.delete(runId)
+      seenRunIds.add(runId)
+      return
+    }
+    seenRunIds.add(runId)
+    while (seenRunIds.size > MAX_SEEN_RUN_IDS) {
+      let evicted = false
+      for (const candidate of seenRunIds) {
+        if (candidate !== state.runId) {
+          seenRunIds.delete(candidate)
+          evicted = true
+          break
+        }
+      }
+      if (!evicted) break
+    }
+  }
 
   let state: SimulationClientState = Object.freeze({
     status: 'idle',
@@ -339,9 +367,9 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     }, lagPollIntervalMs)
   }
 
-  function clearLagAnchor(resetTotals: boolean): LagState {
+  function clearLagAnchor(resetTotals: boolean, tick = state.tick): LagState {
     lagAnchorMs = null
-    lagAnchorTick = state.tick
+    lagAnchorTick = tick
     stopLagPolling()
     if (resetTotals) return initialLag(defaultMaxCatchUpTicks)
     return Object.freeze({
@@ -350,15 +378,15 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       backlogTicks: 0,
       droppedTicks: 0,
       behindMs: 0,
-      expectedTick: state.tick,
-      observedTick: state.tick,
+      expectedTick: tick,
+      observedTick: tick,
     })
   }
 
-  function setLagAnchor(nowMs: number, tick: number): void {
-    lagAnchorMs = nowMs
-    lagAnchorTick = tick
-    scheduleLagPoll()
+  function projectedTick(nowMs: number): number {
+    if (lagAnchorMs === null) return state.tick
+    const elapsedMs = Math.max(0, nowMs - lagAnchorMs)
+    return lagAnchorTick + elapsedMs * TICKS_PER_SECOND * state.speed / 1000
   }
 
   function allocateRequestId(): number {
@@ -401,6 +429,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       if (!filter || filter(entry)) toCancel.push(entry)
     }
     for (const entry of toCancel) {
+      if (code === 'staleRun') superseded.add(entry.requestId)
       pending.delete(entry.requestId)
       if (pendingTransition?.requestId === entry.requestId) pendingTransition = null
       entry.reject(new SimulationClientError(code, reason, {
@@ -415,13 +444,18 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     if (disposed) {
       throw new SimulationClientError('terminated', 'Simulation client has been disposed')
     }
+    if (transportFailure !== null) throw new SimulationClientError('workerError', transportFailure)
   }
 
   function sendRequest(
     request: WorkerRequest,
     transition?: Omit<PendingTransition, 'applied'>,
+    onStepFrame?: (snapshot: Snapshot) => void,
   ): Promise<WorkerResponse> {
     assertNotDisposed()
+    if (pending.size + superseded.size >= MAX_PENDING_REQUESTS) {
+      throw new SimulationClientError('limit', 'Too many outstanding worker requests')
+    }
     let validated: WorkerRequest
     try {
       validated = parseWorkerRequest(request)
@@ -447,13 +481,13 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     }
 
     if (transition) {
-      cancelPending('Superseded by run transition', 'staleRun')
+      lastTransitionId = request.requestId
+      // Speed is a worker preference that survives run replacement. Its
+      // FIFO acknowledgement still determines the replacement's clock.
+      cancelPending('Superseded by run transition', 'staleRun', entry => entry.kind !== 'speed')
       pendingTransition = {
         ...transition,
         applied: false,
-      }
-      if (transition.kind === 'start') {
-        setState({ status: 'starting' })
       }
     }
 
@@ -463,58 +497,57 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
         kind: validated.type,
         runId: validated.runId,
         speed: validated.type === 'speed' ? validated.multiplier : undefined,
+        onStepFrame,
         resolve,
         reject,
       }
       pending.set(validated.requestId, entry)
-      setState({})
+      // Post before notifying subscribers. A synchronous subscriber can
+      // otherwise post its own step ahead of the dispatch it observed.
+      state = Object.freeze({
+        ...state,
+        status: transition?.kind === 'start' ? 'starting' : state.status,
+        pendingRequests: pending.size,
+      })
       try {
         transport.postMessage(validated)
       } catch (error) {
-        pending.delete(validated.requestId)
-        if (pendingTransition?.requestId === validated.requestId) {
-          const prevStatus = pendingTransition.previousStatus
-          pendingTransition = null
-          setState({ status: prevStatus })
-        } else {
-          setState({})
-        }
-        const message = error instanceof Error ? error.message : String(error)
-        const failure: WorkerFailure = {
-          source: 'transport',
-          runId: validated.runId,
-          tick: state.tick,
-          requestId: validated.requestId,
-          code: 'workerError',
-          path: ['transport'],
-          message,
-          receivedAtMs: clock.now(),
-        }
-        recordFailure(failure, 'error')
-        reject(new SimulationClientError('workerError', message, {
-          path: ['transport'],
-          requestId: validated.requestId,
-          runId: validated.runId,
-          tick: state.tick,
-        }))
+        handleTransportError({ message: error instanceof Error ? error.message : String(error) })
+        return
       }
+      if (pending.has(validated.requestId)) notifyState()
     })
   }
 
   function applyEventBatch(existing: readonly Event[], incoming: readonly Event[]): {
     events: readonly Event[]
+    goalCrossings: readonly GoalCrossedEvent[]
     accepted: readonly Event[]
     lastSequence: number
     truncated: boolean
     droppedCount: number
     outOfOrderDropped: number
   } {
+    let goalCrossings = state.goalCrossings ?? Object.freeze([])
     let lastSequence = state.lastEventSequence
     let truncated = state.eventHistoryTruncated
     let droppedCount = state.droppedEventCount
     let outOfOrderDropped = 0
-    const nextEvents = existing.slice()
+    if (incoming.length === 0) {
+      emptyEventBatchesSkipped++
+      return {
+        events: existing,
+        goalCrossings,
+        accepted: Object.freeze([]),
+        lastSequence,
+        truncated,
+        droppedCount,
+        outOfOrderDropped: 0,
+      }
+    }
+
     const accepted: Event[] = []
+    let nextEvents: Event[] | null = null
 
     for (const rawEvent of incoming) {
       if (rawEvent.sequence <= lastSequence) {
@@ -524,7 +557,11 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       const event = freezeValue(rawEvent)
       lastSequence = event.sequence
       accepted.push(event)
+      if (event.type === 'goalCrossed') {
+        goalCrossings = appendBounded(goalCrossings, event, LIMITS.agents * LIMITS.objectives)
+      }
 
+      if (nextEvents === null) nextEvents = existing.slice()
       if (nextEvents.length >= maxEvents) {
         let evictIndex = nextEvents.findIndex((item) => item.type === 'decision')
         if (evictIndex < 0) {
@@ -534,13 +571,35 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
           nextEvents.splice(evictIndex, 1)
           truncated = true
           droppedCount++
+        } else if (event.type !== 'goalCrossed' && event.type !== 'ended') {
+          truncated = true
+          droppedCount++
+          continue
+        } else {
+          // The compact results index keeps crossings even for a one-slot feed.
+          nextEvents.shift()
+          truncated = true
+          droppedCount++
         }
       }
       nextEvents.push(event)
     }
 
+    if (nextEvents === null) {
+      return {
+        events: existing,
+        goalCrossings,
+        accepted: Object.freeze([]),
+        lastSequence,
+        truncated,
+        droppedCount,
+        outOfOrderDropped,
+      }
+    }
+
     return {
       events: Object.freeze(nextEvents),
+      goalCrossings,
       accepted: Object.freeze(accepted),
       lastSequence,
       truncated,
@@ -549,28 +608,31 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     }
   }
 
-  function computeWallLag(nowMs: number, observedTick: number, baseLag: LagState): LagState {
+  function computeWallLag(nowMs: number, observedTick: number, baseLag: LagState, polling = false): LagState {
     if (state.paused || state.status !== 'running' || lagAnchorMs === null) {
       return baseLag
     }
-    const elapsedMs = Math.max(0, nowMs - lagAnchorMs)
     const ticksPerMs = (TICKS_PER_SECOND * state.speed) / 1000
-    const expectedTick = lagAnchorTick + Math.floor(elapsedMs * ticksPerMs + 1e-9)
-    const wallBacklog = Math.max(0, expectedTick - observedTick)
+    const expectedTick = Math.floor(projectedTick(nowMs) + 1e-9)
+    // Between browser samples up to stride - 1 quiet ticks may already
+    // have run. Only polling has this uncertainty, a frame is exact.
+    const allowance = options.thinFrames && polling
+      ? presentationStride(state.speed) - 1 : 0
+    const wallBacklog = Math.max(0, expectedTick - observedTick - allowance)
     const wallBehindMs = Math.round(wallBacklog / ticksPerMs)
 
     const cooldownExpired = baseLag.lastReportAtMs === null
+      || nowMs < baseLag.lastReportAtMs
       || nowMs - baseLag.lastReportAtMs >= lagClearCooldownMs
     const workerLagActive = baseLag.droppedTicks > 0 && !cooldownExpired
     const isLagging = wallBacklog >= lagThresholdTicks || workerLagActive
     const nextDropped = cooldownExpired && wallBacklog < lagThresholdTicks ? 0 : baseLag.droppedTicks
     const nextBehindMs = workerLagActive ? Math.max(baseLag.behindMs, wallBehindMs) : wallBehindMs
-    const nextBacklog = workerLagActive ? Math.max(baseLag.backlogTicks, wallBacklog) : wallBacklog
 
     const candidate: LagState = Object.freeze({
       ...baseLag,
       isLagging,
-      backlogTicks: nextBacklog,
+      backlogTicks: wallBacklog,
       droppedTicks: nextDropped,
       behindMs: nextBehindMs,
       expectedTick,
@@ -579,17 +641,20 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     return lagEquals(baseLag, candidate) ? baseLag : candidate
   }
 
-  function applyTransitionReset(targetRunId: RunId, tick: number, snapshot: Snapshot | null): void {
-    seenRunIds.add(targetRunId)
+  function applyTransitionReset(transition: PendingTransition, tick: number, snapshot: Snapshot | null): void {
+    const { targetRunId, requestId } = transition
+    rememberRunId(targetRunId)
     const ended = snapshot?.status === 'ended'
     const lag = clearLagAnchor(true)
     setState({
       runId: targetRunId,
+      transitionRequestId: requestId,
       tick,
       paused: true,
       status: ended ? 'ended' : 'paused',
       snapshot,
       events: Object.freeze([]),
+      goalCrossings: Object.freeze([]),
       lastEventSequence: 0,
       eventHistoryTruncated: false,
       droppedEventCount: 0,
@@ -608,14 +673,16 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       && response.requestId === pendingTransition.requestId
       && response.runId === pendingTransition.targetRunId
 
-    if (isTransitionFrame && pendingTransition) {
+    if (isTransitionFrame && pendingTransition && !pendingTransition.applied) {
       pendingTransition.applied = true
       const frozenSnapshot = freezeValue(response.snapshot)
-      applyTransitionReset(response.runId, response.tick, frozenSnapshot)
+      applyTransitionReset(pendingTransition, response.tick, frozenSnapshot)
+      if (disposed || state.runId !== response.runId || state.transitionRequestId !== response.requestId) return
       if (response.events.length > 0) {
         const batch = applyEventBatch(state.events, response.events)
         setState({
           events: batch.events,
+          goalCrossings: batch.goalCrossings,
           lastEventSequence: batch.lastSequence,
           eventHistoryTruncated: batch.truncated,
           droppedEventCount: batch.droppedCount,
@@ -628,7 +695,8 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       return
     }
 
-    if (pendingTransition !== null && response.runId !== pendingTransition.targetRunId) {
+    if ((pendingTransition && (!pendingTransition.applied || response.runId !== pendingTransition.targetRunId))
+        || (response.requestId !== null && response.requestId < lastTransitionId)) {
       setState({ staleFramesDropped: state.staleFramesDropped + 1 })
       return
     }
@@ -639,6 +707,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     }
 
     const frozenSnapshot = freezeValue(response.snapshot)
+    if (response.requestId !== null) pending.get(response.requestId)?.onStepFrame?.(frozenSnapshot)
     const batch = applyEventBatch(state.events, response.events)
     const ended = frozenSnapshot.status === 'ended'
     const nextPaused = ended ? true : state.paused
@@ -646,12 +715,16 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       ? 'ended'
       : (nextPaused ? 'paused' : 'running')
     const nextLag = ended
-      ? clearLagAnchor(false)
+      ? clearLagAnchor(false, response.tick)
       : computeWallLag(nowMs, response.tick, state.lag)
     const lagChanged = nextLag !== state.lag
     const storedLag = nextLag.observedTick === response.tick
       ? nextLag
-      : Object.freeze({ ...nextLag, observedTick: response.tick })
+      : Object.freeze({
+        ...nextLag,
+        observedTick: response.tick,
+        expectedTick: nextPaused ? response.tick : nextLag.expectedTick,
+      })
 
     setState({
       tick: response.tick,
@@ -659,6 +732,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       status: nextStatus,
       snapshot: frozenSnapshot,
       events: batch.events,
+      goalCrossings: batch.goalCrossings,
       lastEventSequence: batch.lastSequence,
       eventHistoryTruncated: batch.truncated,
       droppedEventCount: batch.droppedCount,
@@ -667,27 +741,50 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     })
 
     if (lagChanged) notifyLag(state.lag)
-    if (batch.accepted.length > 0) {
+    if (batch.accepted.length > 0 && !disposed && state.runId === response.runId) {
       for (const listener of eventListeners) listener(batch.accepted, frozenSnapshot)
     }
   }
 
   function handleAck(response: Extract<WorkerResponse, { type: 'ack' }>): void {
     const entry = pending.get(response.requestId)
-    if (!entry) return
+    if (!entry || entry.kind === 'dispatch' || entry.kind === 'serialize') return
+    const expectedRunId = pendingTransition?.requestId === response.requestId
+      ? pendingTransition.targetRunId : entry.runId
+    if (response.runId !== expectedRunId) return
     pending.delete(response.requestId)
 
     if (pendingTransition?.requestId === response.requestId) {
       const transition = pendingTransition
+      // The transition acknowledgement is a FIFO barrier, including when
+      // a synchronous reset prevented the old run from sending its last ack.
+      superseded.clear()
       pendingTransition = null
       if (!transition.applied) {
-        applyTransitionReset(response.runId, response.tick, null)
+        applyTransitionReset(transition, response.tick, null)
       } else {
         setState({})
       }
       entry.resolve(response)
       return
     }
+
+    if (state.runId !== null && response.runId !== state.runId) {
+      setState({})
+      entry.reject(new SimulationClientError('staleRun', 'Run was replaced'))
+      return
+    }
+
+    const playback = entry.kind === 'pause' || entry.kind === 'resume'
+    if ((playback && response.requestId < lastPlaybackAck)
+        || (entry.kind === 'speed' && response.requestId < lastSpeedAck)) {
+      setState({})
+      entry.resolve(response)
+      return
+    }
+    if (playback) lastPlaybackAck = response.requestId
+    if (entry.kind === 'speed') lastSpeedAck = response.requestId
+    if (entry.kind === 'step' && state.snapshot?.tick === response.tick) entry.onStepFrame?.(state.snapshot)
 
     if (entry.kind === 'pause') {
       const nextLag = clearLagAnchor(false)
@@ -698,14 +795,22 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
         const nextLag = clearLagAnchor(false)
         setState({ paused: true, status: 'ended', lag: nextLag })
       } else {
+        if (lagAnchorMs === null) {
+          lagAnchorTick = Math.max(response.tick, state.tick)
+          lagAnchorMs = clock.now()
+        }
         setState({ paused: false, status: 'running' })
-        setLagAnchor(clock.now(), response.tick)
+        scheduleLagPoll()
       }
     } else if (entry.kind === 'speed') {
-      setState(entry.speed !== undefined ? { speed: entry.speed } : {})
-      if (!state.paused && state.status === 'running') {
-        setLagAnchor(clock.now(), state.tick)
+      if (lagAnchorMs !== null) {
+        // Like the scheduler, accrue whole and fractional progress at the
+        // previous speed before switching the rate for future intervals.
+        const now = clock.now()
+        lagAnchorTick = Math.max(response.tick, projectedTick(now))
+        lagAnchorMs = now
       }
+      setState(entry.speed !== undefined ? { speed: entry.speed } : {})
     } else {
       setState({})
     }
@@ -716,6 +821,8 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   function handleErrorResponse(response: Extract<WorkerResponse, { type: 'error' }>): void {
     const nowMs = clock.now()
     const entry = pending.get(response.requestId)
+    if (entry && response.runId !== entry.runId
+      && (pendingTransition?.requestId !== entry.requestId || response.runId !== pendingTransition.targetRunId)) return
     if (entry) {
       pending.delete(response.requestId)
       if (pendingTransition?.requestId === response.requestId) {
@@ -729,28 +836,59 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       }
     }
 
+    const expectedRunId = pendingTransition !== null ? pendingTransition.targetRunId : state.runId
     const isStaleUnsolicited = !entry
-      && state.runId !== null
-      && response.runId !== state.runId
+      && expectedRunId !== null
+      && response.runId !== expectedRunId
       && response.runId !== FALLBACK_RUN_ID
     if (isStaleUnsolicited) return
 
     if (isLagErrorPath(response.path)) {
+      lagReportsReceived++
       const parsed = parseLagMessage(response.message)
-      if (parsed && parsed.droppedTicks > 0 && lagAnchorMs !== null) {
-        lagAnchorTick -= parsed.droppedTicks
+      const reportedDropped = parsed?.droppedTicks ?? 0
+      if (reportedDropped > 0) droppedDebtReports++
+      else slowWorkReports++
+
+      if (reportedDropped > 0 && lagAnchorMs !== null) {
+        // A pause/resume may have already rebased this clock during delivery.
+        // Never subtract time from before the new anchor.
+        lagAnchorTick -= Math.min(reportedDropped, Math.max(0, projectedTick(nowMs) - response.tick))
       }
-      const nextLag: LagState = Object.freeze({
-        isLagging: true,
-        backlogTicks: parsed?.backlogTicks ?? Math.max(state.lag.backlogTicks, 1),
-        droppedTicks: parsed?.droppedTicks ?? state.lag.droppedTicks,
-        totalDroppedTicks: state.lag.totalDroppedTicks + (parsed?.droppedTicks ?? 0),
-        behindMs: parsed?.behindMs ?? state.lag.behindMs,
+      const cooldownExpired = state.lag.lastReportAtMs === null
+        || nowMs < state.lag.lastReportAtMs
+        || nowMs - state.lag.lastReportAtMs >= lagClearCooldownMs
+      const preservePriorDrop = reportedDropped === 0 && !cooldownExpired && state.lag.droppedTicks > 0
+      const activeRun = !state.paused && state.status === 'running'
+      // The worker's backlog sample precedes catch-up, but its tick is
+      // post-turn. Only the rebased clock tells us what is still due.
+      const observedTick = Math.max(state.tick, response.tick)
+      const expectedTick = Math.max(observedTick, Math.floor(projectedTick(nowMs) + 1e-9))
+      const reportedLag: LagState = {
+        isLagging: activeRun,
+        backlogTicks: expectedTick - observedTick,
+        droppedTicks: preservePriorDrop
+          ? state.lag.droppedTicks
+          : (parsed?.droppedTicks ?? state.lag.droppedTicks),
+        totalDroppedTicks: state.lag.totalDroppedTicks + reportedDropped,
+        behindMs: preservePriorDrop
+          ? Math.max(state.lag.behindMs, parsed?.behindMs ?? 0)
+          : (parsed?.behindMs ?? state.lag.behindMs),
         maxCatchUpTicks: parsed?.maxCatchUpTicks ?? state.lag.maxCatchUpTicks,
-        expectedTick: Math.max(state.lag.expectedTick, response.tick + (parsed?.backlogTicks ?? 0)),
-        observedTick: response.tick,
-        lastReportAtMs: nowMs,
-        lastMessage: response.message,
+        expectedTick,
+        observedTick,
+        lastReportAtMs: preservePriorDrop ? state.lag.lastReportAtMs : nowMs,
+        lastMessage: preservePriorDrop ? state.lag.lastMessage : response.message,
+      }
+      // The last scheduling report can follow the terminal frame. Count
+      // its discarded intervals without reviving a stopped pacing clock.
+      const nextLag: LagState = Object.freeze(activeRun ? reportedLag : {
+        ...reportedLag,
+        backlogTicks: 0,
+        droppedTicks: 0,
+        behindMs: 0,
+        expectedTick: state.tick,
+        observedTick: state.tick,
       })
       const failure: WorkerFailure = {
         source: 'lag',
@@ -817,7 +955,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   }
 
   function handleTransportMessage(data: unknown): void {
-    if (disposed) return
+    if (disposed || transportFailure !== null) return
     let response: WorkerResponse
     try {
       response = parseWorkerResponse(data)
@@ -836,6 +974,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       return
     }
 
+    if (response.type !== 'frame' && superseded.delete(response.requestId)) return
     switch (response.type) {
       case 'frame':
         handleFrame(response)
@@ -846,7 +985,8 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       case 'queued':
       case 'replay': {
         const entry = pending.get(response.requestId)
-        if (!entry) return
+        if (!entry || entry.runId !== response.runId) return
+        if (entry.kind !== (response.type === 'queued' ? 'dispatch' : 'serialize')) return
         pending.delete(response.requestId)
         setState({})
         entry.resolve(response)
@@ -859,8 +999,9 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   }
 
   function handleTransportError(error: { message: string }): void {
-    if (disposed) return
+    if (disposed || transportFailure !== null) return
     const message = error.message.trim() || 'Worker runtime error'
+    transportFailure = message
     const nextLag = clearLagAnchor(false)
     const failure: WorkerFailure = {
       source: 'worker',
@@ -872,6 +1013,9 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       message,
       receivedAtMs: clock.now(),
     }
+    superseded.clear()
+    cancelPending(message, 'workerError')
+    releaseTransport()
     setState({
       paused: true,
       status: 'error',
@@ -879,12 +1023,13 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
       errors: appendBounded(state.errors, Object.freeze(failure), maxErrors),
     })
     notifyError(failure)
-    cancelPending(message, 'workerError')
   }
 
   function handleTransportMessageError(): void {
-    if (disposed) return
+    if (disposed || transportFailure !== null) return
     const message = 'Could not deserialize message from simulation worker'
+    superseded.clear()
+    cancelPending(message, 'messageError')
     recordFailure({
       source: 'transport',
       runId: state.runId,
@@ -901,8 +1046,18 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   const unsubError = transport.onError(handleTransportError)
   const unsubMessageError = transport.onMessageError?.(handleTransportMessageError) ?? (() => {})
 
+  function releaseTransport(): void {
+    unsubMessage()
+    unsubError()
+    unsubMessageError()
+    transport.terminate()
+  }
+
   function requireActiveRunId(): RunId {
     assertNotDisposed()
+    if (pendingTransition && !pendingTransition.applied) {
+      throw new SimulationClientError('conflict', 'Run transition in progress')
+    }
     if (!state.runId) {
       throw new SimulationClientError('conflict', 'No active run; start or restore first', {
         path: ['runId'],
@@ -914,7 +1069,7 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   function measureLag(nowMs?: number): LagState {
     if (disposed) return state.lag
     const current = nowMs ?? clock.now()
-    const nextLag = computeWallLag(current, state.tick, state.lag)
+    const nextLag = computeWallLag(current, state.tick, state.lag, true)
     if (nextLag !== state.lag) {
       setState({ lag: nextLag })
       notifyLag(nextLag)
@@ -965,10 +1120,18 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
         previousStatus: state.status,
       },
     )
+    const checkCurrent = () => {
+      assertNotDisposed()
+      if (lastTransitionId !== requestId || state.runId !== runId) {
+        throw new SimulationClientError('staleRun', 'Start was superseded by another run')
+      }
+    }
     if (startOptions?.speed !== undefined) {
+      checkCurrent()
       await setSpeed(startOptions.speed)
     }
     if (startOptions?.autoResume === true) {
+      checkCurrent()
       await resume()
     }
     return runId
@@ -1055,13 +1218,14 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
   async function step(): Promise<Snapshot | null> {
     const runId = requireActiveRunId()
     const requestId = allocateRequestId()
+    let snapshot: Snapshot | null = null
     await sendRequest({
       protocolVersion: PROTOCOL_VERSION,
       requestId,
       runId,
       type: 'step',
-    })
-    return state.snapshot
+    }, undefined, frame => { snapshot = frame })
+    return snapshot
   }
 
   async function serialize(): Promise<Replay> {
@@ -1083,31 +1247,57 @@ export function createSimulationClient(options: SimulationClientOptions): Simula
     return reply.replay
   }
 
+  function getDiagnostics(): SimulationClientDiagnostics {
+    return Object.freeze({
+      seenRunIdsSize: seenRunIds.size,
+      maxSeenRunIds: MAX_SEEN_RUN_IDS,
+      retainedEvents: state.events.length,
+      retainedRejections: state.rejections.length,
+      retainedErrors: state.errors.length,
+      pendingRequests: pending.size,
+      emptyEventBatchesSkipped,
+      lagReportsReceived,
+      droppedDebtReports,
+      slowWorkReports,
+      staleFramesDropped: state.staleFramesDropped,
+      outOfOrderEventsDropped: state.outOfOrderEventsDropped,
+    })
+  }
+
   function dispose(): void {
     if (disposed) return
     disposed = true
     stopLagPolling()
-    unsubMessage()
-    unsubError()
-    unsubMessageError()
-    transport.terminate()
-    cancelPending('Simulation client was disposed', 'terminated')
-    pendingTransition = null
-    lagAnchorMs = null
-    setState({
-      disposed: true,
-      paused: true,
-      status: 'disposed',
-    })
-    stateListeners.clear()
-    eventListeners.clear()
-    rejectionListeners.clear()
-    errorListeners.clear()
-    lagListeners.clear()
+    try {
+      if (transportFailure === null) releaseTransport()
+    } finally {
+      superseded.clear()
+      cancelPending('Simulation client was disposed', 'terminated')
+      pendingTransition = null
+      lagAnchorMs = null
+      seenRunIds.clear()
+      setState({
+        disposed: true,
+        snapshot: null,
+        events: Object.freeze([]),
+        goalCrossings: Object.freeze([]),
+        rejections: Object.freeze([]),
+        errors: Object.freeze([]),
+        lag: initialLag(defaultMaxCatchUpTicks),
+        paused: true,
+        status: 'disposed',
+      })
+      stateListeners.clear()
+      eventListeners.clear()
+      rejectionListeners.clear()
+      errorListeners.clear()
+      lagListeners.clear()
+    }
   }
 
   return {
     getState: () => state,
+    getDiagnostics,
     subscribe(listener) {
       if (disposed) return () => {}
       stateListeners.add(listener)

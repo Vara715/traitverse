@@ -18,6 +18,7 @@ export type {
   CommandRejection,
   LagState,
   SimulationClient,
+  SimulationClientDiagnostics,
   SimulationClientOptions,
   SimulationClientState,
   SimulationStatus,

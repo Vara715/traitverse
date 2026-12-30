@@ -32,10 +32,12 @@ export function createDirectTransport(
       runtime.handleMessage(message)
     },
     onMessage(listener) {
+      if (terminated) return () => {}
       messageListeners.add(listener)
       return () => { messageListeners.delete(listener) }
     },
     onError(listener) {
+      if (terminated) return () => {}
       errorListeners.add(listener)
       return () => { errorListeners.delete(listener) }
     },
@@ -58,7 +60,9 @@ export function createDirectTransport(
 export interface HeadlessSimulationClientOptions
   extends Omit<SimulationClientOptions, 'transport'> {
   readonly maxCatchUpTicks?: number | undefined
+  readonly maxTurnDurationMs?: number | undefined
   readonly lagReportIntervalMs?: number | undefined
+  readonly telemetryIntervalMs?: number | undefined
   readonly onWorkerLag?: ((report: LagReport) => void) | undefined
 }
 
@@ -75,8 +79,11 @@ export function createHeadlessSimulationClient(
 ): HeadlessSimulationClient {
   const transport = createDirectTransport({
     clock: options?.clock,
+    thinFrames: options?.thinFrames,
     maxCatchUpTicks: options?.maxCatchUpTicks,
+    maxTurnDurationMs: options?.maxTurnDurationMs,
     lagReportIntervalMs: options?.lagReportIntervalMs,
+    telemetryIntervalMs: options?.telemetryIntervalMs,
     onLag: options?.onWorkerLag,
   })
   const client = createSimulationClient({
