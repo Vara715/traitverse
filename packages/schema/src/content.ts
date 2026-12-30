@@ -91,6 +91,27 @@ const configuration = z.object({
   for (const key of Object.keys(config.runtime?.capabilitiesByCharacterId ?? {})) {
     reference(characters, key, ['runtime', 'capabilitiesByCharacterId', key])
   }
+  const features = config.runtime?.v3
+  if (features) {
+    const root = ['runtime', 'v3']
+    features.traits?.forEach((row, i) => reference(traits, row.traitId, [...root, 'traits', i, 'traitId']))
+    features.worldActions?.forEach((row, i) => {
+      const path = [...root, 'worldActions', i]
+      reference(actions, row.actionId, [...path, 'actionId'])
+      reference(objects, row.targetObjectId, [...path, 'targetObjectId'])
+      if (!config.scenario.objects.find(o => o.id === row.targetObjectId)?.actionIds.includes(row.actionId)) {
+        issue(ctx, path, 'Target must offer the declared action')
+      }
+    })
+    const entrants = features.tournament?.previous?.entrants
+    const path = [...root, 'tournament', 'previous', 'entrants']
+    if (entrants && entrants.length !== characters.size) issue(ctx, path, 'Carryover must match the roster')
+    entrants?.forEach((row, i) => {
+      reference(characters, row.templateId, [...path, i, 'templateId'])
+      row.traits.forEach((t, j) => reference(traits, t.traitId, [...path, i, 'traits', j, 'traitId']))
+      row.learning.forEach((a, j) => reference(actions, a.actionId, [...path, i, 'learning', j, 'actionId']))
+    })
+  }
   const rules = config.runtime?.ruleset
   if (rules) {
     const end = rules.endConditions
