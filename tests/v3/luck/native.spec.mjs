@@ -6,12 +6,12 @@ import { classify, UncertaintyTimeline } from '../../../packages/core/src/uncert
 
 const agentId = 'agent:ada'
 const cases = [
-  ['gate', true, 'temporaryRoute', 'environment'],
-  ['wall', true, 'obstacleVariation', 'environment'],
-  ['resource', false, 'resourceChange', 'environment'],
-  ['checkpoint', false, 'discovery', 'opportunity'],
-  ['puzzle', false, 'interactionOpportunity', 'opportunity'],
-  ['rest', true, 'minorSetback', 'setback'],
+  ['gate', true, 'temporaryRoute', 'environmental'],
+  ['wall', true, 'obstacleVariation', 'environmental'],
+  ['resource', false, 'resourceChange', 'environmental'],
+  ['checkpoint', false, 'discovery', 'environmental'],
+  ['puzzle', false, 'interactionOpportunity', 'environmental'],
+  ['rest', true, 'minorSetback', 'environmental'],
 ]
 const custom = {
   mode: 'custom', probabilities: Object.fromEntries(cases.map(([, , kind]) => [kind, 1])),
@@ -26,17 +26,20 @@ function fixture(settings, [kind, active] = cases[0], variability = 1, seed = 1)
   const events = []
   const world = {
     objects,
-    occupied: () => false,
+    focus: new Map([[agentId, 0.5], ['agent:sol', 0.5]]),
+    changeFocus(ids, effect) {
+      for (const id of ids) this.focus.set(id, this.focus.get(id) + effect.delta)
+    },
     candidates() {
       const object = objects.get('site')
-      return [{ object, kind: classify(object), agentId }]
+      return [{ object, kind: classify(object), agentId, recipients: [] }]
     },
     draw: () => stream.next(),
     commit(effect) {
       assert.equal(effect.op, 'setObjectActive')
       const next = { ...objects.get(effect.objectId), active: effect.value }
       objects.set(effect.objectId, next)
-      return next
+      return { object: next, separations: [] }
     },
   }
   function step(tick) {
@@ -61,7 +64,7 @@ test('seed 1 fixes the first draw that passes each mode and its expiry', () => {
   }
 })
 
-test('six world effects in three categories reverse exactly, then respect cooldown', () => {
+test('six environmental changes reverse exactly, then respect cooldown', () => {
   for (const row of cases) {
     const [, active, kind, category] = row
     const f = fixture(custom, row)
@@ -75,7 +78,25 @@ test('six world effects in three categories reverse exactly, then respect cooldo
   }
 })
 
-test('no draw on zero controls, empty eligibility, or while a closure is blocked', () => {
+test('personal and shared changes are scoped, reversible and leave the site alone', () => {
+  for (const recipients of [[agentId], [agentId, 'agent:sol']]) {
+    const f = fixture(custom, ['checkpoint', true])
+    const site = f.world.objects.get('site')
+    f.world.candidates = () => [{ object: site, kind: 'discovery', agentId, recipients }]
+    const event = f.step(1)
+    assert.equal(event.category, recipients.length === 1 ? 'personal' : 'shared')
+    assert.deepEqual(event.recipients, recipients)
+    assert.deepEqual(event.effect, { op: 'changeStat', stat: 'focus', delta: 0.09375 })
+    assert.equal(f.world.focus.get(agentId), 0.59375)
+    assert.equal(f.world.focus.get('agent:sol'), recipients.length === 1 ? 0.5 : 0.59375)
+    assert.equal(f.world.objects.get('site'), site)
+    assert.equal(f.step(5).effect.delta, -0.09375)
+    assert.deepEqual([...f.world.focus.values()], [0.5, 0.5])
+    assert.equal(f.world.objects.get('site'), site)
+  }
+})
+
+test('no draw on zero controls, empty eligibility, expiry, or cooldown', () => {
   for (const f of [fixture({ ...custom, severity: 0 }), fixture(custom, cases[0], 0),
     fixture({ ...custom, probabilities: { ...custom.probabilities, temporaryRoute: 0 } })]) {
     assert.equal(f.step(1), null)
@@ -84,12 +105,11 @@ test('no draw on zero controls, empty eligibility, or while a closure is blocked
   const f = fixture(custom)
   f.step(1)
   const word = f.stream.serialize()
-  f.world.occupied = () => true
-  assert.equal(f.step(5).phase, 'deferred')
-  assert.equal(f.step(7), null)
   assert.equal(f.world.objects.get('site').active, false)
-  f.world.occupied = () => false
-  assert.equal(f.step(8).phase, 'expired')
+  assert.equal(f.step(5).phase, 'expired')
+  assert.equal(f.world.objects.get('site').active, true)
+  assert.equal(f.step(7), null)
+  assert.equal(f.step(8), null)
   assert.equal(f.stream.serialize(), word)
   f.world.candidates = () => []
   assert.equal(f.step(19), null)

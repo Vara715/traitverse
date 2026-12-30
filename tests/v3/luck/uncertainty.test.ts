@@ -203,4 +203,152 @@ describe('deterministic uncertainty records', () => {
     expect(sampleUncertainty(context, { stream: 'perception', draw: 0.8 })).toBeNull()
     expect(() => sampleUncertainty(context, { stream: 'world', draw: NaN })).toThrow()
   })
+
+  it('applies opt-in individual modifiers in simulation without bypassing caps', () => {
+    const entries = [{ agentId: 'agent:ada' as const, adjustment: 0.5 }]
+    const base = scenario('gate', true)
+    const scaled = parseConfiguration({ ...base, runtime: { ...base.runtime,
+      v3: { ...base.runtime!.v3, uncertainty: { ...controls, environmentVariability: 0.8 } } } })
+    const disabledMod = start(scaled, { ...custom, individualModifiers: { enabled: false, entries } })
+    const enabledMod = start(scaled, { ...custom, individualModifiers: { enabled: true, entries } })
+    expect(advance(disabledMod, 1)).toMatchObject([{ probability: 0.8, kind: 'temporaryRoute' }])
+    expect(advance(enabledMod, 1)).toMatchObject([{ probability: 1, kind: 'temporaryRoute' }])
+
+    const setbackBase = contactScenario('rest', false)
+    const setbackCfg = parseConfiguration({ ...setbackBase, runtime: { ...setbackBase.runtime,
+      v3: { ...setbackBase.runtime!.v3, uncertainty: { ...controls, environmentVariability: 0.8 } } } })
+    const offSetback = start(setbackCfg, { ...custom, individualModifiers: { enabled: false, entries } })
+    const onSetback = start(setbackCfg, { ...custom, individualModifiers: { enabled: true, entries } })
+    expect(advance(offSetback, 1)).toMatchObject([{ probability: 0.8, kind: 'minorSetback', category: 'personal' }])
+    expect(advance(onSetback, 1)).toMatchObject([{ probability: 0.4, kind: 'minorSetback', category: 'personal' }])
+  })
+})
+
+function contactScenario(kind: 'checkpoint' | 'rest', together: boolean) {
+  const base = scenario(kind)
+  const challenge = defineAction('wait', { id: 'concentrate', precondition: {
+    op: 'compareStat', stat: 'focus', cmp: 'gt', value: 0.55,
+  } })
+  return parseConfiguration({
+    ...base, characters: course.characters.slice(0, 3),
+    runtime: { ...base.runtime, v3: { ...base.runtime!.v3, experiments: { uncertainty: true, transientStates: true } } },
+    actions: [...base.actions, challenge.definition],
+    scenario: { ...base.scenario,
+      starts: [...base.scenario.starts, { templateId: 'mira', position: { x: together ? 16 : 30, y: 12 } }],
+      objects: base.scenario.objects.map(o => o.id === 'site' ? { ...o, position: { x: 10, y: 10 }, width: 8 } : o),
+    },
+  })
+}
+
+describe('local uncertainty scopes', () => {
+  it.each([false, true])('applies a discovery only to observers in contact, together=%s', together => {
+    const config = contactScenario('checkpoint', together)
+    const sim = start(config)
+    const recipients = together ? ['agent:ada', 'agent:mira'] : ['agent:ada']
+    const prefix = advance(sim, 4)
+    expect(prefix).toMatchObject([{ tick: 1, category: together ? 'shared' : 'personal', recipients,
+      kind: 'discovery', expiresAt: 9, effect: { op: 'changeStat', stat: 'focus', delta: 0.09375 } }])
+    expect(EffectSchema.parse(prefix[0]!.effect)).toEqual(prefix[0]!.effect)
+    const snapshot = sim.snapshot()
+    expect(snapshot.objects).toEqual(start(config, { mode: 'disabled' }).snapshot().objects)
+    expect(sim.mapRevision).toBe(0)
+    for (const agent of snapshot.agents) {
+      const participant = recipients.includes(agent.id)
+      const focus = snapshot.v3!.agents.find(view => view.agentId === agent.id)!.transientStates!.focus
+      expect(focus).toBe(participant ? 0.59375 : 0.5)
+      expect(agent.lastDecision!.alternatives).toContainEqual(expect.objectContaining({
+        actionId: 'concentrate', feasible: participant,
+      }))
+      expect(agent.lastDecision!.observations.some(o => o.subject === 'object:site' && o.source.type === 'sight'))
+        .toBe(agent.id !== 'agent:sol')
+    }
+    const resumed = start()
+    resumed.restore(JSON.stringify(sim.serialize()))
+    const tail = advance(sim, 5)
+    expect(tail).toMatchObject([{ phase: 'expired', tick: 9, recipients, effect: { delta: -0.09375 } }])
+    expect(advance(resumed, 5)).toEqual(tail)
+    expect(resumed.serialize()).toEqual(sim.serialize())
+    expect(sim.snapshot().v3!.agents.map(a => a.transientStates!.focus)).toEqual([0.5, 0.5, 0.5])
+    const next = advance(sim, 10)
+    expect(next).toMatchObject([{ tick: 19, category: together ? 'shared' : 'personal' }])
+    expect(advance(resumed, 10)).toEqual(next)
+  })
+
+  it('caps a personal setback, keeps the site available and excludes outcome-dependent focus', () => {
+    const config = contactScenario('rest', false)
+    const sim = start(config, { ...custom, durationTicks: 1800 })
+    expect(advance(sim, 1)).toMatchObject([{ category: 'personal', kind: 'minorSetback',
+      recipients: ['agent:ada'], expiresAt: 61, effect: { op: 'changeStat', stat: 'focus', delta: -0.09375 } }])
+    expect(sim.snapshot().v3!.agents.map(a => a.transientStates!.focus)).toEqual([0.40625, 0.5, 0.5])
+    expect(sim.snapshot().objects.find(o => o.id === 'object:site')!.active).toBe(true)
+    expect(advance(sim, 60)).toMatchObject([{ tick: 61, phase: 'expired' }])
+    expect(sim.snapshot().v3!.agents.map(a => a.transientStates!.focus)).toEqual([0.5, 0.5, 0.5])
+    const objective = { id: 'finish', name: 'Finish', completeWhen: {
+      op: 'not', child: { op: 'compareStat', stat: 'focus', cmp: 'gte', value: 0.5 },
+    } }
+    const protectedRun = start(parseConfiguration({ ...config, scenario: { ...config.scenario, objectives: [objective] } }))
+    expect(advance(protectedRun, 1)).toEqual([])
+    expect(protectedRun.snapshot().agents.every(a => a.result.status === 'active')).toBe(true)
+  })
+})
+
+describe('barrier deadlines', () => {
+  it.each(['gate', 'wall'] as const)('closes a %s under a stationary occupant and resumes generation', kind => {
+    const base = scenario(kind)
+    // One non-interruptible movement, then no remaining energy. Ada stops inside
+    // the temporarily passable rectangle well before its restoration deadline.
+    const config = parseConfiguration({
+      ...base, actions: [defineAction('navigate', { energyCost: 1, durationTicks: 18, interruptible: false }).definition],
+      scenario: { ...base.scenario, objects: [...base.scenario.objects,
+        { ...base.scenario.objects[0], id: 'marker', kind: 'checkpoint', position: { x: 40, y: 10 } }] },
+    })
+    const sim = start(config, { ...custom, durationTicks: 60 })
+    expect(advance(sim, 30)).toMatchObject([{ tick: 1, phase: 'started', expiresAt: 61, category: 'environmental' }])
+    const occupant = sim.snapshot().agents[0]!
+    expect(occupant.position.x).toBeGreaterThan(23)
+    expect(occupant.position.x).toBeLessThan(31)
+    const resumed = start()
+    resumed.restore(JSON.stringify(sim.serialize()))
+    expect(advance(sim, 30)).toEqual([])
+    expect(sim.snapshot().agents[0]!.position).toEqual(occupant.position)
+    const words = sim.serialize().simulation.streams
+    const expired = advance(sim, 1)
+    expect(expired).toMatchObject([{ tick: 61, phase: 'expired', effect: { value: true },
+      separations: [{ agentId: occupant.id, from: occupant.position }] }])
+    expect(sim.serialize().simulation.streams).toEqual(words)
+    const closed = sim.snapshot()
+    expect(closed.objects.find(o => o.id === 'object:site')!.active).toBe(true)
+    const { x, y } = closed.agents[0]!.position
+    expect(Math.hypot(Math.max(25 - x, x - 29, 0), Math.max(10 - y, y - 14, 0))).toBeGreaterThan(occupant.radius)
+    expect(closed.agents[0]!.position).toEqual(expired[0]!.separations[0]!.to)
+    const subsequent = advance(sim, 12)
+    expect(subsequent).toMatchObject([{ phase: 'started', tick: 73 }])
+    expect(advance(resumed, 43)).toEqual([...expired, ...subsequent])
+    expect(resumed.serialize()).toEqual(sim.serialize())
+  })
+
+  it('rejects edits obstructing a reserved barrier exit corridor while keeping expiry safe', () => {
+    const base = scenario('gate')
+    const config = parseConfiguration({
+      ...base, actions: [defineAction('navigate', { energyCost: 1, durationTicks: 18, interruptible: false }).definition],
+      scenario: { ...base.scenario, objects: [...base.scenario.objects,
+        { ...base.scenario.objects[0], id: 'marker', kind: 'checkpoint', position: { x: 40, y: 10 } }] },
+    })
+    const sim = start(config, { ...custom, durationTicks: 60 })
+    expect(advance(sim, 30)).toMatchObject([{ tick: 1, phase: 'started', expiresAt: 61, category: 'environmental' }])
+    const occupant = sim.snapshot().agents[0]!
+    // Thin wall strictly between the gate's right face (x=29) and the right exit center (x=33+eps).
+    sim.dispatch({ runId, tick: 31, sequence: 1, command: { type: 'addObject', object: {
+      id: 'plug', kind: 'wall', active: true, position: { x: 29.5, y: 10 }, width: 1, height: 4, actionIds: [],
+    } } })
+    sim.step()
+    expect(sim.events()).toContainEqual(expect.objectContaining({
+      type: 'commandRejected', commandSequence: 1, reason: 'Object obstructs a temporary barrier exit',
+    }))
+    expect(sim.snapshot().objects.some(o => o.id === 'object:plug')).toBe(false)
+    expect(advance(sim, 29)).toEqual([])
+    expect(advance(sim, 1)).toMatchObject([{ tick: 61, phase: 'expired', effect: { value: true },
+      separations: [{ agentId: occupant.id, from: occupant.position }] }])
+    expect(sim.snapshot().objects.find(o => o.id === 'object:site')!.active).toBe(true)
+  })
 })

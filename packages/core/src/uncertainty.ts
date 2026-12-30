@@ -55,7 +55,10 @@ class Session {
     if (run.ended) return
     const stopping = run.objectives.rules.endConditions.allowManualStop &&
       run.pending.some(c => c.command.type === 'stop')
-    if (!stopping) this.emit(this.timeline.advance(run.tick + 1, DECISION_INTERVAL, this.world))
+    if (!stopping) {
+      this.emit(this.timeline.advance(run.tick + 1, DECISION_INTERVAL, this.world))
+      if (run.pending.length) this.world.protectExits()
+    }
     run.step()
     this.emit(this.timeline.settle(run.tick, run.objects, run.ended))
   }
