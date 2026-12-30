@@ -184,12 +184,13 @@ export function buildMessageWorldView(
   actors: readonly Actor[],
   objects: readonly WorldObject[],
   requireLos = false,
+  isActive: (actor: Actor) => boolean = (actor) => actor.result.status === 'active',
 ): MessageWorldView {
   const positions = new Map<AgentId, { x: number; y: number }>()
   const activeAgents = new Set<AgentId>()
   for (const actor of actors) {
     positions.set(actor.id, { x: actor.position.x, y: actor.position.y })
-    if (actor.result.status === 'active') activeAgents.add(actor.id)
+    if (isActive(actor)) activeAgents.add(actor.id)
   }
   const obstacles = requireLos ? objects.filter(solid) : []
   return {

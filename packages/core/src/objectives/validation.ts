@@ -299,6 +299,33 @@ export function validateObjectiveEventLog(events: readonly ObjectiveEvent[]): Ev
     } else {
       lastSequence = event.sequence
     }
+    if (event.type === 'objectiveProgress') {
+      if (!Number.isFinite(event.progress) || event.progress < 0 || event.progress > 1) {
+        issues.push({ path: [i, 'progress'], message: `Invalid progress ${event.progress}` })
+      }
+      if (!Number.isFinite(event.delta)) {
+        issues.push({ path: [i, 'delta'], message: `Invalid progress delta ${event.delta}` })
+      }
+    } else if (event.type === 'scoreAwarded') {
+      if (!Number.isFinite(event.delta)) {
+        issues.push({ path: [i, 'delta'], message: `Invalid score delta ${event.delta}` })
+      }
+      if (!Number.isFinite(event.totalScore)) {
+        issues.push({ path: [i, 'totalScore'], message: `Invalid totalScore ${event.totalScore}` })
+      }
+    } else if (event.type === 'objectiveCompleted') {
+      if (!Number.isFinite(event.points) || event.points < 0) {
+        issues.push({ path: [i, 'points'], message: `Invalid objective points ${event.points}` })
+      }
+    } else if (event.type === 'teamObjectiveCompleted') {
+      if (!Number.isFinite(event.points) || event.points < 0) {
+        issues.push({ path: [i, 'points'], message: `Invalid team objective points ${event.points}` })
+      }
+    } else if (event.type === 'participantRecovered') {
+      if (!Number.isInteger(event.recoveryCount) || event.recoveryCount < 0) {
+        issues.push({ path: [i, 'recoveryCount'], message: `Invalid recoveryCount ${event.recoveryCount}` })
+      }
+    }
     if (endedAtIndex !== null) {
       issues.push({ path: [i], message: `Event recorded after terminal 'ended' event at index ${endedAtIndex}` })
     }

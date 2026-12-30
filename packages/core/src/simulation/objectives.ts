@@ -1,6 +1,6 @@
 import type { Configuration, Predicate, RunId, WorldObject } from '@traitverse/schema/index'
 import { LIMITS } from '@traitverse/schema/shared'
-import { createObjectiveState, evaluateObjectivesTick, DEFAULT_END_CONDITIONS, DEFAULT_RECOVERY_POLICY } from '../objectives'
+import { buildRankingOptions, createObjectiveState, deriveRankings, evaluateObjectivesTick, DEFAULT_END_CONDITIONS, DEFAULT_RECOVERY_POLICY } from '../objectives'
 import { evaluateZoneInteractions } from '../interactions/evaluator'
 import { validateObjectiveRuleset } from '../objectives/validation'
 import type { ObjectiveRuntimeState, RankingReport, ObjectiveRuleset } from '../objectives'
@@ -25,7 +25,7 @@ export function scenarioRules({ scenario, runtime }: Configuration): ObjectiveRu
     recoveryPolicy: DEFAULT_RECOVERY_POLICY,
     objectives: scenario.objectives.map(o => {
       const terminal = !explicitFinish || o.id === 'finish'
-      return { ...o, terminal, required: terminal, mode: terminal ? 'completionOrder' : 'progress', points: 0,
+      return { ...o, terminal, required: o.id === 'finish', mode: terminal ? 'completionOrder' : 'progress', points: 0,
         repeatable: false, maxCompletionsPerParticipant: 1, cooldownTicks: 0, progressStages: [],
         teamRule: null, lastActiveRule: null, eliminationWhen: null }
     }) }
@@ -54,6 +54,11 @@ export class ScenarioObjectives {
       this.shared = createObjectiveState(id, this.rules, actors.map(a => ({ agentId: a.id, teamId: null })), {
         maxRecordedEvents: bounds?.enabled ? bounds.maxRecordedEvents : 4096,
       })
+      this.report = deriveRankings(
+        this.shared.recordedEvents,
+        [...this.shared.participants.values()].map(p => ({ agentId: p.agentId, teamId: p.teamId })),
+        buildRankingOptions(this.rules, id),
+      )
     }
     this.states = new Map(actors.map(actor => [actor.id,
       createObjectiveState(id, this.rules, [{ agentId: actor.id, teamId: null }])]))
@@ -63,13 +68,34 @@ export class ScenarioObjectives {
     return actor.result.status === 'active' && this.shared?.participants.get(actor.id)?.status !== 'eliminated'
   }
 
+  /** Project runtime status, elimination tick and recovery count into action/execution checks.
+   * Deliberately omits teamId here because V1 social coordination does not filter alliances by squad. */
+  actorView(actor: Actor) {
+    const base = actorState(actor)
+    const participant = this.shared?.participants.get(actor.id)
+    if (!participant) return base
+    return {
+      ...base,
+      status: participant.status,
+      eliminatedAtTick: participant.eliminatedAtTick,
+      recoveryCount: participant.recoveryCount,
+    }
+  }
+
   get endReason() {
     return this.shared?.endReason
   }
 
   // Evaluate the whole roster together so team aggregation, recovery windows and
   // last-active termination see one authoritative world at the same tick.
-  evaluateRoster(tick: number, actors: readonly Actor[], objects: Map<string, WorldObject>, stop = false) {
+  evaluateRoster(
+    tick: number,
+    actors: readonly Actor[],
+    objects: Map<string, WorldObject>,
+    stop = false,
+    forceTickLimit = false,
+    onObjectChanged?: () => void,
+  ) {
     const state = this.shared
     if (!state) return []
     const views = () => actors.map(actor => {
@@ -82,17 +108,29 @@ export class ScenarioObjectives {
     const zones = this.config.runtime?.extensions?.zoneRules.filter(z => z.kind !== 'recover' || policy.enabled)
     const changes = !stop && zones?.length ? evaluateZoneInteractions(zones.map(z => z.kind === 'recover' ? {
       ...z, maxRecoveries: Math.min(z.maxRecoveries, policy.maxRecoveriesPerParticipant),
-      recoveryWindowTicks: policy.windowTicks, recoveryCooldownTicks: Math.max(z.recoveryCooldownTicks, policy.cooldownTicks),
+      recoveryWindowTicks: policy.windowTicks === null
+        ? z.recoveryWindowTicks
+        : z.recoveryWindowTicks === null
+          ? policy.windowTicks
+          : Math.min(z.recoveryWindowTicks, policy.windowTicks),
+      recoveryCooldownTicks: Math.max(z.recoveryCooldownTicks, policy.cooldownTicks),
     } : z), world()) : undefined
     if (changes) {
       for (const actor of actors) actor.stats = changes.actorStats.get(actor.id) ?? actor.stats
       for (const update of changes.objectUpdates) {
         const object = objects.get(update.contentId)
-        if (object) objects.set(object.id, { ...object, active: update.active })
+        if (object && object.active !== update.active) {
+          objects.set(object.id, { ...object, active: update.active })
+          onObjectChanged?.()
+        }
       }
     }
-    const result = evaluateObjectivesTick(state, world(), this.rules, {
-      manualStop: stop, externalEliminations: changes?.eliminations, externalRecoveries: changes?.recoveries,
+    const rulesForTick = forceTickLimit && (this.rules.endConditions.tickLimit === null || this.rules.endConditions.tickLimit > tick)
+      ? { ...this.rules, endConditions: { ...this.rules.endConditions, tickLimit: tick } }
+      : this.rules
+    const result = evaluateObjectivesTick(state, world(), rulesForTick, {
+      manualStop: stop,
+      zoneTransitions: changes?.events.filter(event => event.type === 'zoneElimination' || event.type === 'zoneRecovery'),
     })
     this.shared = result.state
     this.report = result.report
@@ -102,6 +140,7 @@ export class ScenarioObjectives {
       if (p.status === 'eliminated') {
         actor.velocity = { x: 0, y: 0 }
         actor.route = null
+        actor.remaining = 0
       }
     }
     return result.schemaEvents.filter(event => event.type === 'goalCrossed')

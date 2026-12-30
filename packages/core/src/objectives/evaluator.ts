@@ -131,6 +131,39 @@ function getRequiredObjectiveIds(ruleset: ObjectiveRuleset): readonly string[] {
   return terminal
 }
 
+function getRequiredParticipantObjectiveIds(ruleset: ObjectiveRuleset): readonly string[] {
+  // A member who finishes early can no longer contribute to a required
+  // allMembers gate. Quorum and anyMember can be satisfied by other members.
+  const required = ruleset.objectives.filter(o => o.required && o.mode !== 'lastActive' &&
+    (o.mode !== 'teamObjective' || o.teamRule?.aggregation === 'allMembers'))
+  // Non-terminal team milestones alone do not declare an individual finish.
+  if (!required.some(o => o.mode !== 'teamObjective' || o.terminal)) return []
+  return required.map(o => o.id)
+}
+
+function getRequiredTeamObjectiveIds(ruleset: ObjectiveRuleset): readonly string[] {
+  const required = ruleset.objectives.filter(o => o.mode === 'teamObjective' && o.required).map(o => o.id)
+  if (required.length > 0) return required
+  return ruleset.objectives.filter(o => o.mode === 'teamObjective' && o.terminal).map(o => o.id)
+}
+
+export function buildRankingOptions(ruleset: ObjectiveRuleset, runId?: RunId) {
+  return {
+    runId,
+    mode: ruleset.primaryMode,
+    tiePolicy: ruleset.endConditions.tiePolicy,
+    scoreTieBreaker: ruleset.endConditions.scoreTieBreaker,
+    progressTieBreaker: ruleset.endConditions.progressTieBreaker,
+    requiredObjectiveIds: getRequiredObjectiveIds(ruleset),
+    requiredParticipantObjectiveIds: getRequiredParticipantObjectiveIds(ruleset),
+    requiredTeamObjectiveIds: getRequiredTeamObjectiveIds(ruleset),
+    teams: ruleset.teams,
+    preserveScoreOnRecovery: ruleset.recoveryPolicy.preserveScore,
+    preserveProgressOnRecovery: ruleset.recoveryPolicy.preserveProgress,
+    winOnZeroActive: ruleset.objectives.find(o => o.lastActiveRule !== null)?.lastActiveRule?.winOnZeroActive ?? 'latestEliminated' as const,
+  }
+}
+
 function evaluateTeamSatisfied(
   team: TeamDefinition,
   objective: DeclarativeObjective,
@@ -197,18 +230,8 @@ export function evaluateObjectivesTick(
   ruleset: ObjectiveRuleset,
   options?: ObjectiveTickOptions,
 ): ObjectiveTickResult {
-  const requiredObjectiveIds = getRequiredObjectiveIds(ruleset)
-  const rankingOpts = {
-    mode: ruleset.primaryMode,
-    tiePolicy: ruleset.endConditions.tiePolicy,
-    scoreTieBreaker: ruleset.endConditions.scoreTieBreaker,
-    progressTieBreaker: ruleset.endConditions.progressTieBreaker,
-    requiredObjectiveIds,
-    teams: ruleset.teams,
-    preserveScoreOnRecovery: ruleset.recoveryPolicy.preserveScore,
-    preserveProgressOnRecovery: ruleset.recoveryPolicy.preserveProgress,
-    winOnZeroActive: ruleset.objectives.find(o => o.lastActiveRule !== null)?.lastActiveRule?.winOnZeroActive ?? 'latestEliminated',
-  }
+  const rankingOpts = buildRankingOptions(ruleset, state.runId)
+  const { requiredParticipantObjectiveIds, requiredTeamObjectiveIds } = rankingOpts
 
   if (state.ended) {
     return {
@@ -318,55 +341,21 @@ export function evaluateObjectivesTick(
 
   const recPolicy = ruleset.recoveryPolicy
 
-  // 1. Apply external eliminations (e.g. from passive zone rules) deterministically.
-  if (options?.externalEliminations) {
-    for (const elim of [...options.externalEliminations].sort((a, b) => compareStrings(a.agentId, b.agentId))) {
-      const p = draftParticipants.get(elim.agentId)
-      if (!p || p.status !== 'active') continue
-      p.status = 'eliminated'
-      p.eliminatedAtTick = world.tick
-      emit({
-        ...stamp(),
-        type: 'participantEliminated',
-        agentId: p.agentId,
-        teamId: p.teamId,
-        reason: elim.reason,
-        recoverable: recPolicy.enabled && p.recoveryCount < recPolicy.maxRecoveriesPerParticipant,
-      })
-    }
+  const tryEliminate = (agentId: AgentId, reason: string) => {
+    const p = draftParticipants.get(agentId)
+    if (!p || p.status !== 'active') return
+    p.status = 'eliminated'
+    p.eliminatedAtTick = world.tick
+    emit({
+      ...stamp(),
+      type: 'participantEliminated',
+      agentId: p.agentId,
+      teamId: p.teamId,
+      reason,
+      recoverable: recPolicy.enabled && p.recoveryCount < recPolicy.maxRecoveriesPerParticipant,
+    })
   }
 
-  // 2. Evaluate declarative eliminationWhen predicates.
-  for (const obj of ruleset.objectives) {
-    if (obj.eliminationWhen === null) continue
-    for (const actor of orderedActors) {
-      const p = draftParticipants.get(actor.agentId)
-      if (!p || p.status !== 'active') continue
-      const res = evaluatePredicate(
-        obj.eliminationWhen,
-        { mode: 'authoritative', actor: { ...actor, status: p.status }, objectsByContentId, observed: null },
-        { budget },
-      )
-      if (!res.ok) {
-        skippedEvaluations.push({ objectiveId: obj.id, reason: res.error?.message ?? 'Elimination predicate error' })
-        break
-      }
-      if (res.value) {
-        p.status = 'eliminated'
-        p.eliminatedAtTick = world.tick
-        emit({
-          ...stamp(),
-          type: 'participantEliminated',
-          agentId: p.agentId,
-          teamId: p.teamId,
-          reason: `objective:${obj.id}`,
-          recoverable: recPolicy.enabled && p.recoveryCount < recPolicy.maxRecoveriesPerParticipant,
-        })
-      }
-    }
-  }
-
-  // 3. Evaluate optional recovery (external recoveries and/or declarative recoverWhen).
   const tryRecover = (agentId: AgentId, reason: string) => {
     if (!recPolicy.enabled) return
     const p = draftParticipants.get(agentId)
@@ -399,6 +388,38 @@ export function evaluateObjectivesTick(
     })
   }
 
+  // 1. Zone rules already ran in priority order. Grouping their transitions
+  // by type would undo a later hazard after an earlier recovery.
+  for (const event of options?.zoneTransitions ?? []) {
+    if (event.type === 'zoneElimination') tryEliminate(event.actorId, event.reason)
+    else tryRecover(event.actorId, event.reason)
+  }
+  if (options?.externalEliminations) {
+    for (const elim of [...options.externalEliminations].sort((a, b) => compareStrings(a.agentId, b.agentId))) {
+      tryEliminate(elim.agentId, elim.reason)
+    }
+  }
+
+  // 2. Evaluate declarative eliminationWhen predicates.
+  for (const obj of ruleset.objectives) {
+    if (obj.eliminationWhen === null) continue
+    for (const actor of orderedActors) {
+      const p = draftParticipants.get(actor.agentId)
+      if (!p || p.status !== 'active') continue
+      const res = evaluatePredicate(
+        obj.eliminationWhen,
+        { mode: 'authoritative', actor: { ...actor, status: p.status }, objectsByContentId, observed: null },
+        { budget },
+      )
+      if (!res.ok) {
+        skippedEvaluations.push({ objectiveId: obj.id, reason: res.error?.message ?? 'Elimination predicate error' })
+        break
+      }
+      if (res.value) tryEliminate(actor.agentId, `objective:${obj.id}`)
+    }
+  }
+
+  // 3. Evaluate optional recovery (external recoveries and/or declarative recoverWhen).
   if (options?.externalRecoveries) {
     for (const rec of [...options.externalRecoveries].sort((a, b) => compareStrings(a.agentId, b.agentId))) {
       tryRecover(rec.agentId, rec.reason)
@@ -440,6 +461,37 @@ export function evaluateObjectivesTick(
         totalScore: p.score,
         reason: bonus.reason,
       })
+    }
+  }
+
+  const tryComplete = (obj: DeclarativeObjective, actor: ActorState, participant: ReturnType<typeof cloneParticipant>) => {
+    const previous = participant.completionCounts.get(obj.id) ?? 0
+    if (previous > 0 && (!obj.repeatable || previous >= obj.maxCompletionsPerParticipant)) return
+    const lastTick = participant.lastCompletionTick.get(obj.id)
+    if (lastTick !== undefined && world.tick - lastTick < obj.cooldownTicks) return
+
+    const result = evaluatePredicate(obj.completeWhen, { mode: 'authoritative', actor, objectsByContentId, observed: null }, { budget })
+    if (!result.ok) {
+      skippedEvaluations.push({ objectiveId: obj.id, reason: result.error?.message ?? 'Completion predicate error' })
+      return
+    }
+    if (!result.value) return
+
+    const { agentId, teamId } = participant
+    participant.completionCounts.set(obj.id, previous + 1)
+    participant.lastCompletionTick.set(obj.id, world.tick)
+    const progress = participant.progressByObjective.get(obj.id) ?? 0
+    if (progress < 1 && (obj.terminal || obj.mode === 'progress')) {
+      participant.progressByObjective.set(obj.id, 1)
+      emit({ ...stamp(), type: 'objectiveProgress', agentId, teamId, objectiveId: obj.id,
+        stageId: null, progress: 1, delta: 1 - progress })
+    }
+    emit({ ...stamp(), type: 'objectiveCompleted', agentId, teamId, objectiveId: obj.id,
+      points: obj.points, completionNumber: previous + 1, firstCompletion: previous === 0 })
+    if (obj.points > 0) {
+      participant.score += obj.points
+      emit({ ...stamp(), type: 'scoreAwarded', agentId, teamId, objectiveId: obj.id,
+        delta: obj.points, totalScore: participant.score, reason: `objective:${obj.id}` })
     }
   }
 
@@ -504,93 +556,24 @@ export function evaluateObjectivesTick(
         }
       }
 
-      // Completion evaluation.
-      const prevCount = p.completionCounts.get(obj.id) ?? 0
-      const canRepeat = obj.repeatable && prevCount < obj.maxCompletionsPerParticipant
-      if (prevCount > 0 && !canRepeat) continue
-      const lastTick = p.lastCompletionTick.get(obj.id)
-      if (lastTick !== undefined && obj.cooldownTicks > 0 && world.tick - lastTick < obj.cooldownTicks) {
-        continue
-      }
+      if (obj.mode !== 'lastActive') tryComplete(obj, actorView, p)
+    }
+  }
 
-      const compRes = evaluatePredicate(
-        obj.completeWhen,
-        { mode: 'authoritative', actor: actorView, objectsByContentId, observed: null },
-        { budget },
-      )
-      if (!compRes.ok) {
-        skippedEvaluations.push({ objectiveId: obj.id, reason: compRes.error?.message ?? 'Completion predicate error' })
-        break
-      }
-      if (!compRes.value) continue
-
-      const completionNumber = prevCount + 1
-      const firstCompletion = prevCount === 0
-      p.completionCounts.set(obj.id, completionNumber)
-      p.lastCompletionTick.set(obj.id, world.tick)
-
-      const prevProgress = p.progressByObjective.get(obj.id) ?? 0
-      if (prevProgress < 1 && (obj.terminal || obj.mode === 'progress')) {
-        p.progressByObjective.set(obj.id, 1)
-        emit({
-          ...stamp(),
-          type: 'objectiveProgress',
-          agentId: p.agentId,
-          teamId: p.teamId,
-          objectiveId: obj.id,
-          stageId: null,
-          progress: 1,
-          delta: 1 - prevProgress,
-        })
-      }
-
-      emit({
-        ...stamp(),
-        type: 'objectiveCompleted',
-        agentId: p.agentId,
-        teamId: p.teamId,
-        objectiveId: obj.id,
-        points: obj.points,
-        completionNumber,
-        firstCompletion,
-      })
-
-      if (obj.points > 0) {
-        p.score += obj.points
-        emit({
-          ...stamp(),
-          type: 'scoreAwarded',
-          agentId: p.agentId,
-          teamId: p.teamId,
-          objectiveId: obj.id,
-          delta: obj.points,
-          totalScore: p.score,
-          reason: `objective:${obj.id}`,
-        })
-      }
-
-      // First goal crossing for terminal objectives (aligned with @traitverse/schema Event 'goalCrossed').
-      if (obj.terminal && !p.goalCrossedObjectives.has(obj.id)) {
-        p.goalCrossedObjectives.add(obj.id)
-        emit({
-          ...stamp(),
-          type: 'goalCrossed',
-          agentId: p.agentId,
-          objectiveId: obj.id,
-        })
-      }
-
-      // Mark participant finished when all required non-team objectives are satisfied,
-      // or when a terminal team objective is crossed with no other non-team required objectives.
-      const nonTeamRequired = ruleset.objectives.filter(o => o.required && o.mode !== 'teamObjective' && o.mode !== 'lastActive')
-      const completedAllRequired =
-        nonTeamRequired.length > 0
-          ? nonTeamRequired.every(req => (p.completionCounts.get(req.id) ?? 0) > 0)
-          : obj.terminal && obj.mode === 'teamObjective'
-      if (completedAllRequired && p.status === 'active') {
-        p.status = 'finished'
-        p.finishTick = world.tick
-      }
+  for (const actor of orderedActors) {
+    const participant = draftParticipants.get(actor.agentId)!
+    if (participant.status !== 'active') continue
+    const terminal = ruleset.objectives.find(obj =>
+      obj.terminal && obj.mode !== 'lastActive' && participant.completionCounts.has(obj.id))
+    const finished = requiredParticipantObjectiveIds.length > 0
+      ? requiredParticipantObjectiveIds.every(id => participant.completionCounts.has(id))
+      : terminal !== undefined
+    if (!finished) continue
+    participant.status = 'finished'
+    participant.finishTick = world.tick
+    if (terminal) {
+      participant.goalCrossedObjectives.add(terminal.id)
+      emit({ ...stamp(), type: 'goalCrossed', agentId: participant.agentId, objectiveId: terminal.id })
     }
   }
 
@@ -654,18 +637,16 @@ export function evaluateObjectivesTick(
         completed = finishedCount >= 1
         break
       case 'teamCompleted': {
-        const requiredTeamObjs = ruleset.objectives.filter(o => o.mode === 'teamObjective' && o.required)
         completed =
-          requiredTeamObjs.length > 0 &&
-          ruleset.teams.some(team => requiredTeamObjs.every(obj => draftCompletedTeam.has(`${team.id}:${obj.id}`)))
+          requiredTeamObjectiveIds.length > 0 &&
+          ruleset.teams.some(team => requiredTeamObjectiveIds.every(objId => draftCompletedTeam.has(`${team.id}:${objId}`)))
         break
       }
       case 'allTeamsCompleted': {
-        const requiredTeamObjs = ruleset.objectives.filter(o => o.mode === 'teamObjective' && o.required)
         completed =
-          requiredTeamObjs.length > 0 &&
+          requiredTeamObjectiveIds.length > 0 &&
           ruleset.teams.length > 0 &&
-          ruleset.teams.every(team => requiredTeamObjs.every(obj => draftCompletedTeam.has(`${team.id}:${obj.id}`)))
+          ruleset.teams.every(team => requiredTeamObjectiveIds.every(objId => draftCompletedTeam.has(`${team.id}:${objId}`)))
         break
       }
       case 'lastActive': {
@@ -680,6 +661,15 @@ export function evaluateObjectivesTick(
   }
 
   if (completed) {
+    if (condition === 'lastActive') {
+      for (const objective of ruleset.objectives) {
+        if (objective.mode !== 'lastActive') continue
+        for (const actor of orderedActors) {
+          const participant = draftParticipants.get(actor.agentId)!
+          if (participant.status === 'active') tryComplete(objective, actor, participant)
+        }
+      }
+    }
     return finalizeEnded('completed')
   }
 
