@@ -6,8 +6,9 @@ import { arch, availableParallelism, cpus, platform, totalmem } from 'node:os'
 import { config } from './scenario.mjs'
 import { loadCollection, saveCollection } from '../../apps/web/src/progression/collection.ts'
 
-const longRun = process.argv[2] === 'soak-core'
-const mode = longRun ? 'core' : process.argv[2]
+const profile = process.argv[2]
+const longRun = profile === 'soak-core' || profile === 'soak-native'
+const mode = longRun ? profile.slice(5) : profile
 assert.ok(mode === 'core' || mode === 'native')
 assert.ok(global.gc, 'Use verify.mjs bench-native or bench-core with GC enabled')
 assert.ok(process.execArgv.some(arg => arg.startsWith('--localstorage-file=')), 'Use a dedicated storage file')
@@ -169,6 +170,7 @@ function costs() {
 
 function soak(duration) {
   const run = create(config, duration)
+  const interval = profile === 'soak-native' ? 50_000 : duration / 12
   const samples = []
   const start = performance.now()
   let events = 0
@@ -178,12 +180,19 @@ function soak(duration) {
       assert.equal(run.tick, tick)
       events += run.drain().length
     }
-    if (tick % (duration / 12) === 0) {
+    if (tick % interval === 0) {
       const bytes = Buffer.byteLength(run.serialize())
+      const retention = profile === 'soak-native' ? run.retention() : undefined
+      if (retention) {
+        // One request per tick with a 16-tick TTL and two-tick delivery latency.
+        assert.ok(retention.messages <= 48 && retention.rejected <= 48 && retention.indexed <= 128)
+        assert.ok(retention.pending <= 16 && retention.inTransit <= 2 && retention.largestInbox <= 8)
+        assert.ok(retention.dialogue <= 32 && retention.edges <= config.characters.length)
+      }
       global.gc()
       const { heapUsed, rss } = process.memoryUsage()
-      samples.push({ tick, heapUsed, rss, bytes })
-      if (longRun) console.error('Core soak', tick, '/', duration)
+      samples.push({ tick, heapUsed, rss, bytes, retention })
+      if (longRun) console.error(mode, 'soak', tick, '/', duration)
     }
   }
   if (mode === 'core') assert.ok(run.ended, 'Sealed run should end at the configured limit')
@@ -199,11 +208,12 @@ for (const row of scheduled) assert.equal(row.digest, reference.digest, 'Diverge
 const measurements = costs()
 assert.equal(Object.values(measurements.eventCounts).reduce((a, b) => a + b, 0), reference.events)
 console.info(JSON.stringify({
-  command: 'node scripts/v3/verify.mjs ' + (longRun ? 'soak-core' : 'bench-' + mode),
+  command: 'node scripts/v3/verify.mjs ' + (longRun ? profile : 'bench-' + mode),
   configSha256: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
   rendering: 'SnapshotInterpolator only', storage: 'Node file-backed localStorage',
   mode, node: process.version, platform: platform(), arch: arch(), cpu: cpus()[0]?.model,
   parallelism: availableParallelism(), memoryGiB: totalmem() / 2 ** 30, hz,
   seed: config.seed, agents: config.characters.length, scenario: config.scenario.id,
-  warmup: 60, trials, reference, stall, scheduled, costs: measurements, soak: soak(longRun ? hz * 3600 : soakTicks),
+  warmup: 60, trials, reference, stall, scheduled, costs: measurements,
+  soak: soak(profile === 'soak-native' ? 500_000 : longRun ? hz * 3600 : soakTicks),
 }, null, 2))

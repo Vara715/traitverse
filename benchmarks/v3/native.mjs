@@ -40,6 +40,19 @@ export function create(config) {
         from: actors[i].id, to: actors[(i + 1) % actors.length].id, ttlTicks: 16 }, tick, world)
     },
     drain: () => drainSocialEvents(social),
+    retention() {
+      const { messaging, dialogue, relationships } = social
+      return {
+        messages: messaging.history.length,
+        indexed: messaging.messageIndex.size,
+        rejected: messaging.rejectedHistory.length,
+        pending: messaging.pendingTrackers.size,
+        inTransit: messaging.inTransit.length,
+        largestInbox: Math.max(0, ...Array.from(messaging.inboxByAgent.values(), inbox => inbox.length)),
+        dialogue: dialogue.history.length,
+        edges: relationships.edges.size,
+      }
+    },
     snapshot() {
       return structuredClone({ tick: this.tick, agents: actors, objects, runId: 'run:v3', status: 'running' })
     },

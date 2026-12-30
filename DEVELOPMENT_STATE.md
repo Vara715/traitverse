@@ -1,9 +1,15 @@
 # Development state
 
-## V3 four-workstream integration checkpoint · 2026-12-30 · Release on hold (awaiting verifier `node_modules` & host Git)
+## V2.1 stabilization · 2026-12-30 · Phase B on hold
 
-Integrated and reviewed all four stabilization workstreams (`persistence`, `scheduler`, `scoring`, `web-stability`), resolved cross-package defects and remaining memory-bound wiring issues, reconciled all 5 documented doc-drift items, and updated verification runner/CI coverage. Full increment ledger and issue-classification matrix live in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) and [docs/V3_BASELINE.md](docs/V3_BASELINE.md#integrated-stabilization-checkpoint--2026-12-30).
+The integrated source base is `64b042a556e951f19950a959ef4f9a6270ce9d58`. See the [issue ledger](docs/V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) and [checkpoint protocol](HANDOFF.md#protocol-for-every-integration-gate).
 
+- **Retention milestone.** The opt-in `soak-native` profile extends the ten-agent component workload to 500,000 ticks and checks retained social structures at each sample. At `cb2fc07`, all 16 tooling tests and both native profiles passed. Ten nonzero samples retained 48 messages, 48 indexed entries, 48 rejections, 32 dialogue records and ten relationship edges each.
+- **Browser coverage milestone.** The original browser runner omitted three persistence recovery flows and six web stability flows. The shared production preview and baseline now include both projects.
+
+- **Suite concurrency milestone.** Browser coverage at `ad0473c` passed discovery, static checks and both build scans. The default suite reproduced the two previously reported timeouts. The default now limits Vitest to three workers, preserving collection and all deadlines.
+
+- **Candidate `538dec731cbecb1727c1277fb26a2f490d1a46b2`.** With three workers and unchanged deadlines, `pnpm test` passed 449/449 twice (107.45 s and 99.74 s). The targeted pair passed 11/11. Static checks and both production builds and scans passed. `baseline` still exited 1 at services. The evidence checkpoint retains the raw Node profiles under `benchmarks/v3/v21/` and checks their digests, counts and serialized sizes. The [handoff](HANDOFF.md#recover-the-checkpoint-series) describes bundle recovery. No push occurred. Loopback, the frozen installation and license inventory, hardware rendering and native packaging remain open.
 - **Cross-package & memory fixes applied:**
   - `packages/core/src/simulation/subsystems.ts`: wired `longDuration.maxMessageHistory` to `messaging.maxMessageHistory` (matching `dialogue.maxHistorySize`).
   - `packages/core/src/simulation/model.ts`: bounded `episodic.maxEventBuffer` to `Math.min(256, bounds.maxHistoryEntries)` when `longDuration.enabled`.
@@ -15,8 +21,7 @@ Integrated and reviewed all four stabilization workstreams (`persistence`, `sche
   - `tests/v3/scoring/scoring.test.ts` & `tests/v3/web-stability/checks.spec.mjs`: added regression/invariant tests for the fixes above.
   - `scripts/v3/verify.mjs` & `.github/workflows/ci.yml`: added `tests/v3/web-stability/checks.spec.mjs` to `components` and added `components`, `tooling`, `evidence`, and `rust` to CI `verify` (`contents: read`).
   - Reconciled doc drift in `docs/desktop.md`, `docs/policy-evaluation.md`, `docs/V2_DEVELOPMENT_PLAN.md`, `README.md`, and `CONTRIBUTING.md`.
-- **Verified locally (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc` `1.97.1`, no `node_modules`):** **94/94** dependency-free tests passed (`components` 27/27, `native` 20/20, `tooling` 15/15, `evidence` 4/4, `desktop` 6/6, `services` 15/15, `rust` 7/7), `node --check` passed on `sw.js` and edited `.ts` files, and `bench-native` matched digest `aafff708…` across all 5 speeds. A **500,000-tick** native soak probe confirmed bounded queues/histories (`msgHistory=48`, `msgIndex=48`, `rejHistory=48`, `dlgHistory=32`, `relEdges=10`, `serBytes=215–221 KiB` flat, `rss` plateau `173.5–173.8 MiB` from 150k–500k ticks).
-- **Blocked / deferred (classified with owners in plan):** Git branch/commit/push (linked `.git` target outside sandbox, `exit 128`), frozen install + `bench-core`/`soak-core`/Vitest/build/browser/persistence/render/licenses (no `node_modules` or install allowed here), hardware GPU `60` FPS check (SwiftShader only), native Tauri 2 builds (`webkit2gtk-4.1`/`cargo-tauri`/Windows/macOS absent), and Phase B P1 slices (`policy.worker.ts`, standalone `tsconfig.json` for `analytics`/`ai-providers` after resolving `TS6059` relative imports, legacy `idb-keyval`/`Profile explorer` retirement).
+The history below describes earlier checkouts. Use the current [baseline results](docs/V3_BASELINE.md#integrated-stabilization-checkpoint--2026-12-30) for the release decision.
 
 ## V3 baseline · 2026-12-29 · Release on hold
 

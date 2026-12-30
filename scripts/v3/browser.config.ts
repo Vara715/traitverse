@@ -5,7 +5,7 @@ import smoke from '../../playwright.config'
 import course from '../../tests/e2e/quick-start/playwright.config'
 import { safeResultsPath } from './paths.mjs'
 
-// Both projects use the production build served by preview.mjs. Let the
+// All projects use the production build served by preview.mjs. Let the
 // Playwright baseURL fixture pick up its address in each worker.
 const { webServer, use, ...base } = smoke
 if (!webServer || !use || !smoke.testMatch || !course.testMatch || !course.timeout || !course.use) {
@@ -35,6 +35,10 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: reportFile }]],
   projects: [
     { name: 'smoke', testDir: '../../tests/smoke', testMatch: smoke.testMatch, use: previewOptions(use) },
+    { name: 'recovery', testDir: '../../tests/v3/persistence', testMatch: smoke.testMatch,
+      timeout: 90_000, use: previewOptions(use) },
+    { name: 'web-stability', testDir: '../../tests/v3/web-stability', testMatch: smoke.testMatch,
+      use: previewOptions(use) },
     { name: 'quick-start', testDir: '../../tests/e2e/quick-start', testMatch: course.testMatch,
       timeout: course.timeout, use: previewOptions(course.use) },
   ],
