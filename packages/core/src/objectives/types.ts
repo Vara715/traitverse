@@ -1,7 +1,7 @@
 import type { Predicate } from '@traitverse/schema/rules'
 import type { Event } from '@traitverse/schema/runtime'
 import type { AgentId, RunId } from '@traitverse/schema/shared'
-import type { ActorStatus, EvaluationWorkBudget } from '../interactions/types'
+import type { ActorStatus, EvaluationWorkBudget, InteractionEvent } from '../interactions/types'
 
 export type ObjectiveMode = 'progress' | 'completionOrder' | 'score' | 'teamObjective' | 'lastActive'
 
@@ -282,6 +282,7 @@ export interface ScoreBonusInput {
 export interface ObjectiveTickOptions {
   readonly manualStop?: boolean | undefined
   readonly manualStopTiming?: 'immediate' | 'endOfTick' | undefined
+  readonly zoneTransitions?: readonly Extract<InteractionEvent, { type: 'zoneElimination' | 'zoneRecovery' }>[] | undefined
   readonly externalEliminations?: readonly ExternalStatusChange[] | undefined
   readonly externalRecoveries?: readonly ExternalStatusChange[] | undefined
   readonly bonusScores?: readonly ScoreBonusInput[] | undefined
@@ -298,11 +299,14 @@ export interface ObjectiveTickResult {
 }
 
 export interface RankingOptions {
+  readonly runId?: RunId | undefined
   readonly mode: ObjectiveMode
   readonly tiePolicy?: TiePolicy | undefined
   readonly scoreTieBreaker?: EndConditionPolicy['scoreTieBreaker'] | undefined
   readonly progressTieBreaker?: EndConditionPolicy['progressTieBreaker'] | undefined
   readonly requiredObjectiveIds?: readonly string[] | undefined
+  readonly requiredParticipantObjectiveIds?: readonly string[] | undefined
+  readonly requiredTeamObjectiveIds?: readonly string[] | undefined
   readonly teams?: readonly TeamDefinition[] | undefined
   readonly preserveScoreOnRecovery?: boolean | undefined
   readonly preserveProgressOnRecovery?: boolean | undefined

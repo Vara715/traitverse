@@ -7,6 +7,7 @@ import { move } from '../physics/movement'
 import { steerAlongRoute } from '../navigation/steering'
 import { updateStuckDetector } from '../navigation/stuck'
 import type { Actor } from './model'
+import type { ActorState } from '../interactions/types'
 import { actorState, objectState } from './model'
 import { DECISION_INTERVAL } from './decisions'
 import type { Intention } from './decisions'
@@ -33,7 +34,8 @@ function failed(actor: Actor, id: string, tick: number) {
 
 export function execute(actor: Actor, intention: Intention | null, tick: number,
   objects: Map<string, WorldObject>, actors: readonly Actor[], reserved: Set<string>,
-  onSummary?: (summary: ExecutionSummary) => void) {
+  onSummary?: (summary: ExecutionSummary) => void,
+  toActorState: (actor: Actor) => ActorState = actorState) {
   if (!intention) {
     if (!actor.remaining || actor.lastAction?.interruptible) {
       actor.route = null
@@ -48,7 +50,7 @@ export function execute(actor: Actor, intention: Intention | null, tick: number,
   const action = entry.definition
   const locked = actor.lastAction?.interruptible ? 0 : actor.remaining
   const cooldown = Math.max(locked, (actor.cooldown.get(action.id) ?? 0) - tick)
-  const outcome = evaluateExecution(entry, actorState(actor), { tick, actors: actors.map(actorState),
+  const outcome = evaluateExecution(entry, toActorState(actor), { tick, actors: actors.map(toActorState),
     objects: [...objects.values()].map(objectState) }, target, reserved, cooldown)
   if (outcome.status === 'rejected') {
     failed(actor, action.id, tick)

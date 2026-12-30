@@ -42,7 +42,7 @@ export {
   validateObjectiveRuleset,
 } from './validation'
 export { computeRankingDigest, deriveRankings, safeDeriveRankings, toSchemaEvents } from './rankings'
-export { createObjectiveState, evaluateObjectivesTick } from './evaluator'
+export { buildRankingOptions, createObjectiveState, evaluateObjectivesTick } from './evaluator'
 export {
   DEFAULT_LONG_DURATION_POLICY,
   LONG_DURATION_LIMITS,

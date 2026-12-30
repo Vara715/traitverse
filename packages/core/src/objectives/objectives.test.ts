@@ -372,6 +372,7 @@ describe('objective evaluation and event-derived rankings', () => {
       lastActiveRuleset,
     )
     expect(elimStep.state.ended).toBe(false)
+    expect(elimStep.report.rankings.every(row => row.score === 0)).toBe(true)
     laState = elimStep.state
 
     // Sol recovers at rest_south at tick 16 (within window 20 & cooldown 5), Mira stays eliminated.
@@ -398,6 +399,8 @@ describe('objective evaluation and event-derived rankings', () => {
       lastActiveRuleset,
     )
     expect(finalStep.state.ended).toBe(true)
+    expect(finalStep.report.rankings.map(row => row.score)).toEqual([100, 0, 0])
+    expect(finalStep.state.participants.get('agent:ada')?.score).toBe(100)
     expect(finalStep.report.rankings.map(r => [r.agentId, r.rank, r.status])).toEqual([
       ['agent:ada', 1, 'finished'],
       ['agent:sol', 2, 'eliminated'],
@@ -546,5 +549,284 @@ describe('objective evaluation and event-derived rankings', () => {
     expect(after.rankings.map(r => [r.agentId, r.score, r.rank, r.lastScoreTick])).toEqual(
       before.rankings.map(r => [r.agentId, r.score, r.rank, r.lastScoreTick]),
     )
+  })
+
+  it('keeps optional team objectives open, syncs required non-terminal finishes, and keeps team tie/member counts exact', () => {
+    // Optional teamObjective when ruleset has zero required/terminal team objectives stays active.
+    const optionalTeamRuleset = makeRaceRuleset({
+      primaryMode: 'score',
+      objectives: [
+        {
+          id: 'opt_team',
+          name: 'Optional Team Gate',
+          mode: 'teamObjective',
+          required: false,
+          terminal: false,
+          completeWhen: { op: 'atObject', objectId: 'cp_north' },
+          points: 25,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: { aggregation: 'anyMember', quorumCount: null, requireActiveOnly: false },
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'never', tickLimit: null },
+    })
+    const optState = createObjectiveState(RUN_ID, optionalTeamRuleset, roster)
+    const optTick = evaluateObjectivesTick(
+      optState,
+      world(12, [
+        actor('agent:ada', 82, 10, 'cobalt'),
+        actor('agent:mira', 20, 10, 'cobalt'),
+        actor('agent:sol', 20, 10, 'amber'),
+        actor('agent:koda', 20, 10, 'amber'),
+      ]),
+      optionalTeamRuleset,
+    )
+    expect(optTick.report.teamRankings.find(t => t.teamId === 'cobalt')?.status).toBe('active')
+    expect(optTick.report.teamRankings.find(t => t.teamId === 'cobalt')?.finishTick).toBeNull()
+    expect(optTick.report.teamRankings.find(t => t.teamId === 'cobalt')?.progress).toBe(0)
+
+    // Non-terminal required objective in score mode marks participant finished in both state and report.
+    const scoreReqRuleset = makeRaceRuleset({
+      primaryMode: 'score',
+      teams: [],
+      objectives: [
+        {
+          id: 'req_score',
+          name: 'Required Milestone',
+          mode: 'score',
+          required: true,
+          terminal: false,
+          completeWhen: { op: 'atObject', objectId: 'cp_north' },
+          points: 50,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'firstFinished', tickLimit: 100 },
+    })
+    const reqState = createObjectiveState(RUN_ID, scoreReqRuleset, roster.slice(0, 2))
+    const reqTick = evaluateObjectivesTick(
+      reqState,
+      world(15, [actor('agent:ada', 82, 10, null), actor('agent:sol', 20, 10, null)]),
+      scoreReqRuleset,
+    )
+    expect(reqTick.state.participants.get('agent:ada')?.status).toBe('finished')
+    expect(reqTick.report.rankings.find(r => r.agentId === 'agent:ada')?.status).toBe('finished')
+    expect(reqTick.report.rankings.find(r => r.agentId === 'agent:sol')?.status).toBe('dnf')
+
+    // Mixed required teamObjective + required individual objective marks completing teams finished.
+    const mixedRuleset = makeRaceRuleset({
+      primaryMode: 'teamObjective',
+      objectives: [
+        {
+          id: 'team_req',
+          name: 'Team Goal',
+          mode: 'teamObjective',
+          required: true,
+          terminal: true,
+          completeWhen: { op: 'atObject', objectId: 'goal_finish' },
+          points: 40,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: { aggregation: 'anyMember', quorumCount: null, requireActiveOnly: false },
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+        {
+          id: 'ind_req',
+          name: 'Individual Checkpoint',
+          mode: 'completionOrder',
+          required: true,
+          terminal: false,
+          completeWhen: { op: 'atObject', objectId: 'cp_north' },
+          points: 10,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'teamCompleted', tickLimit: 100 },
+    })
+    const mixedState = createObjectiveState(RUN_ID, mixedRuleset, roster)
+    const mixedTick = evaluateObjectivesTick(
+      mixedState,
+      world(20, [
+        actor('agent:ada', 114, 10, 'cobalt'),
+        actor('agent:mira', 20, 10, 'cobalt'),
+        actor('agent:sol', 20, 10, 'amber'),
+        actor('agent:koda', 20, 10, 'amber'),
+      ]),
+      mixedRuleset,
+    )
+    expect(mixedTick.report.ended).toBe(true)
+    expect(mixedTick.state.participants.get('agent:ada')?.status).toBe('dnf')
+    expect(mixedTick.report.rankings.find(r => r.agentId === 'agent:ada')?.status).toBe('dnf')
+    expect(mixedTick.emittedEvents.some(e => e.type === 'goalCrossed')).toBe(false)
+    expect(mixedTick.report.teamRankings.find(t => t.teamId === 'cobalt')?.status).toBe('finished')
+    expect(mixedTick.report.teamRankings.find(t => t.teamId === 'cobalt')?.rank).toBe(1)
+    expect(mixedTick.report.teamRankings.find(t => t.teamId === 'amber')?.status).toBe('dnf')
+    expect(mixedTick.report.teamRankings.find(t => t.teamId === 'amber')?.rank).toBeNull()
+
+    // Terminal-only non-team objective (required: false, terminal: true) finishes participant in both state and report.
+    const terminalOnlyRuleset = makeRaceRuleset({
+      primaryMode: 'score',
+      teams: [],
+      objectives: [
+        {
+          id: 'term_score',
+          name: 'Terminal Score Goal',
+          mode: 'score',
+          required: false,
+          terminal: true,
+          completeWhen: { op: 'atObject', objectId: 'goal_finish' },
+          points: 75,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'firstFinished', tickLimit: 100 },
+    })
+    const termTick = evaluateObjectivesTick(
+      createObjectiveState(RUN_ID, terminalOnlyRuleset, roster.slice(0, 2)),
+      world(18, [actor('agent:ada', 114, 10, null), actor('agent:sol', 20, 10, null)]),
+      terminalOnlyRuleset,
+    )
+    expect(termTick.report.ended).toBe(true)
+    expect(termTick.state.participants.get('agent:ada')?.status).toBe('finished')
+    expect(termTick.report.rankings.find(r => r.agentId === 'agent:ada')?.status).toBe('finished')
+    expect(termTick.report.rankings.find(r => r.agentId === 'agent:ada')?.finishTick).toBe(18)
+    expect(termTick.report.rankings.find(r => r.agentId === 'agent:sol')?.status).toBe('dnf')
+
+    // Reverse-order completion (terminal goal before required checkpoint) emits goalCrossed only once both complete.
+    const reverseReqRuleset = makeRaceRuleset({
+      primaryMode: 'completionOrder',
+      teams: [],
+      objectives: [
+        {
+          id: 'cp_req',
+          name: 'Required Checkpoint',
+          mode: 'completionOrder',
+          required: true,
+          terminal: false,
+          completeWhen: { op: 'atObject', objectId: 'cp_north' },
+          points: 20,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+        {
+          id: 'finish',
+          name: 'Finish Goal',
+          mode: 'completionOrder',
+          required: true,
+          terminal: true,
+          completeWhen: { op: 'atObject', objectId: 'goal_finish' },
+          points: 80,
+          repeatable: false,
+          maxCompletionsPerParticipant: 1,
+          cooldownTicks: 0,
+          progressStages: [],
+          teamRule: null,
+          eliminationWhen: null,
+          lastActiveRule: null,
+        },
+      ],
+      endConditions: { ...DEFAULT_END_CONDITIONS, completionCondition: 'firstFinished', tickLimit: 100 },
+    })
+    const rev1 = evaluateObjectivesTick(
+      createObjectiveState(RUN_ID, reverseReqRuleset, roster.slice(0, 2)),
+      world(12, [actor('agent:ada', 114, 10, null), actor('agent:sol', 20, 10, null)]),
+      reverseReqRuleset,
+    )
+    expect(rev1.report.ended).toBe(false)
+    expect(rev1.state.participants.get('agent:ada')?.status).toBe('active')
+    expect(rev1.report.rankings.find(r => r.agentId === 'agent:ada')?.status).toBe('active')
+    expect(rev1.emittedEvents.some(e => e.type === 'goalCrossed')).toBe(false)
+
+    const rev2 = evaluateObjectivesTick(
+      rev1.state,
+      world(24, [actor('agent:ada', 82, 10, null), actor('agent:sol', 20, 10, null)]),
+      reverseReqRuleset,
+    )
+    expect(rev2.report.ended).toBe(true)
+    expect(rev2.state.participants.get('agent:ada')?.status).toBe('finished')
+    expect(rev2.state.participants.get('agent:ada')?.finishTick).toBe(24)
+    expect(rev2.report.rankings.find(r => r.agentId === 'agent:ada')?.status).toBe('finished')
+    expect(rev2.report.rankings.find(r => r.agentId === 'agent:ada')?.finishTick).toBe(24)
+    expect(
+      rev2.emittedEvents
+        .filter(e => e.type === 'goalCrossed')
+        .map(e => (e.type === 'goalCrossed' ? [e.agentId, e.objectiveId, e.tick] : null)),
+    ).toEqual([['agent:ada', 'finish', 24]])
+
+    // Duplicate elimination keeps earliest tick and non-finite / out-of-range payloads fail validation.
+    const dupElim = deriveRankings([
+      { runId: RUN_ID, tick: 5, sequence: 1, type: 'participantEliminated', agentId: 'agent:ada', teamId: 'cobalt', reason: 'first', recoverable: false },
+      { runId: RUN_ID, tick: 15, sequence: 2, type: 'participantEliminated', agentId: 'agent:ada', teamId: 'cobalt', reason: 'second', recoverable: false },
+      { runId: RUN_ID, tick: 20, sequence: 3, type: 'ended', reason: 'tickLimit' },
+    ], roster.slice(0, 2), { mode: 'lastActive' })
+    expect(dupElim.rankings.find(r => r.agentId === 'agent:ada')?.eliminatedAtTick).toBe(5)
+    expect(validateObjectiveEventLog([
+      { runId: RUN_ID, tick: 1, sequence: 1, type: 'scoreAwarded', agentId: 'agent:ada', teamId: null, objectiveId: 'x', delta: Number.NaN, totalScore: 0, reason: 'bad' },
+    ]).ok).toBe(false)
+    expect(validateObjectiveEventLog([
+      { runId: RUN_ID, tick: 1, sequence: 1, type: 'objectiveProgress', agentId: 'agent:ada', teamId: null, objectiveId: 'x', stageId: null, progress: 1.5, delta: 1.5 },
+    ]).ok).toBe(false)
+    expect(validateObjectiveEventLog([
+      { runId: RUN_ID, tick: 1, sequence: 1, type: 'teamObjectiveCompleted', teamId: 'cobalt', objectiveId: 't', memberIds: ['agent:ada'], points: -5, aggregation: 'anyMember' },
+    ]).ok).toBe(false)
+    expect(validateObjectiveEventLog([
+      { runId: RUN_ID, tick: 1, sequence: 1, type: 'participantRecovered', agentId: 'agent:ada', teamId: 'cobalt', reason: 'r', recoveryCount: -1, progressPreserved: true, scorePreserved: true },
+    ]).ok).toBe(false)
+
+    // Ended team lastActive does not count DNF members as active or double-count finished members.
+    const sixRoster: readonly ParticipantRosterEntry[] = [
+      { agentId: 'agent:ada', teamId: 'cobalt' },
+      { agentId: 'agent:mira', teamId: 'cobalt' },
+      { agentId: 'agent:lin', teamId: 'cobalt' },
+      { agentId: 'agent:sol', teamId: 'amber' },
+      { agentId: 'agent:koda', teamId: 'amber' },
+      { agentId: 'agent:vex', teamId: 'amber' },
+    ]
+    const teamLa = deriveRankings([
+      { runId: RUN_ID, tick: 5, sequence: 1, type: 'goalCrossed', agentId: 'agent:ada', objectiveId: 'finish' },
+      { runId: RUN_ID, tick: 6, sequence: 2, type: 'participantEliminated', agentId: 'agent:lin', teamId: 'cobalt', reason: 'out', recoverable: false },
+      { runId: RUN_ID, tick: 10, sequence: 3, type: 'ended', reason: 'tickLimit' },
+    ], sixRoster, {
+      mode: 'lastActive',
+      teams: [
+        { id: 'cobalt', name: 'Cobalt', memberIds: ['agent:ada', 'agent:mira', 'agent:lin'] },
+        { id: 'amber', name: 'Amber', memberIds: ['agent:sol', 'agent:koda', 'agent:vex'] },
+      ],
+    })
+    expect(teamLa.teamRankings.map(t => [t.teamId, t.rank, t.activeMembers, t.finishedMembers, t.eliminatedMembers])).toEqual([
+      ['amber', 1, 0, 0, 0],
+      ['cobalt', 2, 0, 1, 1],
+    ])
   })
 })

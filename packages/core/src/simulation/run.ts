@@ -428,6 +428,7 @@ export class Run {
       this.actors,
       objects,
       this.social.messaging.config.requireLineOfSight,
+      (actor) => this.objectives.isActive(actor),
     )
     const socialStep = stepSocialRuntime(this.social, this.tick, worldView, { beliefStates })
     if (socialStep.fulfilledCommitments.length > 0) {
@@ -523,7 +524,7 @@ export class Run {
               isCooperative: summary.actionId.startsWith('team-switch--'),
             })
           }
-        })) {
+        }, (entryActor) => this.objectives.actorView(entryActor))) {
           this.mapRevision++
           changed = true
         }
@@ -578,7 +579,14 @@ export class Run {
           !this.objects.get(spec.objectId)?.active) this.respawnAt.set(spec.objectId, this.tick + spec.respawnCooldownTicks)
     }
     const crossings = this.config.runtime?.ruleset
-      ? this.objectives.evaluateRoster(this.tick, this.actors, this.objects)
+      ? this.objectives.evaluateRoster(
+          this.tick,
+          this.actors,
+          this.objects,
+          false,
+          this.tick === (tickLimit ?? LIMITS.tick),
+          () => { this.mapRevision++ },
+        )
       : this.objectives.advance(this.tick, paths, [...this.objects.values()])
     for (const crossing of crossings) {
       this.emit({ type: 'goalCrossed', agentId: crossing.agentId, objectiveId: crossing.objectiveId })

@@ -139,8 +139,8 @@ function compareStrings(a: string, b: string): number {
  * - Preserves all terminal, team, elimination, recovery, and goalCrossed events.
  * - Preserves the last score tick and highest progress tick per participant.
  * - Folds older repeatable scoreAwarded and objectiveProgress events into one
- *   canonical rollup event per (agentId, objectiveId) so memory stays strictly bounded
- *   over arbitrarily long runs while rankings, ties, totals, and timestamps stay exact.
+ *   rollup per participant, objective and recovery interval. Structural events
+ *   can exceed the target cap and must be retained for ranking derivation.
  */
 export function compactObjectiveEventLog(
   events: readonly ObjectiveEvent[],
@@ -150,8 +150,8 @@ export function compactObjectiveEventLog(
   if (events.length <= cap) return { events, droppedCount: 0 }
 
   const runId: RunId = events[0]!.runId
-  const scoreEpoch = new Map<AgentId, number>()
-  const progressEpoch = new Map<AgentId, number>()
+  const statusByAgent = new Map<AgentId, 'active' | 'eliminated' | 'finished'>()
+  const recoveryEpoch = new Map<AgentId, number>()
   const scoreByKey = new Map<string, {
     agentId: AgentId
     teamId: string | null
@@ -173,18 +173,29 @@ export function compactObjectiveEventLog(
   const kept: ObjectiveEvent[] = []
 
   for (const event of events) {
-    if (event.type === 'participantRecovered') {
-      if (!event.scorePreserved) {
-        scoreEpoch.set(event.agentId, (scoreEpoch.get(event.agentId) ?? 0) + 1)
+    if (event.type === 'goalCrossed') {
+      if (statusByAgent.get(event.agentId) !== 'eliminated') statusByAgent.set(event.agentId, 'finished')
+      kept.push(event)
+      continue
+    }
+    if (event.type === 'participantEliminated') {
+      if ((statusByAgent.get(event.agentId) ?? 'active') === 'active') {
+        statusByAgent.set(event.agentId, 'eliminated')
       }
-      if (!event.progressPreserved) {
-        progressEpoch.set(event.agentId, (progressEpoch.get(event.agentId) ?? 0) + 1)
+      kept.push(event)
+      continue
+    }
+    if (event.type === 'participantRecovered') {
+      if (statusByAgent.get(event.agentId) === 'eliminated') {
+        statusByAgent.set(event.agentId, 'active')
+        // Ranking options can reset either value even when the event preserves it.
+        recoveryEpoch.set(event.agentId, (recoveryEpoch.get(event.agentId) ?? 0) + 1)
       }
       kept.push(event)
       continue
     }
     if (event.type === 'scoreAwarded') {
-      const epoch = scoreEpoch.get(event.agentId) ?? 0
+      const epoch = recoveryEpoch.get(event.agentId) ?? 0
       const key = `${event.agentId}|${event.objectiveId}|${epoch}`
       const prev = scoreByKey.get(key)
       if (!prev) {
@@ -207,16 +218,17 @@ export function compactObjectiveEventLog(
       continue
     }
     if (event.type === 'objectiveProgress') {
-      const epoch = progressEpoch.get(event.agentId) ?? 0
+      const clamped = Math.min(1, Math.max(0, event.progress))
+      const epoch = recoveryEpoch.get(event.agentId) ?? 0
       const key = `${event.agentId}|${event.objectiveId}|${epoch}`
       const prev = peakProgressByKey.get(key)
-      if (!prev || event.progress > prev.progress) {
+      if (!prev || clamped > prev.progress) {
         peakProgressByKey.set(key, {
           agentId: event.agentId,
           teamId: event.teamId,
           objectiveId: event.objectiveId,
           stageId: event.stageId,
-          progress: event.progress,
+          progress: clamped,
           tick: event.tick,
           sequence: event.sequence,
         })
