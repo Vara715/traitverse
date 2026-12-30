@@ -22,7 +22,8 @@
 .tv-character:nth-child(even) .tv-orb { animation-delay: -1.4s; }
 @keyframes tv-float { 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .tv-orb { animation: none; } }
-[data-reduced-motion="true"] .tv-orb { animation: none; }
+[data-reduced-motion="true"] .tv-orb,
+[data-motion="reduced"] .tv-orb { animation: none; }
 .tv-composition { display: flex; gap: 2px; height: .5rem; overflow: hidden; border-radius: 1rem; margin-block: .8rem .55rem; background: #d5e1d7; }
 .tv-character p { margin-block: .1rem; }
 .tv-character details { margin-block: .25rem .65rem; }

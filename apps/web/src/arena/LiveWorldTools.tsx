@@ -141,6 +141,7 @@ export function LiveWorldTools({
   const [feedback, setFeedback] = useState<LiveFeedback | null>(null)
   const pendingCommandsRef = useRef(new Map<number, string>())
   const lastPickedNonceRef = useRef<number | null>(null)
+  const lastPreviewRef = useRef<PlacementPreview | null>(null)
 
   useEffect(() => {
     if (!client) return
@@ -270,10 +271,26 @@ export function LiveWorldTools({
   ])
 
   useEffect(() => {
-    onPreviewChange(validation.preview)
+    const prev = lastPreviewRef.current
+    const next = validation.preview
+    if (
+      prev !== null &&
+      prev.kind === next.kind &&
+      prev.x === next.x &&
+      prev.y === next.y &&
+      prev.width === next.width &&
+      prev.height === next.height &&
+      prev.valid === next.valid &&
+      prev.label === next.label
+    ) {
+      return
+    }
+    lastPreviewRef.current = next
+    onPreviewChange(next)
   }, [validation.preview, onPreviewChange])
 
   useEffect(() => () => {
+    lastPreviewRef.current = null
     onPreviewChange(null)
   }, [onPreviewChange])
 

@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react'
 import type { AgentId, Configuration } from '@traitverse/schema/index'
 import type { SimulationTelemetry } from '@traitverse/core/simulation/subsystems'
 import { formatSimTime } from '../app/courseCatalog'
@@ -24,7 +25,12 @@ function toneBadge(tone: string): string {
   }
 }
 
-export function SocialFeedPanel({ telemetry, config, onSelectAgent }: SocialFeedPanelProps) {
+export const SocialFeedPanel = memo(function SocialFeedPanel({ telemetry, config, onSelectAgent }: SocialFeedPanelProps) {
+  const dialogueHistory = telemetry?.dialogueHistory
+  const messages = useMemo(
+    () => (dialogueHistory ? [...dialogueHistory].reverse() : []),
+    [dialogueHistory],
+  )
   if (!telemetry) {
     return (
       <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-5 text-xs text-stone-600">
@@ -36,8 +42,7 @@ export function SocialFeedPanel({ telemetry, config, onSelectAgent }: SocialFeed
     )
   }
 
-  const { socialSummary, dialogueHistory, activeBubbles } = telemetry
-  const messages = [...dialogueHistory].reverse()
+  const { socialSummary, activeBubbles } = telemetry
 
   return (
     <div className="flex flex-col gap-3 text-xs">
@@ -187,4 +192,4 @@ export function SocialFeedPanel({ telemetry, config, onSelectAgent }: SocialFeed
       </section>
     </div>
   )
-}
+})

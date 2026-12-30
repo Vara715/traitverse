@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { computeEffectiveDimensionsFromTraits } from '@traitverse/core/personality/index'
 import type { CharacterTemplate, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityValues } from '@traitverse/content/characters/index'
@@ -23,7 +24,10 @@ function point(index: number, length: number) {
 }
 
 export function CharacterPreview({ character, catalog, values }: PreviewProps) {
-  const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog }).values
+  const dimensions = useMemo(
+    () => computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog }).values,
+    [character.traits, catalog],
+  )
   return (
     <section className="tv-radar" aria-label={`Behavior preview for ${character.name}`}>
       <div>
@@ -73,7 +77,10 @@ interface CardProps extends PreviewProps {
 }
 
 export function CharacterCard({ character, catalog, values, active, included, disabled, onToggle, onEdit }: CardProps) {
-  const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog }).values
+  const dimensions = useMemo(
+    () => computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog }).values,
+    [character.traits, catalog],
+  )
   const sorted = [...TRAIT_DIMENSION_KEYS].sort((a, b) => dimensions[b] - dimensions[a])
   const high = sorted[0]!
   const low = sorted[sorted.length - 1]!

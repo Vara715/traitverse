@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ArenaViewMode, CameraState, RenderStats } from '@traitverse/renderer/index'
 import { LAYOUT_ORDER, getLayoutSpec } from '@traitverse/renderer/capture/index'
 import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
@@ -35,7 +36,7 @@ export interface CameraToolbarProps {
   readonly onToggleGrid: () => void
 }
 
-export function CameraToolbar({
+export const CameraToolbar = memo(function CameraToolbar({
   camera,
   stats,
   hasSelectedAgent,
@@ -329,4 +330,4 @@ export function CameraToolbar({
       </div>
     </div>
   )
-}
+})

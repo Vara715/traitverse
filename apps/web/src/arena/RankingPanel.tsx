@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { loadCollection, medals } from '../progression/collection'
 import { readable } from '../results/story'
 import type { AgentId, Snapshot } from '@traitverse/schema/index'
@@ -18,7 +18,7 @@ function statusPillClass(status: 'active' | 'finished' | 'dnf'): string {
   return 'border-stone-200 bg-stone-100 text-stone-700'
 }
 
-export function RankingPanel({
+export const RankingPanel = memo(function RankingPanel({
   snapshot,
   actionNames,
   summary,
@@ -27,6 +27,10 @@ export function RankingPanel({
 }: RankingPanelProps) {
   const [collection] = useState(loadCollection)
   const badge = collection.enabled ? medals.find(medal => medal.id === collection.equipped) : null
+  const agentsById = useMemo(
+    () => new Map(snapshot?.agents.map(item => [item.id, item]) ?? []),
+    [snapshot],
+  )
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
@@ -46,7 +50,7 @@ export function RankingPanel({
         <ol aria-label="Agent rankings" className="flex flex-col gap-1.5">
           {summary.rows.map((row) => {
             const selected = row.agentId === selectedAgentId
-            const actionId = snapshot?.agents.find(item => item.id === row.agentId)?.lastDecision?.selected
+            const actionId = agentsById.get(row.agentId)?.lastDecision?.selected
             const actionName = actionId ? actionNames.get(actionId) ?? readable(actionId) : null
             const rankLabel =
               row.rank === null
@@ -118,4 +122,4 @@ export function RankingPanel({
       </p>
     </div>
   )
-}
+})

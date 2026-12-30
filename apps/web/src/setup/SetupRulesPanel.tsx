@@ -70,7 +70,7 @@ export function SetupRulesPanel({
         Advanced mode rules, recovery &amp; long-duration bounds
       </summary>
       <div className="mt-3 grid gap-3 text-xs text-stone-700 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span>Ranking mode</span>
           <select
             aria-label="Setup ranking mode"
@@ -79,12 +79,12 @@ export function SetupRulesPanel({
               ...value,
               primaryMode: event.target.value as CatalogObjectiveMode,
             })}
-            className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            className="min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
           >
             {MODES.map(entry => <option key={entry} value={entry}>{entry}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span>Tie policy</span>
           <select
             aria-label="Setup tie policy"
@@ -93,13 +93,13 @@ export function SetupRulesPanel({
               ...value,
               tiePolicy: event.target.value as CatalogTiePolicy,
             })}
-            className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            className="min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
           >
             <option value="competition">competition (1, 1, 3)</option>
             <option value="dense">dense (1, 1, 2)</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span>Team / social strategy</span>
           <select
             aria-label="Setup team strategy"
@@ -108,7 +108,7 @@ export function SetupRulesPanel({
               ...value,
               teamStrategyId: event.target.value as ExtensionSocialStrategyId,
             })}
-            className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            className="min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
           >
             {STRATEGIES.map(id => <option key={id} value={id}>{id}</option>)}
           </select>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import {
   DEFAULT_WORLD_PADDING_PX,
@@ -49,6 +49,7 @@ export interface ArenaCanvasProps {
   readonly viewMode: ArenaViewMode
   readonly layoutId?: PresentationLayoutId | undefined
   readonly autoFrameNonce?: number | undefined
+  readonly pauseAutoFrameNonce?: number | undefined
   readonly actionOverlay?: CompositorActionOverlay | null | undefined
   readonly statusLabel?: string | null | undefined
   readonly sourceKind?: 'live' | 'replay' | undefined
@@ -68,8 +69,45 @@ export interface ArenaCanvasProps {
 
 const PAN_STEP_PX = 56
 const AUTO_FRAME_MIN_INTERVAL_MS = 50
+const EMPTY_BUBBLES: readonly DialogueBubble[] = []
 
-export function ArenaCanvas({
+function samePlacementPreview(a: PlacementPreview | null, b: PlacementPreview | null): boolean {
+  if (a === b) return true
+  if (a === null || b === null) return false
+  return (
+    a.kind === b.kind &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.valid === b.valid &&
+    a.label === b.label
+  )
+}
+
+function sameDialogueBubbles(a: readonly DialogueBubble[], b: readonly DialogueBubble[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i]!
+    const right = b[i]!
+    if (
+      left.id !== right.id ||
+      left.speakerId !== right.speakerId ||
+      left.recipientId !== right.recipientId ||
+      left.text !== right.text ||
+      left.speechKind !== right.speechKind ||
+      left.tone !== right.tone ||
+      left.tick !== right.tick ||
+      left.expiresAtTick !== right.expiresAtTick
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+export const ArenaCanvas = memo(function ArenaCanvas({
   client,
   useExternalSnapshot = false,
   externalSnapshot = null,
@@ -89,6 +127,7 @@ export function ArenaCanvas({
   viewMode,
   layoutId = 'standard',
   autoFrameNonce = 0,
+  pauseAutoFrameNonce = 0,
   actionOverlay = null,
   statusLabel = null,
   sourceKind = 'live',
@@ -108,16 +147,21 @@ export function ArenaCanvas({
   const hostRef = useRef<HTMLDivElement | null>(null)
   const rendererRef = useRef<ArenaRenderer | null>(null)
   const autoFrameActiveRef = useRef(layoutId !== 'standard')
+  const autoFrameControlRef = useRef<{
+    readonly wake: (resetSmoothing?: boolean) => void
+    readonly pause: () => void
+  } | null>(null)
+  const lastViewportRef = useRef<{ width: number; height: number } | null>(null)
   const externalSnapshotRef = useRef<Snapshot | null>(externalSnapshot)
   const lastExternalRef = useRef<Snapshot | null>(null)
   const [renderError, setRenderError] = useState<string | null>(null)
 
   useEffect(() => {
     externalSnapshotRef.current = externalSnapshot
+    autoFrameControlRef.current?.wake(false)
   }, [externalSnapshot])
 
-  // Capture initial mount props without re-mounting Phaser on every toggle.
-  const initialOptionsRef = useRef({
+  const initialOptions = {
     metadata,
     showLabels,
     showBubbles,
@@ -128,6 +172,44 @@ export function ArenaCanvas({
     viewMode,
     highContrastLabels,
     reducedMotion,
+  }
+  // Capture initial mount props without re-mounting Phaser on every toggle.
+  const initialOptionsRef = useRef(initialOptions)
+  // Track last-forwarded values so mount does not trigger redundant scene-wide invalidations.
+  const lastAppliedRef = useRef<{
+    metadata: RendererMetadata
+    paused: boolean | null
+    speed: SpeedMultiplier | null
+    selectedAgentId: AgentId | null
+    followSelected: boolean
+    showLabels: boolean
+    showBubbles: boolean
+    dialogueBubbles: readonly DialogueBubble[]
+    showTrails: boolean
+    showFov: boolean
+    showGrid: boolean
+    viewMode: ArenaViewMode
+    highContrastLabels: boolean
+    reducedMotion: boolean
+    pickMode: boolean
+    placementPreview: PlacementPreview | null
+  }>({
+    metadata: initialOptions.metadata,
+    paused: null,
+    speed: null,
+    selectedAgentId: null,
+    followSelected: initialOptions.followSelected,
+    showLabels: initialOptions.showLabels,
+    showBubbles: initialOptions.showBubbles,
+    dialogueBubbles: EMPTY_BUBBLES,
+    showTrails: initialOptions.showTrails,
+    showFov: initialOptions.showFov,
+    showGrid: initialOptions.showGrid,
+    viewMode: initialOptions.viewMode,
+    highContrastLabels: initialOptions.highContrastLabels,
+    reducedMotion: initialOptions.reducedMotion,
+    pickMode: false,
+    placementPreview: null,
   })
   const callbacksRef = useRef({
     onSelectAgent,
@@ -146,12 +228,39 @@ export function ArenaCanvas({
       onStatsChange,
       onRendererReady,
     }
-  })
+  }, [
+    onSelectAgent,
+    onPickWorldPoint,
+    onHoverWorldPoint,
+    onCameraChange,
+    onStatsChange,
+    onRendererReady,
+  ])
 
   useEffect(() => {
     const container = hostRef.current
     if (!container) return
     const initial = initialOptionsRef.current
+    let disposed = false
+    lastViewportRef.current = null
+    lastAppliedRef.current = {
+      metadata: initial.metadata,
+      paused: null,
+      speed: null,
+      selectedAgentId: null,
+      followSelected: initial.followSelected,
+      showLabels: initial.showLabels,
+      showBubbles: initial.showBubbles,
+      dialogueBubbles: EMPTY_BUBBLES,
+      showTrails: initial.showTrails,
+      showFov: initial.showFov,
+      showGrid: initial.showGrid,
+      viewMode: initial.viewMode,
+      highContrastLabels: initial.highContrastLabels,
+      reducedMotion: initial.reducedMotion,
+      pickMode: false,
+      placementPreview: null,
+    }
 
     const renderer = createArenaRenderer({
       container,
@@ -165,18 +274,41 @@ export function ArenaCanvas({
       viewMode: initial.viewMode,
       highContrastLabels: initial.highContrastLabels,
       reducedMotion: initial.reducedMotion,
-      onSelectAgent: (agentId) => callbacksRef.current.onSelectAgent(agentId),
-      onPickWorldPoint: (point) => callbacksRef.current.onPickWorldPoint?.(point),
-      onHoverWorldPoint: (point) => callbacksRef.current.onHoverWorldPoint?.(point),
-      onCameraChange: (camera) => callbacksRef.current.onCameraChange(camera),
-      onStatsChange: (stats) => callbacksRef.current.onStatsChange(stats),
-      onError: (message) => setRenderError(message),
+      onSelectAgent: (agentId) => {
+        if (!disposed) callbacksRef.current.onSelectAgent(agentId)
+      },
+      onPickWorldPoint: (point) => {
+        if (!disposed) callbacksRef.current.onPickWorldPoint?.(point)
+      },
+      onHoverWorldPoint: (point) => {
+        if (!disposed) callbacksRef.current.onHoverWorldPoint?.(point)
+      },
+      onCameraChange: (camera) => {
+        if (disposed) return
+        const prevViewport = lastViewportRef.current
+        if (
+          prevViewport === null ||
+          prevViewport.width !== camera.viewportWidth ||
+          prevViewport.height !== camera.viewportHeight
+        ) {
+          lastViewportRef.current = { width: camera.viewportWidth, height: camera.viewportHeight }
+          if (prevViewport !== null) autoFrameControlRef.current?.wake(false)
+        }
+        callbacksRef.current.onCameraChange(camera)
+      },
+      onStatsChange: (stats) => {
+        if (!disposed) callbacksRef.current.onStatsChange(stats)
+      },
+      onError: (message) => {
+        if (!disposed) setRenderError(message)
+      },
     })
 
     rendererRef.current = renderer
     callbacksRef.current.onRendererReady(renderer)
 
     return () => {
+      disposed = true
       callbacksRef.current.onRendererReady(null)
       rendererRef.current = null
       renderer.destroy()
@@ -184,19 +316,30 @@ export function ArenaCanvas({
   }, [])
 
   useEffect(() => {
+    if (lastAppliedRef.current.metadata === metadata) return
+    lastAppliedRef.current.metadata = metadata
     rendererRef.current?.setMetadata(metadata)
+    autoFrameControlRef.current?.wake(false)
   }, [metadata])
 
   useEffect(() => {
+    if (lastAppliedRef.current.paused === paused && lastAppliedRef.current.speed === speed) return
+    lastAppliedRef.current.paused = paused
+    lastAppliedRef.current.speed = speed
     rendererRef.current?.setPlayback({ paused, speed })
   }, [paused, speed])
 
   useEffect(() => {
+    if (lastAppliedRef.current.selectedAgentId === selectedAgentId) return
+    lastAppliedRef.current.selectedAgentId = selectedAgentId
     rendererRef.current?.setSelectedAgent(selectedAgentId)
   }, [selectedAgentId])
 
   useEffect(() => {
-    rendererRef.current?.setFollowSelected(layoutId === 'standard' && followSelected)
+    const effectiveFollow = layoutId === 'standard' && followSelected
+    if (lastAppliedRef.current.followSelected === effectiveFollow) return
+    lastAppliedRef.current.followSelected = effectiveFollow
+    rendererRef.current?.setFollowSelected(effectiveFollow)
   }, [followSelected, layoutId])
 
   const prevLayoutIdRef = useRef<PresentationLayoutId>(layoutId)
@@ -209,46 +352,70 @@ export function ArenaCanvas({
   }, [layoutId])
 
   useEffect(() => {
+    if (lastAppliedRef.current.showLabels === showLabels) return
+    lastAppliedRef.current.showLabels = showLabels
     rendererRef.current?.setShowLabels(showLabels)
   }, [showLabels])
 
   useEffect(() => {
+    if (lastAppliedRef.current.showBubbles === showBubbles) return
+    lastAppliedRef.current.showBubbles = showBubbles
     rendererRef.current?.setShowBubbles?.(showBubbles)
   }, [showBubbles])
 
   useEffect(() => {
-    rendererRef.current?.setDialogueBubbles?.(dialogueBubbles ?? [])
+    const nextBubbles = dialogueBubbles ?? EMPTY_BUBBLES
+    if (sameDialogueBubbles(lastAppliedRef.current.dialogueBubbles, nextBubbles)) return
+    lastAppliedRef.current.dialogueBubbles = nextBubbles
+    rendererRef.current?.setDialogueBubbles?.(nextBubbles)
   }, [dialogueBubbles])
 
   useEffect(() => {
+    if (lastAppliedRef.current.showTrails === showTrails) return
+    lastAppliedRef.current.showTrails = showTrails
     rendererRef.current?.setShowTrails(showTrails)
   }, [showTrails])
 
   useEffect(() => {
+    if (lastAppliedRef.current.showFov === showFov) return
+    lastAppliedRef.current.showFov = showFov
     rendererRef.current?.setShowFov?.(showFov)
   }, [showFov])
 
   useEffect(() => {
+    if (lastAppliedRef.current.showGrid === showGrid) return
+    lastAppliedRef.current.showGrid = showGrid
     rendererRef.current?.setShowGrid(showGrid)
   }, [showGrid])
 
   useEffect(() => {
+    if (lastAppliedRef.current.viewMode === viewMode) return
+    lastAppliedRef.current.viewMode = viewMode
     rendererRef.current?.setViewMode(viewMode)
   }, [viewMode])
 
   useEffect(() => {
+    if (lastAppliedRef.current.highContrastLabels === highContrastLabels) return
+    lastAppliedRef.current.highContrastLabels = highContrastLabels
     rendererRef.current?.setHighContrastLabels(highContrastLabels)
   }, [highContrastLabels])
 
   useEffect(() => {
+    if (lastAppliedRef.current.reducedMotion === reducedMotion) return
+    lastAppliedRef.current.reducedMotion = reducedMotion
     rendererRef.current?.setReducedMotion(reducedMotion)
+    autoFrameControlRef.current?.wake(true)
   }, [reducedMotion])
 
   useEffect(() => {
+    if (lastAppliedRef.current.pickMode === pickMode) return
+    lastAppliedRef.current.pickMode = pickMode
     rendererRef.current?.setPickMode(pickMode)
   }, [pickMode])
 
   useEffect(() => {
+    if (samePlacementPreview(lastAppliedRef.current.placementPreview, placementPreview)) return
+    lastAppliedRef.current.placementPreview = placementPreview
     rendererRef.current?.setPlacementPreview(placementPreview)
   }, [placementPreview])
 
@@ -274,6 +441,7 @@ export function ArenaCanvas({
         paused: next.paused,
         speed: next.speed,
       })
+      autoFrameControlRef.current?.wake(false)
     })
   }, [client, useExternalSnapshot])
 
@@ -325,20 +493,66 @@ export function ArenaCanvas({
       reducedMotion,
       layoutId,
     }
-  })
+  }, [client, useExternalSnapshot, metadata, viewMode, selectedAgentId, reducedMotion, layoutId])
+
+  useEffect(() => {
+    if (pauseAutoFrameNonce <= 0) return
+    autoFrameActiveRef.current = false
+    autoFrameControlRef.current?.pause()
+  }, [pauseAutoFrameNonce])
 
   useEffect(() => {
     if (layoutId === 'standard') return
     let rafId = 0
+    let cancelled = false
     let lastTickMs = 0
     let lastApplyMs = 0
     let smoothed: { centerX: number; centerY: number; zoom: number } | null = null
+    let cachedBoundsMetadata: RendererMetadata | null = null
+    let cachedBounds: ReturnType<typeof defaultCameraBounds> | null = null
+    let frameCacheValid = false
+    let frameCacheSnapshot: Snapshot | null = null
+    let frameCacheViewMode: ArenaViewMode | null = null
+    let frameCacheSelected: AgentId | null = null
+    let cachedFrame: Parameters<typeof computeActionFocusTarget>[0] = null
+    let targetCacheFrame: Parameters<typeof computeActionFocusTarget>[0] = null
+    let targetCacheBounds: ReturnType<typeof defaultCameraBounds> | null = null
+    let targetCacheViewportWidth = -1
+    let targetCacheViewportHeight = -1
+    let targetCacheLayout: PresentationLayoutId | null = null
+    let targetCacheSelected: AgentId | null = null
+    let cachedTarget: ReturnType<typeof computeLayoutCamera> | null = null
+
+    const schedule = () => {
+      if (cancelled || rafId !== 0 || !autoFrameActiveRef.current) return
+      rafId = requestAnimationFrame(stepFrame)
+    }
+
+    const pause = () => {
+      autoFrameActiveRef.current = false
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    const wake = (resetSmoothing = true) => {
+      if (cancelled || !autoFrameActiveRef.current) return
+      if (resetSmoothing) {
+        lastTickMs = 0
+        smoothed = null
+      }
+      schedule()
+    }
 
     const stepFrame = (nowMs: number) => {
-      rafId = requestAnimationFrame(stepFrame)
+      rafId = 0
       if (!autoFrameActiveRef.current) return
       const renderer = rendererRef.current
-      if (!renderer) return
+      if (!renderer) {
+        schedule()
+        return
+      }
       const cfg = latestFramingRef.current
       const snapshot = cfg.useExternalSnapshot
         ? externalSnapshotRef.current
@@ -346,15 +560,50 @@ export function ArenaCanvas({
       const camState = renderer.getCameraState()
       const viewportW = Math.max(120, camState.viewportWidth)
       const viewportH = Math.max(120, camState.viewportHeight)
-      const bounds = defaultCameraBounds(
-        cfg.metadata.worldWidth,
-        cfg.metadata.worldHeight,
-        DEFAULT_WORLD_SCALE,
-        DEFAULT_WORLD_PADDING_PX,
-      )
-      const frame = snapshot
-        ? {
-            agents: snapshot.agents.filter(agent => cfg.viewMode !== 'knowledge' || agent.id === cfg.selectedAgentId).map((agent) => ({
+      if (cachedBounds === null || cachedBoundsMetadata !== cfg.metadata) {
+        cachedBoundsMetadata = cfg.metadata
+        cachedBounds = defaultCameraBounds(
+          cfg.metadata.worldWidth,
+          cfg.metadata.worldHeight,
+          DEFAULT_WORLD_SCALE,
+          DEFAULT_WORLD_PADDING_PX,
+        )
+      }
+      const bounds = cachedBounds
+      if (
+        !frameCacheValid ||
+        frameCacheSnapshot !== snapshot ||
+        frameCacheViewMode !== cfg.viewMode ||
+        frameCacheSelected !== cfg.selectedAgentId
+      ) {
+        frameCacheValid = true
+        frameCacheSnapshot = snapshot
+        frameCacheViewMode = cfg.viewMode
+        frameCacheSelected = cfg.selectedAgentId
+        if (!snapshot) {
+          cachedFrame = null
+        } else if (cfg.viewMode === 'knowledge') {
+          const agent = cfg.selectedAgentId
+            ? snapshot.agents.find((entry) => entry.id === cfg.selectedAgentId) ?? null
+            : null
+          cachedFrame = agent
+            ? {
+                agents: [{
+                  id: agent.id,
+                  x: agent.position.x,
+                  y: agent.position.y,
+                  authoritativeX: agent.position.x,
+                  authoritativeY: agent.position.y,
+                  radius: agent.radius,
+                  energy: agent.energy,
+                  result: agent.result,
+                  positionSource: 'exact' as const,
+                }],
+              }
+            : { agents: [] }
+        } else {
+          cachedFrame = {
+            agents: snapshot.agents.map((agent) => ({
               id: agent.id,
               x: agent.position.x,
               y: agent.position.y,
@@ -366,14 +615,34 @@ export function ArenaCanvas({
               positionSource: 'exact' as const,
             })),
           }
-        : null
-      const focusTarget = computeActionFocusTarget(frame, bounds, cfg.selectedAgentId, cfg.layoutId)
-      const target = computeLayoutCamera(bounds, viewportW, viewportH, cfg.layoutId, focusTarget)
+        }
+      }
+      const frame = cachedFrame
+      if (
+        cachedTarget === null ||
+        targetCacheFrame !== frame ||
+        targetCacheBounds !== bounds ||
+        targetCacheViewportWidth !== viewportW ||
+        targetCacheViewportHeight !== viewportH ||
+        targetCacheLayout !== cfg.layoutId ||
+        targetCacheSelected !== cfg.selectedAgentId
+      ) {
+        const focusTarget = computeActionFocusTarget(frame, bounds, cfg.selectedAgentId, cfg.layoutId)
+        cachedTarget = computeLayoutCamera(bounds, viewportW, viewportH, cfg.layoutId, focusTarget)
+        targetCacheFrame = frame
+        targetCacheBounds = bounds
+        targetCacheViewportWidth = viewportW
+        targetCacheViewportHeight = viewportH
+        targetCacheLayout = cfg.layoutId
+        targetCacheSelected = cfg.selectedAgentId
+      }
+      const target = cachedTarget
       const dtMs = lastTickMs > 0 ? Math.max(0, Math.min(200, nowMs - lastTickMs)) : 0
       lastTickMs = nowMs
       smoothed = smoothCameraView(smoothed, target.view, dtMs, cfg.reducedMotion)
 
       if (nowMs - lastApplyMs < AUTO_FRAME_MIN_INTERVAL_MS && !cfg.reducedMotion) {
+        schedule()
         return
       }
       const zoomChanged = Math.abs(smoothed.zoom - camState.zoom) > 0.008
@@ -392,17 +661,31 @@ export function ArenaCanvas({
           )
         }
       }
+      const settled =
+        cfg.reducedMotion ||
+        (Math.abs(smoothed.zoom - target.view.zoom) <= 0.004 &&
+          Math.abs(smoothed.centerX - target.view.centerX) <= 0.6 &&
+          Math.abs(smoothed.centerY - target.view.centerY) <= 0.6)
+      if (!settled) {
+        schedule()
+      }
     }
 
-    rafId = requestAnimationFrame(stepFrame)
+    const control = { wake, pause }
+    autoFrameControlRef.current = control
+    schedule()
     return () => {
-      cancelAnimationFrame(rafId)
+      cancelled = true
+      if (rafId !== 0) cancelAnimationFrame(rafId)
+      rafId = 0
+      if (autoFrameControlRef.current === control) autoFrameControlRef.current = null
     }
   }, [layoutId, autoFrameNonce, selectedAgentId, viewMode])
 
   // Yield auto-framing when the user manually pans or zooms the arena canvas.
   const pauseAutoFrame = () => {
     autoFrameActiveRef.current = false
+    autoFrameControlRef.current?.pause()
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -411,33 +694,39 @@ export function ArenaCanvas({
     switch (event.key) {
       case 'ArrowLeft':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.panBy(PAN_STEP_PX, 0)
         break
       case 'ArrowRight':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.panBy(-PAN_STEP_PX, 0)
         break
       case 'ArrowUp':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.panBy(0, PAN_STEP_PX)
         break
       case 'ArrowDown':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.panBy(0, -PAN_STEP_PX)
         break
       case '+':
       case '=':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.zoomBy(1.18)
         break
       case '-':
       case '_':
         event.preventDefault()
+        pauseAutoFrame()
         renderer.zoomBy(1 / 1.18)
         break
       case '0':
         event.preventDefault()
-        autoFrameActiveRef.current = layoutId !== 'standard'
+        pauseAutoFrame()
         renderer.fitToWorld()
         break
       case ' ':
@@ -458,7 +747,7 @@ export function ArenaCanvas({
   const isFramed = layoutId !== 'standard'
   const isVertical = layoutId === 'vertical-9-16'
   const stageClassName = isVertical
-    ? 'relative mx-auto aspect-[9/16] h-[min(70vh,660px)] max-w-full shrink-0 overflow-hidden rounded-xl border border-stone-700 bg-[#e6ede6] shadow-lg'
+    ? 'relative mx-auto aspect-[9/16] w-full max-w-[min(100%,calc(min(70vh,660px)*9/16))] shrink-0 overflow-hidden rounded-xl border border-stone-700 bg-[#e6ede6] shadow-lg'
     : layoutId === 'cinematic'
       ? 'relative mx-auto aspect-video w-full max-w-[1040px] shrink-0 overflow-hidden rounded-xl border border-stone-700 bg-[#e6ede6] shadow-lg'
       : 'relative flex h-full min-h-[340px] w-full flex-1 overflow-hidden bg-[#e6ede6]'
@@ -482,6 +771,8 @@ export function ArenaCanvas({
           }
           onKeyDown={handleKeyDown}
           onWheel={pauseAutoFrame}
+          onPointerDown={pauseAutoFrame}
+          onPointerUp={pauseAutoFrame}
           onPointerMove={(event) => {
             if (event.buttons !== 0) pauseAutoFrame()
           }}
@@ -623,4 +914,4 @@ export function ArenaCanvas({
       </div>
     </div>
   )
-}
+})

@@ -254,17 +254,20 @@ export function ScenarioBrowser({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = SCENARIOS.findIndex((scenario) => scenario.id === selectedId)
     if (currentIndex < 0) return
+    let target: ScenarioDescriptor | undefined
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      event.preventDefault()
-      const next = SCENARIOS[(currentIndex + 1) % SCENARIOS.length]!
-      onSelect(next.id)
-      document.getElementById(`scenario-option-${next.id}`)?.focus()
+      target = SCENARIOS[(currentIndex + 1) % SCENARIOS.length]
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const prev = SCENARIOS[(currentIndex - 1 + SCENARIOS.length) % SCENARIOS.length]!
-      onSelect(prev.id)
-      document.getElementById(`scenario-option-${prev.id}`)?.focus()
+      target = SCENARIOS[(currentIndex - 1 + SCENARIOS.length) % SCENARIOS.length]
+    } else if (event.key === 'Home') {
+      target = SCENARIOS[0]
+    } else if (event.key === 'End') {
+      target = SCENARIOS[SCENARIOS.length - 1]
     }
+    if (!target) return
+    event.preventDefault()
+    onSelect(target.id)
+    document.getElementById(`scenario-option-${target.id}`)?.focus()
   }
 
   return (
