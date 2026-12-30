@@ -666,7 +666,14 @@ export function evaluateObjectivesTick(
         if (objective.mode !== 'lastActive') continue
         for (const actor of orderedActors) {
           const participant = draftParticipants.get(actor.agentId)!
-          if (participant.status === 'active') tryComplete(objective, actor, participant)
+          if (participant.status !== 'active') continue
+          const actorView: ActorState = {
+            ...actor,
+            status: participant.status,
+            eliminatedAtTick: participant.eliminatedAtTick,
+            recoveryCount: participant.recoveryCount,
+          }
+          tryComplete(objective, actorView, participant)
         }
       }
     }

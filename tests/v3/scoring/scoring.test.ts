@@ -825,4 +825,49 @@ describe('V3 scoring, elimination, team and replay regression coverage', () => {
     })
     expect(computeRankingDigest(normalize(after))).toBe(computeRankingDigest(normalize(before)))
   })
+
+  it('wires longDuration bounds to messaging, dialogue, episodic buffers and evicts periodic checkpoints safely', () => {
+    const base = LONG_TERM_PROGRESSION_CONFIGURATION
+    const ext = SCENARIO_EXTENSIONS_BY_ID['long-term-progression']
+    const config = parseConfiguration({
+      ...base,
+      scenario: { ...base.scenario, tickLimit: 240 },
+      runtime: {
+        version: 1,
+        ruleset: {
+          ...LONG_TERM_PROGRESSION_RULESET,
+          endConditions: { ...LONG_TERM_PROGRESSION_RULESET.endConditions, tickLimit: 240 },
+        },
+        extensions: {
+          ...ext,
+          longDuration: {
+            ...ext.longDuration,
+            enabled: true,
+            unlimited: false,
+            tickLimit: 240,
+            checkpointIntervalTicks: 30,
+            maxCheckpoints: 3,
+            maxHistoryEntries: 48,
+            maxMessageHistory: 40,
+            maxEpisodesPerAgent: 20,
+          },
+        },
+      },
+    })
+    const run = new Run(config, 'run:v3-long-duration-bounds')
+    expect(run.social.messaging.config.maxMessageHistory).toBe(40)
+    expect(run.social.dialogue.config.maxHistorySize).toBe(40)
+    for (const actor of run.actors) {
+      expect(actor.learning.config.episodic?.maxCapacity).toBe(20)
+      expect(actor.learning.memory.config.maxEventBuffer).toBe(48)
+      expect(actor.learning.maxEventBuffer).toBe(48)
+    }
+    for (let tick = 1; tick <= 180 && !run.ended; tick += 1) {
+      run.step()
+      run.drain()
+    }
+    const replay = committedReplay(run)
+    expect(replay.checkpoints.length).toBeLessThanOrEqual(3)
+    expect(rebuild(replay).snapshot()).toEqual(run.snapshot())
+  })
 })

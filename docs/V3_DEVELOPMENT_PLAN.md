@@ -1,6 +1,8 @@
-# Traitverse V3 Development Plan · 2026-12-29
+# Traitverse V3 Development Plan · 2026-12-30
 
-## 1. Repository state & audit scope
+**Current status.** Hold Phase B and release pending the [integration gate](#7-integrated-stabilization-checkpoint--2026-12-30). Sections 1–4 describe the original audit on a different checkout.
+
+## 1. Repository state & audit scope · historical
 
 - **Checkout path:** `/data/traitverse/.hybriddev/worktrees/t_305b27c6a9`
 - **Git revision, branch, remotes & history:** **Unavailable inside this sandbox.** `.git` exists as a 53-byte linked-worktree gitfile whose target repository lies outside the sandboxed workspace (`git status` / `branch` / `remote` / `log` exited `128`: `fatal: gitfile does not point to a valid repository: /data/traitverse/.hybriddev/worktrees/t_305b27c6a9/.git`). No sandbox bypass or direct dotfile inspection was performed. Prior repository history recorded in [DEVELOPMENT_STATE.md](../DEVELOPMENT_STATE.md) and [HANDOFF.md](../HANDOFF.md) cites `36d4573` on `hybrid/t_3f13d6bf45` with only `origin/main` tracked remotely; **treat those as unverified prior records until confirmed on the host runner**.
@@ -77,32 +79,15 @@ The latest restricted run of `baseline` stopped at the service tests with loopba
 
 ## 5. Lead-managed integration workflow & branch strategy
 
-> **Sandbox limitation:** Creating a branch or committing/pushing is blocked inside this worktree because `.git` points outside the sandbox. The **Integration Lead** runs the host-side Git steps below before dispatching V3 worker slices.
+The [checkpoint protocol](../HANDOFF.md#protocol-for-every-integration-gate) governs this and all subsequent gates. The Integration Lead owns shared documents, integration, CI and verified development-branch pushes. Review and commit each scoped increment before testing its immutable revision. Record results before proceeding. Keep unverified candidates recoverable and hold Phase B on any outstanding correctness or deterministic execution failure. No deployment, signing, public tags or protected-branch pushes.
 
-- **Branch naming:** Create a dedicated development branch off the verified integration tip (never commit directly to protected `main`), matching repository convention (e.g. `dev/v3-integration`, or `hybrid/<task-id>` for automated HybridDev task branches).
-- **Host lead bootstrap commands (run on host with accessible Git dir):**
-  ```sh
-  git status --short --branch --untracked-files=all
-  git rev-parse HEAD && git branch -a && git remote -v
-  git log -n 10 --oneline --decorate
-  git switch -c dev/v3-integration   # preserve existing uncommitted changes; never force-push main
-  ```
-- **Role separation:**
-  - **Integration Lead (single serializer):** owns branch creation, isolated worktree provisioning, `package.json`/`pnpm-lock.yaml`, root `tsconfig.json`, `.github/workflows/*`, `DEVELOPMENT_STATE.md`, `HANDOFF.md`, `docs/V3_DEVELOPMENT_PLAN.md`, `docs/ARCHITECTURE.md`, ADRs, conventional commits (`feat(scope):`, `fix(scope):`, `perf(scope):`, `refactor(scope):`, `test(scope):`, `docs:`, `ci:`), merge queue, full verifier gate runs, and verified pushes to the development branch only (no force pushes, no protected-branch pushes, no deployment).
-  - **Parallel workers (isolated git worktrees):** work in separate worktrees branched from `dev/v3-integration`, strictly restricted to assigned non-overlapping file paths. Workers **never** edit shared state/handoff docs, lockfiles, or root configs, and **never** push directly. Each worker reports: changed paths, exact checks executed/results, open defects, and suggested commit message.
-- **Merge & release serialization:**
-  1. Worker submits branch/diff from isolated worktree.
-  2. Lead checks write-scope compliance and no secret/artifact/log leakage.
-  3. Lead integrates one slice at a time into `dev/v3-integration` (rebase/cherry-pick/merge, preserving existing user changes).
-  4. Lead runs affected checks (and full verifier matrix at phase gates).
-  5. Lead updates `DEVELOPMENT_STATE.md` and `HANDOFF.md` in a single serialized commit, then pushes `dev/v3-integration` (only after explicit verification and remote permission).
-  6. External deployment (`wrangler.jsonc`, static hosts), signing/notarization, public tags, and hosted `services/*` remain **unauthorized** pending explicit owner approval.
+The initial audit in sections 1–4 is historical. The current checkout has installed dependencies and readable history. The linked Git index rejected staging with a read-only filesystem error. A workspace-local Git copy preserves the original parent and branch name for portable checkpoints.
 
 ## 6. V3 priorities, dependencies, ownership & measurable release criteria
 
 | Priority | Slice & work items | Owner (exclusive paths) | Depends on | Measurable exit criteria |
 | --- | --- | --- | --- | --- |
-| **P0 · Gate baseline** | Run frozen install + full verifier pipeline on current tree (`lint`, `typecheck`, `build` root + `/traitverse/`, `test`, `test:e2e`, `quick-start` parity, `ten-agent` capacity, `benchmark`, `checkBundle`, `licenses list`). Confirm removal of all 5 `test.fail` annotations, inspect `representative-export-video` attachment, and recheck prior `oxlint` citations (`useCanvasCapture.ts:196`, `ArenaWorkspace.tsx:220,224`). | **Lead / Verifier** (CI & host runner) | Host Git access + `node_modules` | 0 lint warnings, `tsc -b` clean, root + `/traitverse/` `checkBundle` green, all Vitest suites pass (incl. `personality.spec.mjs`, `offline.test.ts`, `full-product.test.ts`), all 27 Playwright smoke cases and three Quick Start cases pass with **0** skips or `test.fail`, video decoded (`readyState >= 2`, EBML/`ftyp` magic bytes), Quick Start digest `d61b1815…` at tick `390` (`279` events) across `1×`/`10× stride 1`/`10× stride 4`. |
+| **P0 · Gate baseline** | Run frozen install + full verifier pipeline on current tree (`lint`, `typecheck`, `build` root + `/traitverse/`, `test`, `test:e2e`, `quick-start` parity, `ten-agent` capacity, `benchmark`, `checkBundle`, `licenses list`). Confirm removal of all 5 `test.fail` annotations, inspect `representative-export-video` attachment, and recheck prior `oxlint` citations (`useCanvasCapture.ts:196`, `ArenaWorkspace.tsx:220,224`). | **Lead / Verifier** (CI & host runner) | Host Git access + `node_modules` | 0 lint warnings, `tsc -b` clean, root + `/traitverse/` `checkBundle` green, all Vitest suites pass (incl. `personality.spec.mjs`, `offline.test.ts`, `full-product.test.ts`), all 27 smoke, three Quick Start, three recovery and six web-stability cases pass with **0** skips or `test.fail`, video decoded (`readyState >= 2`, EBML/`ftyp` magic bytes), Quick Start digest `d61b1815…` at tick `390` (`279` events) across `1×`/`10× stride 1`/`10× stride 4`. |
 | **P1 · Tooling, docs & CI parity** | Add standalone `tsconfig.json` for `packages/analytics` and `packages/ai-providers` and wire into root `tsconfig.json`. Reconcile all 5 doc-drift items in Section 4 (`docs/desktop.md`, `README.md`, `CONTRIBUTING.md`, `docs/policy-evaluation.md`, `docs/V2_DEVELOPMENT_PLAN.md` note). Extend `.github/workflows/ci.yml` with `rustc --edition 2021 -D warnings --test apps/desktop/src-tauri/src/security.rs`, `quick-start` parity, and `ten-agent` capacity check. | **Lead** (`tsconfig*.json`, `.github/workflows/ci.yml`, `docs/*`, `README.md`, `CONTRIBUTING.md`) | P0 | `tsc -b` typechecks all 6 library packages + `apps/web` + tools explicitly; zero doc/code contradictions on `media-src`, download allowlist, `package.json`, `test.fail`, or `actionSummary.test.ts`; CI runs `security.rs` + parity + capacity cleanly. |
 | **P1 · Correctness hardening** | (a) Add `scale` to `redrawTrails` cache key (`packages/renderer/src/scene.ts:636`). (b) Add monotonic `launchId` to `ArenaWorkspace` React `key` (`AppShell.tsx:142`) so edited relaunches with identical scenario/seed/label remount cleanly. (c) Add `onversionchange` handler in `apps/web/src/storage/database.ts` and plan graceful retirement of unversioned `idb-keyval` in `preferences.ts`. (d) Re-verify `App.tsx` legacy `Profile explorer` alignment/labeling. | **Renderer** (`packages/renderer/src/scene.ts`), **Storage/Shell** (`apps/web/src/storage/`, `apps/web/src/app/AppShell.tsx`, `apps/web/src/preferences.ts`, `apps/web/src/App.tsx`) | P0 | Unit/smoke tests cover paused-scale trail redraw, same-seed edited relaunch reset, `versionchange` close behavior (no cross-tab lockup on simulated v3 open), and legacy `profile` migration parity with `ui-settings`. |
 | **P1 · Policy worker completion** | Replace 10-line hardcoded `apps/web/src/worker/policy.worker.ts` stub with validated protocol supporting active scenario/config selection, explicit disjoint training seeds, rotations, episode/tick budget caps, progress events, cooperative cancellation/termination, and structured errors inside `PolicyPanel.tsx`. | **Policy/Worker** (`apps/web/src/worker/policy.worker.ts`, `apps/web/src/settings/PolicyPanel.tsx`, `tests/policy/`) | P0 | Training accepts caller config & bounded seeds (rejects invalid/oversized input), reports progress, cancels cleanly releasing worker, preserves `heuristic-utility@1.0.0` default (`hook=undefined`) & replay parity, and exports verified canonical artifact within `LIMITS.configBytes`. |
@@ -110,7 +95,54 @@ The latest restricted run of `baseline` stopped at the service tests with loopba
 | **P2 · UI modularization & UX polish** | Decompose oversized modules (`ArenaWorkspace.tsx` `1,108` LOC, `QuickStartCard.tsx` `994`, `EditorWorkspace.tsx` `908`, `setupModel.ts` `778`, `ExperimentsDashboard.tsx` `651`, `GalleryView.tsx` `611`) with zero behavior change; complete manual screen-reader, zoom, contrast, drag-pan, and touch checks; evaluate browser procedural generation UI & cross-browser `MediaRecorder` export (Firefox/Safari). | **Workshop** (`apps/web/src/setup/`, `QuickStartCard.tsx`), **Arena** (`apps/web/src/arena/`, `results/`), **Editor/Gallery/Lab** (non-overlapping dirs) | P0, P1 | Each split preserves 100% existing unit/E2E coverage, no horizontal overflow at `390×844` / `1280×844`, keyboard + reduced-motion parity, manual accessibility checklist signed off. |
 | **P3 · Native desktop, soak & release readiness** | Dispatch `.github/workflows/desktop.yml` across Linux x64, Windows x64, macOS ARM64/Intel x64; verify live WebView CSP/`blob:` downloads/`sw.js` behavior (esp. WebView2 `https://tauri.localhost` + WebKitGTK filenames); run multi-hour heap & IndexedDB quota soak; archive `pnpm licenses list --json` & `cargo metadata`. | **Desktop/CI** (`apps/desktop/`, `.github/workflows/desktop.yml`) + **Lead** | P0, P1 | All 4 matrix jobs green with non-empty installers + `SHA256SUMS.txt`; live WebView smoke checklist recorded; zero unbounded heap/store growth across 10k+ tick soak; license archive reviewed. External publishing/signing remains gated on explicit owner sign-off. |
 
-## 7. Non-goals & authorization boundaries
+## 7. Integrated stabilization checkpoint · 2026-12-30
+
+All four V3 stabilization workstreams ([persistence](v3/milestones/persistence.md), [scheduler](v3/milestones/scheduler.md), [scoring](v3/milestones/scoring.md), [web-stability](v3/milestones/web-stability.md)) are present in this integrated worktree alongside the cross-package, memory-bound, runner, CI, and documentation-drift repairs recorded below.
+
+### Follow-up checkpoints
+
+- `cb2fc07c55fbfd740f8e4ccc77c822cde4c17a05` on `64b042a` adds the native retention profile. Patch check, tooling (16), bench-native, soak-native and bundle verification passed. The measurement covers a ten-agent ring with one request per tick.
+- Browser QA owns live verification of the newly included recovery and web-stability Playwright specs. Require all 39 cases with separate reports for each project.
+
+- `ad0473c13a81649a71441cc8e9bdbcc1f0495d73` on `cb2fc07` passed static, tooling, production builds and scans, 39-case discovery, deterministic profiles and both soaks. Integration remains blocked at HTTP listen. The default suite exceeded the 5 s deadlines in decision-kernel and batch-worker. The affected files passed 11/11 in isolation.
+
+- `538dec731cbecb1727c1277fb26a2f490d1a46b2` on `ad0473c` caps default Vitest concurrency. With three workers and unchanged deadlines, `pnpm test` passed 449/449 twice (107.45 s and 99.74 s). The targeted pair passed 11/11. Static checks and both production builds and scans passed. `baseline` still exited 1 at services.
+- Evidence milestone. Preserve raw measurements under `benchmarks/v3/v21/` and check both 500,000-tick runs against each other. Use the [portable series](../HANDOFF.md#recover-the-checkpoint-series) to resume verification. The assembly of this series does not certify V2.1.
+
+### Inherited increments reviewed at 64b042a
+
+| Increment | Scope | Status & evidence |
+| --- | --- | --- |
+| **1 · Persistence, replay, sharing & offline** | `sw.js`, `basePath.ts`, `register.ts`, `database.ts`, `migrations.ts`, `adapter.ts`, `player.ts`, `library.ts`, `fragment.ts`, `ReplayView.tsx`, `SharingView.tsx`, `AppShell.tsx` hash regex, `database.ts` delete error `cause` | `f93dfa8` · 9/9 recovery cases passed. `AppShell.tsx:90` aligned to `/(?:^#\|&)scenario=/`; `onversionchange` already present (`database.ts:156`, `adapter.ts:187`). Browser QA still needs a live preview. |
+| **2 · Scheduler & transport delivery** | `scheduler.ts`, `runtime.ts`, `delivery.ts`, `simulation.worker.ts`, `telemetry.ts`, `client.ts` | `244acd1` · 46 scheduler tests and the traffic comparison passed. Five speeds matched the direct trace `c935f66a…`. |
+| **3 · Scoring, elimination & standings** | `objectives/{evaluator,rankings,longDuration,types}.ts`, `simulation/{run,objectives,model,subsystems}.ts`, `ModeStandings.tsx`, `tests/v3/scoring/scoring.test.ts` | `e94c67f` · 19/19 cases passed. Fixed `lastActive` same-tick recovery `actorView` (`evaluator.ts:670`), wired `longDuration.maxMessageHistory` to `messaging.maxMessageHistory` (`subsystems.ts:120`), bounded `episodic.maxEventBuffer` (`model.ts:113`), cached `periodicBytes` (`run.ts:70`), keyed `ModeStandings` by `launchId` (`AppShell.tsx:157`). Added regression test in `tests/v3/scoring/scoring.test.ts`. |
+| **4 · Web stability, renderer caches & shell lifecycle** | `deriveViewModel.ts`, `ArenaWorkspace.tsx`, `ArenaCanvas.tsx`, `CreateView.tsx`, `EditorWorkspace.tsx`, `EditorView.tsx`, `packages/renderer/src/scene.ts`, `AppShell.tsx` | `0cc1264` · 4/4 Vitest cases passed. Fixed `redrawObjects` & `redrawTrails` missing `scale` cache keys (`scene.ts:394,636`), added monotonic `launchId` to `ArenaWorkspace` React `key` (`AppShell.tsx:57,143`). `tests/v3/web-stability/checks.spec.mjs` 9/9 passed (now included in `verify.mjs components`). |
+| **5 · Verification runner, CI & doc drift** | `scripts/v3/verify.mjs`, `.github/workflows/ci.yml`, `docs/desktop.md`, `docs/policy-evaluation.md`, `docs/V2_DEVELOPMENT_PLAN.md`, `README.md`, `CONTRIBUTING.md` | Added `checks.spec.mjs` to `verify.mjs components`; added `components`, `tooling`, `evidence`, and `rust` to `.github/workflows/ci.yml` (`contents: read`); resolved all 5 documented doc-drift items. |
+
+### Classification of every previously documented stabilization issue
+
+| Issue | Classification | Evidence / owner / next step |
+| --- | --- | --- |
+| `sw.js` long `#scenario=v1.` reload, HTTP 206/204/`Vary: *`, redirected shell | **Source fixed · Browser QA pending** | `persistence.md` + `sw.js` checks; verify via `persistence` & `smoke` with loopback. |
+| IndexedDB v1→v2 upgrade blocking, `onversionchange`, late upgrades, `InvalidStateError` | **Resolved / Already fixed** | `AppShell.tsx:29` queues v2 open; `database.ts:156` & `adapter.ts:187` attach `onversionchange`; `database.ts:195` preserves delete `cause`. Browser QA owns the live recovery, persistence and smoke runs. |
+| `AppShell.tsx` initial `hash.includes('scenario=')` mismatch | **Resolved** | Aligned to `/(?:^#\|&)scenario=/` matching `SharingView.tsx`. |
+| `redrawTrails` & `redrawObjects` cache keys omitting `scale` | **Resolved** | Fixed in `packages/renderer/src/scene.ts`; covered by `checks.spec.mjs`. |
+| `ArenaWorkspace` & `ModeStandings` lacking monotonic `launchId` | **Resolved** | Added `launchIdRef` in `AppShell.tsx` for launches and rematches; covered by `checks.spec.mjs`. |
+| `longDuration.maxMessageHistory` missing on `messaging` & `episodic.maxEventBuffer` | **Resolved** | Wired in `subsystems.ts` & `model.ts`; covered by `scoring.test.ts` & `checks.spec.mjs`. |
+| `Run.checkpoint()` duplicate `JSON.stringify` on eviction | **Resolved** | Replaced with parallel `periodicBytes` array in `run.ts`. |
+| `lastActive` completion passing stale `actor` instead of `actorView` | **Resolved** | Fixed in `evaluator.ts:670`; covered by `checks.spec.mjs`. |
+| Native retention over 500,000 ticks | **Verified within sampled bounds · Runtime QA** | `soak-native` samples retained heap, RSS, serialized bytes and eight queue/history counts every 50,000 ticks. Two runs matched at every sample. Browser retention still requires its own measurement. |
+| 5 doc-drift items (`desktop.md`, `policy-evaluation.md`, `README.md`, `CONTRIBUTING.md`, `V2_DEVELOPMENT_PLAN.md`) | **Resolved** | All 5 updated to match current source. |
+| `tests/v3/web-stability/checks.spec.mjs` & `rust` absent from runner/CI | **Resolved** | Added `checks.spec.mjs` to `verify.mjs components` and `components`/`tooling`/`evidence`/`rust` to `.github/workflows/ci.yml`. |
+| `apps/web/src/worker/policy.worker.ts` 10-line stub | **Deferred to Phase B (P1 · Policy/Worker)** | Requires installed Vitest/Playwright to verify protocol, progress, cancel, and error handling. |
+| `packages/analytics` & `packages/ai-providers` standalone `tsconfig.json` | **Deferred to Phase B (P1 · Tooling / Lead)** | Both currently use relative cross-package imports (`../../schema/src/index`, `../../core/src/...`) that trigger `TS6059` under `composite: true`; migrate imports to package exports before wiring root project references with `tsc -b` available. |
+| `apps/web/src/preferences.ts` unversioned `idb-keyval` & `App.tsx` legacy `Profile explorer` | **Deferred to Phase B (P1 · Storage/Shell)** | Mitigated today by queued v2 open in `AppShell.tsx:29`. Retire once `smoke` migration rerun passes. |
+| Full `pnpm test` load-sensitive 5 s timeouts (`batch-worker`, `decision-kernel`) & `baseline` loopback run | **Simulation QA / Verifier** | See concurrency checkpoint above. The HTTP suites failed at `listen EPERM`. Repeat the full matrix on a loopback-enabled runner with a frozen installation and complete store index. |
+| Ten-agent `60` FPS target (`15.05–27.48` FPS SwiftShader) | **Unavailable platform · Renderer QA** | Software WebGL only; hardware GPU benchmark required to close FPS gate. |
+| Native Tauri 2 builds (`.deb`, `.AppImage`, `.exe`, `.dmg`, `.app`) | **Unavailable platform · Desktop CI** | `webkit2gtk-4.1`, `javascriptcoregtk-4.1`, `cargo-tauri`, `patchelf`, Windows, and macOS absent. Dispatch `.github/workflows/desktop.yml`. |
+| Git checkpoints and push | **Integration Lead · restricted** | `hybrid/t_176332642f` has no upstream. The linked index is read-only. Preserve local commits in a bundle and verify the configured destination on a writable host. |
+
+## 8. Non-goals & authorization boundaries
 
 - No changes to canonical V1 default digests (`obstacle-course` seed `20261220`: tick `390`, `279` events, SHA-256 `d61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b`; native `38e37fb9…`; social `d5854411…`).
 - No mandatory backend, account, telemetry, or paid AI API; all traits, rewards, policies, and emergence remain fictional game mechanics.

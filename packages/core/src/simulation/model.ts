@@ -108,7 +108,10 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
     const learning = createAgentLearningState(personalityConfig, runId, {
       emergenceRegistry,
       config: bounds?.enabled ? {
-        episodic: { maxCapacity: bounds.maxEpisodesPerAgent },
+        episodic: {
+          maxCapacity: bounds.maxEpisodesPerAgent,
+          maxEventBuffer: Math.min(256, bounds.maxHistoryEntries),
+        },
         maxEventBuffer: Math.min(512, bounds.maxHistoryEntries),
       } : undefined,
     })
