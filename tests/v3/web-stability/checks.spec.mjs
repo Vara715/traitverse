@@ -149,3 +149,30 @@ test('procedural RNG helpers remain deterministic and produce distinct fingerpri
   assert.equal(mixGenerationSeed(42, 0), mixGenerationSeed(42, 0))
   assert.notEqual(mixGenerationSeed(42, 0), mixGenerationSeed(42, 1))
 })
+
+test('integrated cross-package hardening preserves launchId, renderer scale keys, share hash matching, and long-duration bounds', () => {
+  const appShell = read('apps/web/src/app/AppShell.tsx')
+  assert.match(appShell, /const launchIdRef = useRef\(0\)/)
+  assert.match(appShell, /key=\{`\$\{activeRun\.launchId\}:\$\{activeRun\.config\.scenario\.id\}:\$\{activeRun\.config\.seed\}:\$\{activeRun\.templateSetLabel\}`\}/)
+  assert.match(appShell, /<ModeStandings key=\{activeRun\.launchId\} config=\{activeRun\.config\} \/>/)
+  assert.match(appShell, /!\/\(\?:\^#\|&\)scenario=\/\.test\(hash\)/)
+  assert.doesNotMatch(appShell, /hash\.includes\('scenario='\)/)
+
+  const scene = read('packages/renderer/src/scene.ts')
+  assert.match(scene, /private redrawObjects\([\s\S]*?const scale = this\.hooks\.getWorldScale\(\)[\s\S]*?\$\{scale\}:\$\{filterKey\}#/)
+  assert.match(scene, /private redrawTrails\([\s\S]*?const scale = this\.hooks\.getWorldScale\(\)[\s\S]*?\$\{onlyAgentId \?\? 'all'\}:\$\{scale\}:/)
+
+  const subsystems = read('packages/core/src/simulation/subsystems.ts')
+  assert.match(subsystems, /const maxMessageHistory = config\.runtime\?\.extensions\?\.longDuration\.enabled\s+\? config\.runtime\.extensions\.longDuration\.maxMessageHistory : 256/)
+  assert.match(subsystems, /maxMessageHistory,[\s\S]*?maxHistorySize: maxMessageHistory,/)
+
+  const model = read('packages/core/src/simulation/model.ts')
+  assert.match(model, /maxEventBuffer: Math\.min\(256, bounds\.maxHistoryEntries\)/)
+
+  const run = read('packages/core/src/simulation/run.ts')
+  assert.match(run, /private readonly periodicBytes: number\[\] = \[\]/)
+  assert.match(run, /this\.checkpointBytes -= this\.periodicBytes\.shift\(\) \?\? 0/)
+
+  const evaluator = read('packages/core/src/objectives/evaluator.ts')
+  assert.match(evaluator, /if \(condition === 'lastActive'\)[\s\S]*?tryComplete\(objective, actorView, participant\)/)
+})

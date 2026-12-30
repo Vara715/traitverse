@@ -131,6 +131,24 @@ Node samples come from the extended run. Cloning excludes worker IPC. Interpolat
 
 Second-half retained heap fell 0.181 MiB while RSS rose 1.997 MiB. After the first checkpoint, replay sizes stayed between 46,877 and 47,518 bytes. A separate [component soak](../benchmarks/v3/native-recheck.json) showed second-half heap of 10.105 → 10.114 MiB and RSS of 133.898 → 167.273 MiB. These accelerated Node runs do not establish multi-hour browser memory or quota behavior. The [short core](../benchmarks/v3/core.json) and [component](../benchmarks/v3/native.json) measurements are retained for repeatability.
 
+## Integrated stabilization checkpoint · 2026-12-30
+
+**Release still on hold pending provisioned verifier run (`node_modules`, loopback sockets, Playwright Chromium, hardware GPU, and native desktop CI).** All four stabilization workstreams (`persistence`, `scheduler`, `scoring`, `web-stability`) are integrated with cross-package and memory-bound fixes recorded in [V3_DEVELOPMENT_PLAN.md](V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30).
+
+### Local dependency-free verification executed (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc` `1.97.1`, no `node_modules`)
+
+- `node scripts/v3/verify.mjs components` → **27/27 pass** (includes `tests/v3/web-stability/checks.spec.mjs` 9/9, covering `AppShell` `launchId` + share-hash regex, `scene.ts` `scale` cache keys, `longDuration` wiring, `periodicBytes`, and `lastActive` `actorView`).
+- `node scripts/v3/verify.mjs native` → **20/20 pass** (observation hash `38e37fb9e2cff5bbea08ce8105dc72742fae6e0317c55ce7ac0e9e6faf1c840e`, social hash `d5854411a6cfb8fcd6eafe723421a1b7afeed1c25660f55fc838c257c15ee422`).
+- `node scripts/v3/verify.mjs tooling` → **15/15 pass**.
+- `node scripts/v3/verify.mjs evidence` → **4/4 pass**.
+- `node scripts/v3/verify.mjs desktop` → **6/6 pass**.
+- `node scripts/v3/verify.mjs services` → **15/15 pass** (loopback `127.0.0.1` succeeded in this sandbox).
+- `node scripts/v3/verify.mjs rust` → **7/7 pass** (`rustc --edition 2021 -D warnings --test`).
+- `node --check` passed on `apps/web/public/sw.js` and modified `.ts` files (`subsystems.ts`, `model.ts`, `run.ts`, `evaluator.ts`, `scene.ts`, `database.ts`, `scoring.test.ts`).
+- `node scripts/v3/verify.mjs bench-native` → **exit 0**, direct + 5 speed traces matched digest `aafff7089445561a298395675015d4e351aeeb90e3fa46f2dceb7702cb2619ae`; extended **500,000-tick** native soak probe confirmed all structures flat (`msgHistory=48`, `msgIndex=48`, `rejHistory=48`, `dlgHistory=32`, `relEdges=10`, `serBytes=215–221 KiB`), `rss` plateaued at `173.5–173.8 MiB` (150k–500k), `heapUsed` `9.91–9.95 MiB` (100k–500k).
+- **Total dependency-free pass count:** **94/94**.
+- **Blocked here (require verifier-installed `node_modules` / Chromium / hardware GPU / native desktop runners):** `bench-core` (`ERR_MODULE_NOT_FOUND: zod`), `soak-core`, `pnpm lint`, `pnpm typecheck`, `pnpm build` (root + `/traitverse/`), `pnpm test` (incl. `tests/v3/*` & updated `scoring.test.ts`), `personality`, `persistence`, `browser`, `quick-start`, `render`, `capacity`, `licenses`, and `cargo`/Tauri native bundles.
+
 ## Open failures and acceptance criteria
 
 | Priority and owner | Reproduce | Close when |

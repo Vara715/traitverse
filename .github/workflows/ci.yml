@@ -23,6 +23,10 @@ jobs:
       - run: node --test apps/desktop/scripts/verify-config.mjs
       - run: node --test services/ai-proxy/test/*.test.mjs services/gallery/test/*.test.mjs
       - run: node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+      - run: node scripts/v3/verify.mjs components
+      - run: node scripts/v3/verify.mjs tooling
+      - run: node scripts/v3/verify.mjs evidence
+      - run: node scripts/v3/verify.mjs rust
       - run: node --experimental-strip-types --input-type=module -e "import {checkBundle} from './tests/acceptance/bundle.ts'; console.info('Production assets checked', checkBundle('apps/web/dist'))"
       - name: Verify subpath base-path build and restore root build
         run: |

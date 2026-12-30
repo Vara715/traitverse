@@ -1,5 +1,51 @@
 # Handoff
 
+## V3 integrated stabilization handoff · 2026-12-30
+
+All four V3 stabilization workstreams (`persistence`, `scheduler`, `scoring`, `web-stability`) are integrated with cross-package, memory-bound, runner, CI, and doc-drift fixes recorded in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) and [docs/V3_BASELINE.md](docs/V3_BASELINE.md#integrated-stabilization-checkpoint--2026-12-30). **Release remains on hold** until the verifier runs the installed workspace/browser suites and the Host Integration Lead creates the verified Git checkpoint.
+
+- **Verified locally (no `node_modules`):** **94/94** dependency-free checks passed (`components` 27/27, `native` 20/20, `tooling` 15/15, `evidence` 4/4, `desktop` 6/6, `services` 15/15, `rust` 7/7), `node --check` passed on `sw.js` and modified `.ts` files, and `bench-native` matched digest `aafff708…` across `0.5×`–`10×` with flat 500k-tick soak retention.
+- **Unavailable / blocked here:** Git metadata/commits/push (linked `.git` outside sandbox, `exit 128`), `pnpm install --frozen-lockfile`, `bench-core`/`soak-core`, `lint`/`typecheck`/`build`/`test`/browser/`persistence`/`render`/`licenses`, hardware GPU `60` FPS measurement, and native Tauri 2 builds (`webkit2gtk-4.1`/`cargo-tauri`/Windows/macOS absent).
+
+### Host Integration Lead · Atomic conventional commits & development branch checkpoint
+
+Verify status/base commit first, create or switch to your configured development branch (never force-push or commit directly to protected `main`), run the verifier commands below, then commit each increment atomically and push the verified development branch:
+
+```sh
+git status --short --branch --untracked-files=all
+git rev-parse HEAD && git branch -a && git remote -v
+git switch -c dev/v3-stabilization   # or reuse your configured dev branch
+
+# Verifier sequence (provisioned runner with loopback & Playwright Chromium):
+node scripts/v3/install-locked.mjs
+node scripts/v3/verify.mjs baseline
+node scripts/v3/verify.mjs targeted tests/v3/scoring/scoring.test.ts tests/v3/persistence/recovery.test.ts tests/v3/scheduler/scheduler.test.ts tests/v3/scheduler/traffic.test.ts tests/v3/web-stability/web-stability.test.ts
+node scripts/v3/verify.mjs capacity
+node scripts/v3/verify.mjs bench-core
+node scripts/v3/verify.mjs bench-native
+node scripts/v3/verify.mjs soak-core
+node scripts/v3/verify.mjs persistence
+node scripts/v3/verify.mjs render
+node scripts/v3/verify.mjs licenses
+
+# Atomic conventional commit protocol (adjust staging for any pre-existing workstream diffs):
+git add packages/core/src/simulation/{model,run,subsystems}.ts packages/core/src/objectives/evaluator.ts tests/v3/scoring/scoring.test.ts
+git commit -m "fix(core): wire long-duration bounds, cache checkpoint bytes, and pass actorView in lastActive"
+
+git add packages/renderer/src/scene.ts apps/web/src/app/AppShell.tsx apps/web/src/storage/database.ts tests/v3/web-stability/checks.spec.mjs
+git commit -m "fix(web): key arena/standings by launchId, align share-hash regex, include scale in renderer keys, and keep delete error cause"
+
+git add scripts/v3/verify.mjs .github/workflows/ci.yml
+git commit -m "ci(verify): include web-stability checks, tooling, evidence, and rust security tests"
+
+git add docs/desktop.md docs/policy-evaluation.md docs/V2_DEVELOPMENT_PLAN.md docs/V3_DEVELOPMENT_PLAN.md docs/V3_BASELINE.md README.md CONTRIBUTING.md DEVELOPMENT_STATE.md HANDOFF.md
+git commit -m "docs: reconcile doc drift and record integrated V3 stabilization checkpoint"
+
+git push -u origin dev/v3-stabilization   # only after verifier passes; never push protected main or force-push
+```
+
+> **Apply this checkpoint protocol at every subsequent integration gate** (Phase B slices: `policy.worker.ts`, `analytics`/`ai-providers` package-export migration + standalone `tsconfig.json`, legacy `idb-keyval`/`Profile explorer` retirement, hardware GPU benchmark, and `.github/workflows/desktop.yml` native matrix).
+
 ## V3 verification handoff · 2026-12-29
 
 See the [baseline ledger](docs/V3_BASELINE.md) for exact commands, reproduction conditions and owners. The current restricted run exited 1 at services with loopback denied. The earlier 176 s pass predates the current tooling. Keep both results separate.

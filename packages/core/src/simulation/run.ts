@@ -67,6 +67,7 @@ export class Run {
   hadRejection = false
   outbox: CoreEvent[] = []
   private readonly periodic: Snapshot[] = []
+  private readonly periodicBytes: number[] = []
   private checkpointBytes = 0
 
   replaySnapshots(): Snapshot[] {
@@ -78,13 +79,16 @@ export class Run {
     if (!bounds?.enabled || this.ended || this.tick > LIMITS.replayTicks ||
         this.tick % bounds.checkpointIntervalTicks !== 0) return
     const frame = this.snapshot()
+    const frameBytes = JSON.stringify(frame).length
     this.periodic.push(frame)
+    this.periodicBytes.push(frameBytes)
     // Snapshots contain only ASCII identifiers. Reserve room for commands,
     // configuration and a final checkpoint even on dense ten-agent maps.
-    this.checkpointBytes += JSON.stringify(frame).length
+    this.checkpointBytes += frameBytes
     while (this.periodic.length >= Math.min(bounds.maxCheckpoints, LIMITS.checkpoints) ||
            this.checkpointBytes > LIMITS.replayBytes / 2) {
-      this.checkpointBytes -= JSON.stringify(this.periodic.shift()!).length
+      this.periodic.shift()
+      this.checkpointBytes -= this.periodicBytes.shift() ?? 0
     }
   }
   private staged: Payload<CoreEvent>[] | null = null

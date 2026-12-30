@@ -104,7 +104,7 @@ const checks = {
   native: () => native('tests/core/primitives.spec.mjs', 'tests/acceptance/native.mjs'),
   components: () => native('apps/web/src/results/story.spec.mjs', 'apps/web/src/setup/allocation.spec.mjs',
     'apps/web/src/setup/conceptBuilder.spec.mjs', 'packages/core/src/decision/adaptation.spec.mjs',
-    'packages/renderer/src/capture/knowledge.spec.mjs'),
+    'packages/renderer/src/capture/knowledge.spec.mjs', 'tests/v3/web-stability/checks.spec.mjs'),
   services: () => node('--test', ...serviceFiles('ai-proxy'), ...serviceFiles('gallery')),
   desktop: () => node('--test', 'apps/desktop/scripts/verify-config.mjs'),
   rust,

@@ -1,5 +1,23 @@
 # Development state
 
+## V3 four-workstream integration checkpoint · 2026-12-30 · Release on hold (awaiting verifier `node_modules` & host Git)
+
+Integrated and reviewed all four stabilization workstreams (`persistence`, `scheduler`, `scoring`, `web-stability`), resolved cross-package defects and remaining memory-bound wiring issues, reconciled all 5 documented doc-drift items, and updated verification runner/CI coverage. Full increment ledger and issue-classification matrix live in [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) and [docs/V3_BASELINE.md](docs/V3_BASELINE.md#integrated-stabilization-checkpoint--2026-12-30).
+
+- **Cross-package & memory fixes applied:**
+  - `packages/core/src/simulation/subsystems.ts`: wired `longDuration.maxMessageHistory` to `messaging.maxMessageHistory` (matching `dialogue.maxHistorySize`).
+  - `packages/core/src/simulation/model.ts`: bounded `episodic.maxEventBuffer` to `Math.min(256, bounds.maxHistoryEntries)` when `longDuration.enabled`.
+  - `packages/core/src/simulation/run.ts`: cached periodic snapshot byte sizes in `periodicBytes` to eliminate duplicate `JSON.stringify` allocations during checkpoint eviction.
+  - `packages/core/src/objectives/evaluator.ts`: passed fresh `actorView` (with updated `status`/`eliminatedAtTick`/`recoveryCount`) in the `lastActive` completion branch.
+  - `packages/renderer/src/scene.ts`: added `scale` to `redrawObjects` and `redrawTrails` cache keys (matching `redrawBackground` and `redrawFov`).
+  - `apps/web/src/app/AppShell.tsx`: added monotonic `launchIdRef` keying both `ArenaWorkspace` and `ModeStandings` across launches and rematches; aligned initial share-hash match to `/(?:^#|&)scenario=/`.
+  - `apps/web/src/storage/database.ts`: preserved `cause: request.error` on `deleteTraitverseDatabase` failure.
+  - `tests/v3/scoring/scoring.test.ts` & `tests/v3/web-stability/checks.spec.mjs`: added regression/invariant tests for the fixes above.
+  - `scripts/v3/verify.mjs` & `.github/workflows/ci.yml`: added `tests/v3/web-stability/checks.spec.mjs` to `components` and added `components`, `tooling`, `evidence`, and `rust` to CI `verify` (`contents: read`).
+  - Reconciled doc drift in `docs/desktop.md`, `docs/policy-evaluation.md`, `docs/V2_DEVELOPMENT_PLAN.md`, `README.md`, and `CONTRIBUTING.md`.
+- **Verified locally (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc` `1.97.1`, no `node_modules`):** **94/94** dependency-free tests passed (`components` 27/27, `native` 20/20, `tooling` 15/15, `evidence` 4/4, `desktop` 6/6, `services` 15/15, `rust` 7/7), `node --check` passed on `sw.js` and edited `.ts` files, and `bench-native` matched digest `aafff708…` across all 5 speeds. A **500,000-tick** native soak probe confirmed bounded queues/histories (`msgHistory=48`, `msgIndex=48`, `rejHistory=48`, `dlgHistory=32`, `relEdges=10`, `serBytes=215–221 KiB` flat, `rss` plateau `173.5–173.8 MiB` from 150k–500k ticks).
+- **Blocked / deferred (classified with owners in plan):** Git branch/commit/push (linked `.git` target outside sandbox, `exit 128`), frozen install + `bench-core`/`soak-core`/Vitest/build/browser/persistence/render/licenses (no `node_modules` or install allowed here), hardware GPU `60` FPS check (SwiftShader only), native Tauri 2 builds (`webkit2gtk-4.1`/`cargo-tauri`/Windows/macOS absent), and Phase B P1 slices (`policy.worker.ts`, standalone `tsconfig.json` for `analytics`/`ai-providers` after resolving `TS6059` relative imports, legacy `idb-keyval`/`Profile explorer` retirement).
+
 ## V3 baseline · 2026-12-29 · Release on hold
 
 The [V2 baseline](docs/V3_BASELINE.md) separates the current restricted run from an earlier 176 s aggregate pass. The current `baseline` exits 1 because HTTP services cannot bind loopback. Chromium collected 30 cases but could not start a preview. Both production builds, lint, strict TypeScript, 44 integration cases, six desktop configuration checks and seven standalone Rust security tests passed. The full Vitest suite passed 353/353 with three workers. A default-worker run timed out on two cases that passed when targeted. Once the soak finished, the default command passed all 353 tests in 86.53 s.

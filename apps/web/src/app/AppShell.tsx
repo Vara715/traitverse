@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
 import { parseConfiguration, type Configuration, type TraitDefinition } from '@traitverse/schema/index'
 import { App, type SetupSection } from '../App'
@@ -54,7 +54,8 @@ export function AppShell() {
   const [sandbox, setSandbox] = useState(false)
   const [experimentConfig, setExperimentConfig] = useState<Configuration | null>(null)
   const reducedMotion = useEffectiveReducedMotion()
-  const [activeRun, setActiveRun] = useState<ActiveRun | null>(null)
+  const launchIdRef = useRef(0)
+  const [activeRun, setActiveRun] = useState<(ActiveRun & { readonly launchId: number }) | null>(null)
   const [editorInitialConfig, setEditorInitialConfig] = useState<Configuration | null>(null)
   const [sharedInitialConfig, setSharedInitialConfig] = useState<Configuration | null>(null)
   const [experimentScenarioId, setExperimentScenarioId] = useState<CuratedScenarioId | null>(null)
@@ -86,7 +87,7 @@ export function AppShell() {
   useEffect(() => {
     if (typeof window === 'undefined') return
     const hash = window.location.hash
-    if (!hash || !hash.includes('scenario=')) return
+    if (!hash || !/(?:^#|&)scenario=/.test(hash)) return
     let cancelled = false
     void parseScenarioFragment(hash)
       .then((config) => {
@@ -108,7 +109,7 @@ export function AppShell() {
       setNotice(null)
       setSandbox(false)
       setSection('play')
-      setActiveRun({ ...payload, config })
+      setActiveRun({ ...payload, config, launchId: ++launchIdRef.current })
     } catch {
       setNotice({
         kind: 'error',
@@ -139,20 +140,21 @@ export function AppShell() {
     return (
       <>
       <ArenaWorkspace
-        key={`${activeRun.config.scenario.id}:${activeRun.config.seed}:${activeRun.templateSetLabel}`}
+        key={`${activeRun.launchId}:${activeRun.config.scenario.id}:${activeRun.config.seed}:${activeRun.templateSetLabel}`}
         config={activeRun.config}
         templateSetLabel={activeRun.config.runtime?.policy
           ? `${activeRun.templateSetLabel} · Q-policy ${activeRun.config.runtime.policy.version}` : activeRun.templateSetLabel}
         autoResume={activeRun.autoResume}
         initialSpeed={activeRun.initialSpeed}
         onRematchWithSeed={(nextSeed) => {
+          const nextLaunchId = ++launchIdRef.current
           setActiveRun((previous) => previous
-            ? { ...previous, config: parseConfiguration({ ...previous.config, seed: nextSeed }) }
+            ? { ...previous, launchId: nextLaunchId, config: parseConfiguration({ ...previous.config, seed: nextSeed }) }
             : null)
         }}
         onExit={() => setActiveRun(null)}
       />
-      {activeRun.config.runtime?.ruleset && <ModeStandings config={activeRun.config} />}
+      {activeRun.config.runtime?.ruleset && <ModeStandings key={activeRun.launchId} config={activeRun.config} />}
       </>
     )
   }

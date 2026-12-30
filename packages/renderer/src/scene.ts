@@ -391,14 +391,14 @@ export class ArenaScene extends Phaser.Scene {
 
   private redrawObjects(objects: Snapshot['objects'], visibleIds: ReadonlySet<string> | null): void {
     if (!this.objectsGraphics || !this.objectsLabelGroup) return
+    const scale = this.hooks.getWorldScale()
     const filterKey = visibleIds ? [...visibleIds].sort().join(',') : 'all'
-    const key = `${filterKey}#` + objects
+    const key = `${scale}:${filterKey}#` + objects
       .map((o) => `${o.id}:${o.kind}:${o.position.x},${o.position.y},${o.width},${o.height}:${o.active ? 1 : 0}`)
       .join('|')
     if (key === this.lastObjectsKey) return
     this.lastObjectsKey = key
 
-    const scale = this.hooks.getWorldScale()
     const g = this.objectsGraphics
     g.clear()
     this.objectsLabelGroup.removeAll(true)
@@ -633,14 +633,14 @@ export class ArenaScene extends Phaser.Scene {
       return
     }
     const selectedId = this.hooks.getSelectedAgentId()
-    const key = `${frame.runId}:${frame.tick}:${frame.alpha.toFixed(2)}:${viewMode}:${selectedId ?? 'none'}:${onlyAgentId ?? 'all'}:` +
+    const scale = this.hooks.getWorldScale()
+    const key = `${frame.runId}:${frame.tick}:${frame.alpha.toFixed(2)}:${viewMode}:${selectedId ?? 'none'}:${onlyAgentId ?? 'all'}:${scale}:` +
       frame.agents.map((a) => `${a.id}:${this.hooks.interpolator.getTrail(a.id).length}`).join('|')
     if (key === this.lastTrailsKey) return
     this.lastTrailsKey = key
 
     const g = this.trailsGraphics
     g.clear()
-    const scale = this.hooks.getWorldScale()
     for (const agent of frame.agents) {
       if (onlyAgentId !== null && agent.id !== onlyAgentId) continue
       const points = this.hooks.interpolator.getTrail(agent.id)

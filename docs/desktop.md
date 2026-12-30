@@ -47,7 +47,7 @@ If future phases add native file pickers or window controls, grant only narrow `
   - Windows (`useHttpsScheme: true`): `https://tauri.localhost/` (secure context, avoids mixed-content quirks)
 - `apps/web/vite.config.ts` defaults `base` to `'/'` and sets `worker.format: 'es'`, so both `assets/simulation.worker-*.js` and `assets/experiment.worker-*.js` load from the same `'self'` origin as ES module Web Workers.
 - Do **not** build the desktop wrapper with an external CDN `VITE_BASE_PATH`; build `apps/web/dist/` at the default root `/` base path.
-- **Service worker note (`apps/web/public/sw.js`):** `apps/web/src/main.tsx` calls `registerOfflineServiceWorker()` in production builds. On `tauri://localhost` (non-`http`/`https`), service-worker registration is unsupported or rejected and caught inside `apps/web/src/offline/register.ts` without crashing the app, leaving offline status as `error`/`unsupported` even though assets are already bundled locally. On Windows (`https://tauri.localhost`), WebView2 treats the origin as HTTPS; verify during live Windows testing that `sw.js` does not interfere with cached updates or `#scenario=v1.` share fragments (remember `sw.js` enforces a 2,048-character raw-URL limit).
+- **Service worker note (`apps/web/public/sw.js`):** `apps/web/src/main.tsx` calls `registerOfflineServiceWorker()` in production builds. On `tauri://localhost` (non-`http`/`https`), service-worker registration is unsupported or rejected and caught inside `apps/web/src/offline/register.ts` without crashing the app, leaving offline status as `error`/`unsupported` even though assets are already bundled locally. On Windows (`https://tauri.localhost`), WebView2 treats the origin as HTTPS; verify during live Windows testing that `sw.js` does not interfere with cached updates or `#scenario=v1.` share fragments (`sw.js` keeps a 2,048-char cap on asset fetches/pathnames while allowing canonical `#scenario=v1.` navigation fragments up to `64 KiB + 2 KiB`).
 
 ### 3. Restrictive CSP
 
@@ -63,7 +63,7 @@ Production `app.security.csp` in `tauri.conf.json`:
 | `worker-src` | `'self'` | Permits same-origin ES module workers (`simulation.worker-*.js`, `experiment.worker-*.js`). |
 | `child-src` | `'self'` | Fallback directive for older WebKit engines. |
 | `connect-src` | `'self' ipc: http://ipc.localhost` | Same-origin local requests plus Tauri 2's internal IPC bridge; zero remote network origins. |
-| `media-src` | `'none'` | No audio/video sources required. |
+| `media-src` | `blob:` | Permits local captured video `<video>` preview playback (`webm`/`mp4`). |
 | `object-src` | `'none'` | Blocks embedded plugins/objects. |
 | `frame-src` | `'none'` | Blocks nested iframes. |
 | `frame-ancestors` | `'none'` | Blocks framing. |
@@ -82,7 +82,7 @@ Production `app.security.csp` in `tauri.conf.json`:
 - **Safe exports (`on_download`):**
   - Permits downloads **only** from `blob:` URLs whose inner origin matches the local app origin (matching Traitverse's JSON/CSV/replay exports in `ReplayView.tsx`, `EditorView.tsx`, and `experiments/download.ts`). Remote `http://`/`https://`, `file://`, `data:`, and foreign `blob:` URLs are denied.
   - Rejects `..` segments, hidden dotfiles (leading `.`), control characters, Windows forbidden characters (`< > : " / \ | ? *`), and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, including prefixes like `CON.json`).
-  - Restricts output extensions strictly to `.json` and `.csv`, enforces a 128-byte filename cap, canonicalizes the OS Downloads directory (`app.path().download_dir()`), confirms parent containment, and appends `-1`..`-999` using `symlink_metadata` so existing files and symlinks are never overwritten.
+  - Restricts output extensions strictly to `.json`, `.csv`, `.webm`, and `.mp4`, enforces a 128-byte filename cap, canonicalizes the OS Downloads directory (`app.path().download_dir()`), confirms parent containment, and appends `-1`..`-999` using `symlink_metadata` so existing files and symlinks are never overwritten.
   - **Runtime caveat to verify:** some older WebKitGTK builds pass an empty or UUID-only filename instead of the `<a download="...">` attribute for `blob:` downloads; verify JSON/CSV/replay exports on real Linux, Windows, and macOS WebViews.
 
 ## Toolchains by platform
@@ -189,7 +189,7 @@ Default local and CI builds are **unsigned** (ad-hoc signed on macOS via `"signi
 
 | Check / Target | Status | Observed evidence or missing prerequisite |
 | --- | --- | --- |
-| `apps/desktop/scripts/verify-config.mjs` (`node --test`) | **Verified (local)** | Passed `6/6` tests on Node `v26.14.0` in this worktree. Validates absence of `apps/desktop/package.json`, CSP directives, capability lockdown, platform targets, icon headers, clean directory entries (no dotfiles/symlinks/keys), and read-only secret-free `desktop.yml`. |
+| `apps/desktop/scripts/verify-config.mjs` (`node --test`) | **Verified (local)** | Passed `6/6` tests on Node `v26.14.0` in this worktree. Validates presence of `apps/desktop/package.json` in `pnpm-lock.yaml` with zero JS runtime dependencies, CSP directives (including `media-src: blob:`), capability lockdown, platform targets, icon headers, clean directory entries (no dotfiles/symlinks/keys), and read-only secret-free `desktop.yml`. |
 | `apps/desktop/scripts/collect-artifacts.mjs` | **Verified (local)** | Syntax-checked (`node --check`) and smoke-tested on synthetic `.deb`/`.AppImage`/`.exe`/`.dmg` fixtures on Node `v26.14.0` (verified staging + `SHA256SUMS.txt` output; fixtures deleted afterward). |
 | `apps/desktop/src-tauri/src/security.rs` (`rustc --test`) | **Verified (local)** | Compiled with `rustc 1.97.1 --edition 2021 -D warnings --test` (pure `std`) and passed `7/7` tests covering Linux, macOS, and Windows policy paths via `AppPlatform`. Tests navigation allowlist, spoofing/traversal rejection, long `#scenario=v1.` fragments, same-origin `blob:` download guard, filename/reserved-name/extension sanitization, non-overwriting destination resolution, and dangling symlink avoidance. |
 | Icon assets (`apps/desktop/src-tauri/icons/*`) & `entitlements.plist` | **Verified (local)** | Verified PNG (`32x32`, `128x128`, `128x128@2x`), ICO (4 PNG-in-ICO entries: 32/16/48/256), and ICNS (`icp4`/`icp5`/`ic07`/`ic08`/`ic09`) chunk headers/sizes, and parsed `entitlements.plist` with Python `plistlib`. |
@@ -200,4 +200,4 @@ Default local and CI builds are **unsigned** (ad-hoc signed on macOS via `"signi
 | Windows x64 bundle (NSIS `.exe`) & WebView2 runtime | **Unverified** | No Windows host or cross-toolchain available locally. Must verify on `windows-latest` runner and a Windows 10/11 machine: `https://tauri.localhost` origin, CSP, `sw.js` behavior (including long `#scenario=v1.` URLs), workers, and `.json`/`.csv` downloads. |
 | macOS ARM64 (`macos-15`) & Intel x64 (`macos-15-intel`) bundles (`.dmg`, `.app`) & WKWebView runtime | **Unverified** | No macOS host available locally. Must verify ad-hoc signing with `entitlements.plist`, hardened runtime compatibility with WKWebView/Phaser/Recharts, workers, CSP, and downloads on real macOS runners/hardware. |
 | Signed/notarized builds & external release | **Not configured / unverified** | Intentionally excluded from default builds; requires separate owner authorization and external credentials. |
-| Existing MVP app defects inside shared web app | **Open (inherited)** | Wrapping the shared app inherits all open MVP items documented in [docs/releases/mvp-notes.md](releases/mvp-notes.md): IndexedDB v1→v2 upgrade blocker, 2,795-char share-URL `sw.js` limit, 16.17 FPS SwiftShader software-WebGL benchmark, `teams: []`/`teamRule: null`, and `eliminationWhen: null`. |
+| Existing MVP app defects inside shared web app | **Updated in V3** | IndexedDB v1→v2 upgrade ordering, `sw.js` long `#scenario=v1.` offline reloads, team scoring, and elimination are fixed in source (pending loopback-enabled browser rerun per [docs/V3_BASELINE.md](V3_BASELINE.md)). Software WebGL (SwiftShader) remains below `60` FPS; hardware GPU benchmarking remains open. |
