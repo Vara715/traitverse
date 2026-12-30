@@ -59,11 +59,15 @@ export interface LagState {
 export interface SimulationClientState {
   readonly status: SimulationStatus
   readonly runId: RunId | null
+  /** Identifies the active start, reset or restore even when a replay reuses a run ID. */
+  readonly transitionRequestId?: number
   readonly tick: number
   readonly paused: boolean
   readonly speed: SpeedMultiplier
   readonly snapshot: Snapshot | null
   readonly events: readonly Event[]
+  /** Bounded race results independent of the inspector feed size. */
+  readonly goalCrossings?: readonly Extract<Event, { type: 'goalCrossed' }>[]
   readonly lastEventSequence: number
   readonly eventHistoryTruncated: boolean
   readonly droppedEventCount: number
@@ -86,6 +90,8 @@ export interface WorkerTransport {
 
 export interface SimulationClientOptions {
   readonly transport: WorkerTransport
+  /** Account for quiet ticks between browser samples when polling for lag. */
+  readonly thinFrames?: boolean | undefined
   readonly clock?: SchedulerClock | undefined
   readonly maxEvents?: number | undefined
   readonly maxRejections?: number | undefined
@@ -103,8 +109,24 @@ export interface StartOptions {
   readonly autoResume?: boolean | undefined
 }
 
+export interface SimulationClientDiagnostics {
+  readonly seenRunIdsSize: number
+  readonly maxSeenRunIds: number
+  readonly retainedEvents: number
+  readonly retainedRejections: number
+  readonly retainedErrors: number
+  readonly pendingRequests: number
+  readonly emptyEventBatchesSkipped: number
+  readonly lagReportsReceived: number
+  readonly droppedDebtReports: number
+  readonly slowWorkReports: number
+  readonly staleFramesDropped: number
+  readonly outOfOrderEventsDropped: number
+}
+
 export interface SimulationClient {
   getState(): SimulationClientState
+  getDiagnostics?(): SimulationClientDiagnostics
   subscribe(listener: () => void): () => void
   onEvents(listener: (events: readonly Event[], snapshot: Snapshot) => void): () => void
   onRejection(listener: (rejection: CommandRejection) => void): () => void

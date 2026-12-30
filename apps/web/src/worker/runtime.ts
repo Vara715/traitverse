@@ -11,38 +11,72 @@ import {
 } from '@traitverse/schema/index'
 import type {
   CommandEnvelope,
-  Configuration,
   Event,
   RunId,
-  Simulation,
   Snapshot,
   WorkerRequest,
   WorkerResponse,
 } from '@traitverse/schema/index'
 import { ZodError } from 'zod'
+import { MAX_PENDING_REQUESTS, presentationStride } from './delivery'
 import {
   DEFAULT_LAG_REPORT_INTERVAL_MS,
   DEFAULT_MAX_CATCH_UP_TICKS,
+  DEFAULT_MAX_TURN_DURATION_MS,
   TickScheduler,
+  defaultSchedulerClock,
   formatLagMessage,
 } from './scheduler'
-import type { LagReport, SchedulerClock, SpeedMultiplier } from './scheduler'
+import type { LagReport, SchedulerClock, SchedulerMetrics, SpeedMultiplier } from './scheduler'
+
+export const DEFAULT_TELEMETRY_INTERVAL_MS = 120
 
 export type WorkerErrorCode = 'invalid' | 'staleRun' | 'conflict' | 'limit'
 type ErrorPath = (string | number)[]
 
+export interface WorkerRuntimeMetrics {
+  readonly scheduler: SchedulerMetrics
+  readonly framesEmitted: number
+  readonly snapshotsSkipped: number
+  readonly maxPendingCommands: number
+  readonly telemetryEmitted: number
+  readonly telemetrySkippedNoConsumer: number
+  readonly telemetryThrottled: number
+  readonly commandsQueued: number
+  readonly commandsRejected: number
+  readonly pendingCommands: number
+  readonly rememberedRunIds: number
+  readonly mappedRequestIds: number
+  readonly pendingRejections: number
+}
+
 export interface WorkerRuntimeOptions {
   readonly emit: (response: WorkerResponse) => void
-  readonly onTelemetry?: ((telemetry: SimulationTelemetry) => void) | undefined
+  /** Sample event-free running ticks at a nominal 60 Hz in the browser. */
+  readonly thinFrames?: boolean | undefined
+  readonly canDeliver?: (() => boolean) | undefined
+  readonly onTelemetry?: ((telemetry: SimulationTelemetry, transitionRequestId: number) => void) | undefined
+  readonly shouldEmitTelemetry?: (() => boolean) | undefined
+  /** Check transport credit before building a due telemetry payload. */
+  readonly canSendTelemetry?: (() => boolean) | undefined
   readonly onLag?: ((report: LagReport) => void) | undefined
   readonly clock?: SchedulerClock | undefined
   readonly speed?: SpeedMultiplier | undefined
   readonly maxCatchUpTicks?: number | undefined
+  readonly maxTurnDurationMs?: number | undefined
   readonly lagReportIntervalMs?: number | undefined
+  readonly telemetryIntervalMs?: number | undefined
 }
 
 const FALLBACK_RUN_ID = 'run:none' as RunId
 const MAX_REMEMBERED_RUN_IDS = 1024
+
+function validateNonNegativeInt(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${label} must be a non-negative safe integer`)
+  }
+  return value
+}
 
 function truncateMessage(message: string): string {
   const trimmed = message.trim()
@@ -125,43 +159,81 @@ function rejectionErrorCode(rejection: Rejection): WorkerErrorCode {
 
 export class WorkerRuntime {
   private readonly emit: (response: WorkerResponse) => void
-  private readonly onTelemetry: ((telemetry: SimulationTelemetry) => void) | undefined
+  private readonly onTelemetry: WorkerRuntimeOptions['onTelemetry']
+  private readonly shouldEmitTelemetry: () => boolean
+  private readonly canSendTelemetry: () => boolean
   private readonly onLag: ((report: LagReport) => void) | undefined
+  private readonly clock: SchedulerClock
+  private readonly telemetryIntervalMs: number
   private readonly scheduler: TickScheduler
   private readonly usedRunIds = new Set<RunId>()
-  private readonly requestIdByCommandSeq = new Map<number, number>()
+  private readonly thinFrames: boolean
+  private requestIdByCommandSeq = new Map<number, number>()
 
   private run: Run | null = null
-  private sim: Simulation | null = null
-  private config: Configuration | null = null
+  private transitionRequestId = 0
+  private maxPendingCommands = 0
+  private lastFrameTick = 0
+  private snapshotsSkipped = 0
   private runId: RunId | null = null
   private tick = 0
   private ended = false
   private paused = true
-  private commandSequence = 0
-  private pendingCommands = 0
   private pendingRejections: Rejection[] = []
   private lastTickFailed = false
   private lastBubbleSignature = ''
+  private inFlush = false
+  private telemetryDirty = false
+  private lastTelemetryTick = -1
+  private lastTelemetryAtMs: number | null = null
+  private framesEmitted = 0
+  private telemetryEmitted = 0
+  private telemetrySkippedNoConsumer = 0
+  private telemetryThrottled = 0
+  private commandsQueued = 0
+  private commandsRejected = 0
   private disposed = false
+  private processing = false
+  private readonly nestedRequests: WorkerRequest[] = []
+  private requestTimer: { handle: unknown } | null = null
 
   constructor(options: WorkerRuntimeOptions) {
     this.emit = options.emit
+    this.thinFrames = options.thinFrames ?? false
     this.onTelemetry = options.onTelemetry
+    this.shouldEmitTelemetry = options.shouldEmitTelemetry ?? (() => true)
+    this.canSendTelemetry = options.canSendTelemetry ?? (() => true)
     this.onLag = options.onLag
+    this.clock = options.clock ?? defaultSchedulerClock
+    this.telemetryIntervalMs = validateNonNegativeInt(
+      options.telemetryIntervalMs ?? DEFAULT_TELEMETRY_INTERVAL_MS,
+      'telemetryIntervalMs',
+    )
     this.scheduler = new TickScheduler({
-      onTick: () => this.executeOneTick(null),
+      onTick: () => this.processTurn(null),
       getTick: () => this.tick,
-      canRun: () => !this.disposed && !this.paused && !this.ended && this.sim !== null,
-      canStep: () => !this.disposed && !this.ended && this.sim !== null,
+      canRun: () => !this.disposed && !this.paused && !this.ended && this.run !== null,
+      canDeliver: options.canDeliver,
+      canStep: () => !this.disposed && !this.ended && this.run !== null,
       onLag: (report) => this.handleLag(report),
+      onFlushStart: () => {
+        this.inFlush = true
+      },
+      onFlushEnd: () => {
+        this.inFlush = false
+        this.flushDeferredTelemetry()
+      },
       onError: (error) => {
+        this.inFlush = false
+        this.telemetryDirty = false
+        this.lastTelemetryTick = -1
         this.paused = true
         this.emitError(0, this.runId ?? FALLBACK_RUN_ID, this.tick, 'conflict', ['runtime'], errorMessageOf(error))
       },
-      clock: options.clock,
+      clock: this.clock,
       speed: options.speed,
       maxCatchUpTicks: options.maxCatchUpTicks ?? DEFAULT_MAX_CATCH_UP_TICKS,
+      maxTurnDurationMs: options.maxTurnDurationMs ?? DEFAULT_MAX_TURN_DURATION_MS,
       lagReportIntervalMs: options.lagReportIntervalMs ?? DEFAULT_LAG_REPORT_INTERVAL_MS,
     })
   }
@@ -199,14 +271,44 @@ export class WorkerRuntime {
     return this.run.telemetry()
   }
 
+  refreshTelemetry(): void {
+    if (this.run && this.hasTelemetryConsumer()) this.sendTelemetryNow()
+  }
+
+  getMetrics(): WorkerRuntimeMetrics {
+    return {
+      scheduler: this.scheduler.getMetrics(),
+      framesEmitted: this.framesEmitted,
+      snapshotsSkipped: this.snapshotsSkipped,
+      maxPendingCommands: this.maxPendingCommands,
+      telemetryEmitted: this.telemetryEmitted,
+      telemetrySkippedNoConsumer: this.telemetrySkippedNoConsumer,
+      telemetryThrottled: this.telemetryThrottled,
+      commandsQueued: this.commandsQueued,
+      commandsRejected: this.commandsRejected,
+      pendingCommands: this.run?.pending.length ?? 0,
+      rememberedRunIds: this.usedRunIds.size,
+      mappedRequestIds: this.requestIdByCommandSeq.size,
+      pendingRejections: this.pendingRejections.length,
+    }
+  }
+
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
     this.paused = true
+    this.inFlush = false
+    this.telemetryDirty = false
+    this.lastTelemetryTick = -1
+    this.lastTelemetryAtMs = null
+    this.lastBubbleSignature = ''
     this.scheduler.dispose()
+    if (this.requestTimer) this.clock.clearTimeout(this.requestTimer.handle)
+    this.requestTimer = null
+    this.nestedRequests.length = 0
     this.run = null
-    this.sim = null
-    this.config = null
+    this.maxPendingCommands = 0
+    this.runId = null
     this.requestIdByCommandSeq.clear()
     this.pendingRejections = []
     this.usedRunIds.clear()
@@ -229,6 +331,50 @@ export class WorkerRuntime {
       this.emitError(fallback.requestId, fallback.runId, this.tick, code, path, errorMessageOf(error))
       return
     }
+    if (this.processing || this.requestTimer) {
+      if (this.nestedRequests.length >= MAX_PENDING_REQUESTS) {
+        this.emitError(request.requestId, request.runId, this.tick, 'limit', ['request'], 'Too many nested worker requests')
+      } else {
+        this.nestedRequests.push(request)
+      }
+      return
+    }
+    this.processTurn(request)
+  }
+
+  // Direct transports can synchronously submit commands from a frame listener.
+  // Finish this tick's frame, rejections and acknowledgement before processing
+  // them. Keep processed slots charged until the turn ends to bound recursion.
+  private processTurn(request: WorkerRequest | null): boolean {
+    this.processing = true
+    let consumed = 0
+    try {
+      const keepGoing = request === null ? this.executeOneTick(null) : false
+      if (request) this.processRequest(request)
+      for (const nested of this.nestedRequests) {
+        // A listener can pause and request many steps in one catch-up tick.
+        // Give each explicit step its own turn and keep later commands FIFO.
+        if (nested.type === 'step' && this.paused) break
+        consumed++
+        this.processRequest(nested)
+      }
+      return keepGoing && consumed === this.nestedRequests.length
+    } finally {
+      this.processing = false
+      if (consumed) this.nestedRequests.splice(0, consumed)
+      if (this.nestedRequests.length) {
+        const timer: { handle: unknown } = { handle: null }
+        this.requestTimer = timer
+        timer.handle = this.clock.setTimeout(() => {
+          if (this.requestTimer !== timer) return
+          this.requestTimer = null
+          this.processTurn(this.nestedRequests.shift()!)
+        }, 0)
+      }
+    }
+  }
+
+  private processRequest(request: WorkerRequest): void {
     switch (request.type) {
       case 'start':
         this.handleStart(request)
@@ -267,12 +413,17 @@ export class WorkerRuntime {
 
   advanceTicks(count: number): number {
     if (this.disposed) throw new Error('Worker runtime has been disposed')
+    if (this.processing || this.requestTimer) throw new Error('Cannot advance ticks during worker delivery')
     if (!this.paused) throw new Error('Pause before advancing ticks directly')
     return this.scheduler.advanceTicks(count)
   }
 
+  wakeScheduler(): void {
+    this.scheduler.wake()
+  }
+
   flushScheduler(nowMs?: number): LagReport | null {
-    if (this.disposed) return null
+    if (this.disposed || this.processing || this.requestTimer) return null
     return this.scheduler.flush(nowMs)
   }
 
@@ -296,18 +447,12 @@ export class WorkerRuntime {
       this.emitError(request.requestId, request.runId, this.tick, code, ['config'], errorMessageOf(error))
       return
     }
-    this.installRun(nextRun, request.config, request.runId, 0)
-    const snapshot = this.sim!.snapshot()
-    this.tick = snapshot.tick
-    this.ended = snapshot.status === 'ended'
-    this.emitFrames(request.runId, snapshot, [], request.requestId)
-    this.emitTelemetry(true)
-    this.emitAck(request.requestId, request.runId)
+    this.installRun(nextRun, request.requestId)
   }
 
   private handleReset(request: Extract<WorkerRequest, { type: 'reset' }>): void {
     if (!this.requireActiveRun(request.requestId, request.runId)) return
-    if (!this.config) return
+    if (!this.run) return
     if (this.usedRunIds.has(request.newRunId)) {
       this.emitError(
         request.requestId,
@@ -321,19 +466,13 @@ export class WorkerRuntime {
     }
     let nextRun: Run
     try {
-      nextRun = new Run(this.config, request.newRunId)
+      nextRun = new Run(this.run.config, request.newRunId)
     } catch (error) {
       const code: WorkerErrorCode = error instanceof RangeError ? 'limit' : 'conflict'
       this.emitError(request.requestId, request.runId, this.tick, code, ['newRunId'], errorMessageOf(error))
       return
     }
-    this.installRun(nextRun, this.config, request.newRunId, 0)
-    const snapshot = this.sim!.snapshot()
-    this.tick = snapshot.tick
-    this.ended = snapshot.status === 'ended'
-    this.emitFrames(request.newRunId, snapshot, [], request.requestId)
-    this.emitTelemetry(true)
-    this.emitAck(request.requestId, request.newRunId)
+    this.installRun(nextRun, request.requestId)
   }
 
   private handleRestore(request: Extract<WorkerRequest, { type: 'restore' }>): void {
@@ -346,35 +485,26 @@ export class WorkerRuntime {
       this.emitError(request.requestId, request.runId, this.tick, code, path, errorMessageOf(error))
       return
     }
-    const nextCommandSequence = request.replay.commands.reduce(
-      (max, envelope) => Math.max(max, envelope.sequence),
-      0,
-    )
-    this.installRun(nextRun, request.replay.initialConfig, request.replay.runId, nextCommandSequence)
-    const snapshot = this.sim!.snapshot()
-    this.tick = snapshot.tick
-    this.ended = snapshot.status === 'ended'
-    this.emitFrames(request.replay.runId, snapshot, [], request.requestId)
-    this.emitTelemetry(true)
-    this.emitAck(request.requestId, request.replay.runId)
+    this.installRun(nextRun, request.requestId)
   }
 
   private handleDispatch(request: Extract<WorkerRequest, { type: 'dispatch' }>): void {
     if (!this.requireActiveRun(request.requestId, request.runId)) return
-    if (!this.sim || !this.runId) return
+    if (!this.run || !this.runId) return
     if (this.ended) {
       this.emitError(request.requestId, this.runId, this.tick, 'conflict', ['command'], 'Run has ended')
       return
     }
-    if (this.tick >= LIMITS.tick || this.commandSequence >= LIMITS.tick) {
+    if (this.tick >= LIMITS.tick || this.run.commandSequence >= LIMITS.tick) {
       this.emitError(request.requestId, this.runId, this.tick, 'limit', ['command'], 'Tick or command sequence limit reached')
       return
     }
-    if (this.pendingCommands >= LIMITS.commands) {
-      this.emitError(request.requestId, this.runId, this.tick, 'limit', ['command'], 'Command queue is full')
+    if (this.run.pending.length >= this.maxPendingCommands) {
+      this.commandsRejected++
+      this.emitError(request.requestId, this.runId, this.tick, 'limit', ['command'], 'Command queue is full for this tick')
       return
     }
-    const nextSequence = this.commandSequence + 1
+    const nextSequence = this.run.commandSequence + 1
     const envelope: CommandEnvelope = {
       runId: this.runId,
       tick: this.tick + 1,
@@ -382,24 +512,28 @@ export class WorkerRuntime {
       command: request.command,
     }
     try {
-      this.sim.dispatch(envelope)
+      this.run.dispatch(envelope)
     } catch (error) {
       this.emitError(request.requestId, this.runId, this.tick, 'invalid', ['command'], errorMessageOf(error))
       return
     }
-    const strayEvents = this.sim.events()
+    const activeRunId = this.runId
+    const active = this.run
+    const strayEvents = this.drainEvents(active)
     const immediateRejections = this.pendingRejections.splice(0)
     if (strayEvents.length > 0) {
-      const snapshot = this.sim.snapshot()
+      const snapshot = this.run.snapshot()
       this.tick = snapshot.tick
       this.ended = snapshot.status === 'ended'
-      this.emitFrames(this.runId, snapshot, strayEvents, null)
+      this.emitFrames(activeRunId, snapshot, strayEvents, null)
+      if (this.run !== active) return
     }
     if (immediateRejections.length > 0) {
       const rejection = immediateRejections[0]!
+      this.commandsRejected++
       this.emitError(
         request.requestId,
-        this.runId,
+        activeRunId,
         this.tick,
         rejectionErrorCode(rejection),
         rejection.commandSequence === null ? ['command'] : ['command', rejection.commandSequence],
@@ -407,8 +541,7 @@ export class WorkerRuntime {
       )
       return
     }
-    this.commandSequence = nextSequence
-    this.pendingCommands++
+    this.commandsQueued++
     this.requestIdByCommandSeq.set(nextSequence, request.requestId)
     this.emitResponse({
       protocolVersion: PROTOCOL_VERSION,
@@ -422,8 +555,17 @@ export class WorkerRuntime {
 
   private handlePause(request: Extract<WorkerRequest, { type: 'pause' }>): void {
     if (!this.requireActiveRun(request.requestId, request.runId)) return
+    const active = this.run
     this.paused = true
     this.scheduler.pause()
+    this.scheduler.flushPendingLag()
+    if (this.run !== active) return
+    this.publishLatestFrame(request.requestId)
+    if (this.run !== active) return
+    if (this.lastTelemetryTick !== this.tick && this.hasTelemetryConsumer()) {
+      this.sendTelemetryNow()
+      if (this.run !== active) return
+    }
     this.emitAck(request.requestId, request.runId)
   }
 
@@ -450,29 +592,27 @@ export class WorkerRuntime {
       this.emitAck(request.requestId, request.runId)
       return
     }
+    const active = this.run
     this.lastTickFailed = false
-    try {
-      this.scheduler.stepOnce()
-    } catch (error) {
-      this.emitError(request.requestId, request.runId, this.tick, 'conflict', ['type'], errorMessageOf(error))
-      return
-    }
-    if (!this.lastTickFailed) {
-      this.emitAck(request.requestId, request.runId)
-    }
+    this.executeOneTick(request.requestId)
+    if (!this.lastTickFailed && this.run === active) this.emitAck(request.requestId, request.runId)
   }
 
   private handleSpeed(request: Extract<WorkerRequest, { type: 'speed' }>): void {
     if (!this.requireActiveRun(request.requestId, request.runId)) return
+    const active = this.run
+    this.publishLatestFrame(request.requestId)
+    if (this.run !== active) return
     this.scheduler.setSpeed(request.multiplier)
-    this.emitAck(request.requestId, request.runId)
+    this.scheduler.flushPendingLag()
+    if (this.run === active) this.emitAck(request.requestId, request.runId)
   }
 
   private handleSerialize(request: Extract<WorkerRequest, { type: 'serialize' }>): void {
     if (!this.requireActiveRun(request.requestId, request.runId)) return
-    if (!this.sim || !this.runId) return
+    if (!this.run || !this.runId) return
     try {
-      const replay = this.sim.serialize()
+      const replay = committedReplay(this.run)
       this.emitResponse({
         protocolVersion: PROTOCOL_VERSION,
         requestId: request.requestId,
@@ -489,24 +629,37 @@ export class WorkerRuntime {
   }
 
   private executeOneTick(requestId: number | null): boolean {
-    if (this.disposed || !this.sim || !this.runId || this.ended) return false
+    if (this.disposed || !this.run || !this.runId || this.ended) return false
     const activeRunId = this.runId
-    const activeRequestIds = new Map(this.requestIdByCommandSeq)
-    this.requestIdByCommandSeq.clear()
-    this.pendingCommands = 0
+    const activeRun = this.run
+    const activeRequestIds = this.requestIdByCommandSeq
+    if (activeRequestIds.size) this.requestIdByCommandSeq = new Map()
 
+    const isExplicitStep = requestId !== null
     try {
-      this.sim.step()
-      const events = this.sim.events()
-      const rejections = this.pendingRejections.splice(0)
-      const snapshot = this.sim.snapshot()
-      this.tick = snapshot.tick
-      this.ended = snapshot.status === 'ended'
+      activeRun.step()
+      const events = this.drainEvents(activeRun)
+      const rejections = this.pendingRejections
+      if (rejections.length) this.pendingRejections = []
+      this.tick = activeRun.tick
+      this.ended = activeRun.ended
       if (this.ended) this.paused = true
 
-      this.emitFrames(activeRunId, snapshot, events, requestId)
-      this.emitTelemetry(this.ended || this.tick % 6 === 0)
+      const stride = presentationStride(this.getSpeed())
+      if (this.thinFrames && this.inFlush && !isExplicitStep && !this.ended
+          && !events.length && !rejections.length && this.tick - this.lastFrameTick < stride) {
+        this.snapshotsSkipped++
+      } else {
+        this.emitFrames(activeRunId, activeRun.snapshot(), events, requestId)
+        if (this.run !== activeRun) return false
+      }
+
+      this.emitTelemetry(this.ended || isExplicitStep || this.tick % 6 === 0)
+      if (this.run !== activeRun) return false
+
       for (const rejection of rejections) {
+        if (this.run !== activeRun) return false
+        this.commandsRejected++
         const mappedRequestId = rejection.commandSequence === null
           ? 0
           : (activeRequestIds.get(rejection.commandSequence) ?? 0)
@@ -519,8 +672,9 @@ export class WorkerRuntime {
           rejection.reason,
         )
       }
-      return !this.ended
+      return !this.ended && !this.disposed && this.run === activeRun
     } catch (error) {
+      if (this.run !== activeRun) return false
       this.lastTickFailed = true
       this.paused = true
       this.scheduler.pause()
@@ -532,70 +686,105 @@ export class WorkerRuntime {
 
   private handleLag(report: LagReport): void {
     if (this.disposed) return
-    if (this.onLag) this.onLag(report)
-    if (this.runId) {
+    const active = this.run
+    this.onLag?.(report)
+    if (this.run === active && this.runId) {
       this.emitError(0, this.runId, this.tick, 'limit', ['scheduler', 'lag'], formatLagMessage(report))
     }
   }
 
-  private emitTelemetry(force: boolean): void {
-    if (this.disposed || !this.onTelemetry || !this.run) return
-    if (!force) {
-      const bubbleSig = this.run.social.dialogue.history.at(-1)?.id ?? ''
-      if (bubbleSig === this.lastBubbleSignature) return
-      this.lastBubbleSignature = bubbleSig
-    } else {
-      this.lastBubbleSignature = this.run.social.dialogue.history.at(-1)?.id ?? ''
-    }
-    this.onTelemetry(this.run.telemetry())
+  private hasTelemetryConsumer(): boolean {
+    return this.onTelemetry !== undefined && this.shouldEmitTelemetry()
   }
 
-  private installRun(
-    nextRun: Run,
-    nextConfig: Configuration,
-    nextRunId: RunId,
-    nextCommandSequence: number,
-  ): void {
+  private emitTelemetry(force: boolean): void {
+    if (this.disposed || !this.run) return
+    if (!this.hasTelemetryConsumer()) {
+      this.telemetrySkippedNoConsumer++
+      return
+    }
+    if (!force && (this.run.social.dialogue.history.at(-1)?.id ?? '') === this.lastBubbleSignature) return
+    if (this.inFlush) this.telemetryDirty = true
+    else this.sendTelemetryNow()
+  }
+
+  private flushDeferredTelemetry(): void {
+    if (!this.telemetryDirty || this.disposed || !this.run || this.lastTickFailed) return
+    if (!this.hasTelemetryConsumer()) {
+      this.telemetrySkippedNoConsumer++
+      this.telemetryDirty = false
+      return
+    }
+    const now = this.clock.now()
+    if (!this.ended && !this.paused && this.lastTelemetryAtMs !== null && now >= this.lastTelemetryAtMs
+        && now - this.lastTelemetryAtMs < this.telemetryIntervalMs) {
+      this.telemetryThrottled++
+      return
+    }
+    this.sendTelemetryNow()
+  }
+
+  private sendTelemetryNow(): void {
+    if (!this.onTelemetry || !this.run || !this.canSendTelemetry()) return
+    this.lastBubbleSignature = this.run.social.dialogue.history.at(-1)?.id ?? ''
+    this.telemetryDirty = false
+    this.lastTelemetryTick = this.tick
+    const now = this.clock.now()
+    if (Number.isFinite(now)) this.lastTelemetryAtMs = now
+    this.telemetryEmitted++
+    this.onTelemetry(this.run.telemetry(), this.transitionRequestId)
+  }
+
+  private drainEvents(run: Run): Event[] {
+    const events: Event[] = []
+    for (const event of run.drain()) {
+      if (event.type === 'commandRejected') this.pendingRejections.push(event)
+      else events.push(event)
+    }
+    return events
+  }
+
+  private publishLatestFrame(requestId: number): void {
+    if (this.run && this.lastFrameTick !== this.tick) {
+      this.emitFrames(this.run.id, this.run.snapshot(), [], requestId)
+    }
+  }
+
+  private installRun(nextRun: Run, requestId: number): void {
     this.paused = true
+    this.inFlush = false
     this.scheduler.pause()
     this.scheduler.resetClock()
     this.run = nextRun
-    this.config = nextConfig
-    this.runId = nextRunId
-    this.rememberRunId(nextRunId)
-    this.commandSequence = nextCommandSequence
-    this.pendingCommands = 0
+    this.transitionRequestId = requestId
+    this.runId = nextRun.id
+    this.tick = nextRun.tick
+    this.ended = nextRun.ended
+    this.rememberRunId(nextRun.id)
+    // Run publishes into a bounded outbox before we can drain it. Reserve
+    // one decision per actor, all simultaneous crossings and the end event.
+    const crossings = nextRun.config.runtime?.ruleset?.objectives.length ?? 1
+    this.maxPendingCommands = Math.min(LIMITS.commands,
+      LIMITS.frameEvents - nextRun.actors.length * (1 + crossings) - 1)
     this.requestIdByCommandSeq.clear()
     this.pendingRejections = []
     this.lastTickFailed = false
     this.lastBubbleSignature = ''
-    this.sim = {
-      dispatch: (envelope) => nextRun.dispatch(envelope),
-      step: () => nextRun.step(),
-      snapshot: () => nextRun.snapshot(),
-      serialize: () => committedReplay(nextRun),
-      restore: (record) => {
-        const rebuilt = rebuild(record)
-        this.run = rebuilt
-      },
-      events: () => {
-        const events: Event[] = []
-        for (const e of nextRun.drain()) {
-          if (e.type === 'commandRejected') {
-            if (this.runId === nextRunId && e.runId === nextRunId) {
-              this.pendingRejections.push(e)
-            }
-          } else {
-            events.push(e)
-          }
-        }
-        return events
-      },
-    }
+    this.telemetryDirty = false
+    this.lastTelemetryTick = -1
+    this.lastTelemetryAtMs = null
+    this.emitFrames(nextRun.id, nextRun.snapshot(), [], requestId)
+    if (this.run !== nextRun) return
+    this.emitTelemetry(true)
+    if (this.run === nextRun) this.emitAck(requestId, nextRun.id)
   }
 
   private rememberRunId(runId: RunId): void {
-    if (this.usedRunIds.has(runId)) return
+    if (this.usedRunIds.has(runId)) {
+      this.usedRunIds.delete(runId)
+      this.usedRunIds.add(runId)
+      return
+    }
     this.usedRunIds.add(runId)
     if (this.usedRunIds.size > MAX_REMEMBERED_RUN_IDS) {
       const oldest = this.usedRunIds.values().next()
@@ -604,7 +793,7 @@ export class WorkerRuntime {
   }
 
   private requireActiveRun(requestId: number, runId: RunId): boolean {
-    if (!this.run || !this.sim || !this.runId) {
+    if (!this.run || !this.runId) {
       this.emitError(requestId, runId, this.tick, 'conflict', ['runId'], 'No active run; start or restore first')
       return false
     }
@@ -621,7 +810,9 @@ export class WorkerRuntime {
     events: readonly Event[],
     requestId: number | null,
   ): void {
+    this.lastFrameTick = snapshot.tick
     if (events.length === 0) {
+      this.framesEmitted++
       this.emitResponse({
         protocolVersion: PROTOCOL_VERSION,
         requestId,
@@ -633,7 +824,10 @@ export class WorkerRuntime {
       })
       return
     }
+    const active = this.run
     for (let i = 0; i < events.length; i += LIMITS.frameEvents) {
+      if (this.run !== active) return
+      this.framesEmitted++
       this.emitResponse({
         protocolVersion: PROTOCOL_VERSION,
         requestId,

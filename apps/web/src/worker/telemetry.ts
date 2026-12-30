@@ -22,6 +22,7 @@ function publishRankings(next: typeof rankings) {
 }
 
 export const ATTACH_TELEMETRY_KIND = 'traitverse:attachTelemetry'
+export const TELEMETRY_CONSUMED = 'traitverse:telemetryConsumed'
 export const TELEMETRY_MESSAGE_KIND = 'traitverse:telemetry'
 
 export interface AttachTelemetryMessage {
@@ -32,26 +33,42 @@ export interface AttachTelemetryMessage {
 export interface TelemetryMessage {
   readonly kind: typeof TELEMETRY_MESSAGE_KIND
   readonly telemetry: SimulationTelemetry
+  readonly transitionRequestId?: number
+}
+
+function readOwnDataProperty(target: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key)
+  if (!descriptor || !('value' in descriptor)) return undefined
+  return descriptor.value
+}
+
+function isPlainRecord(value: unknown): value is object {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
 }
 
 export function isAttachTelemetryMessage(data: unknown): data is AttachTelemetryMessage {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    (data as { kind?: unknown }).kind === ATTACH_TELEMETRY_KIND &&
-    typeof (data as { port?: unknown }).port === 'object' &&
-    (data as { port?: unknown }).port !== null
-  )
+  if (!isPlainRecord(data)) return false
+  if (readOwnDataProperty(data, 'kind') !== ATTACH_TELEMETRY_KIND) return false
+  const port = readOwnDataProperty(data, 'port')
+  if (typeof port !== 'object' || port === null) return false
+  // MessagePort methods live on its prototype. Never evaluate a getter on
+  // a message-shaped object just to decide whether to accept it.
+  for (let owner: object | null = port; owner; owner = Object.getPrototypeOf(owner)) {
+    const method = Object.getOwnPropertyDescriptor(owner, 'postMessage')
+    if (method) return typeof method.value === 'function'
+  }
+  return false
 }
 
 export function isTelemetryMessage(data: unknown): data is TelemetryMessage {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    (data as { kind?: unknown }).kind === TELEMETRY_MESSAGE_KIND &&
-    typeof (data as { telemetry?: unknown }).telemetry === 'object' &&
-    (data as { telemetry?: unknown }).telemetry !== null
-  )
+  if (!isPlainRecord(data)) return false
+  if (readOwnDataProperty(data, 'kind') !== TELEMETRY_MESSAGE_KIND) return false
+  const transition = Object.getOwnPropertyDescriptor(data, 'transitionRequestId')
+  if (transition && !Number.isSafeInteger(transition.value)) return false
+  const telemetry = readOwnDataProperty(data, 'telemetry')
+  return typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry)
 }
 
 export interface TelemetrySimulationHandle {
@@ -69,13 +86,40 @@ export interface TelemetrySimulationHandle {
 export function createTelemetrySimulationClient(
   options?: BrowserSimulationClientOptions,
 ): TelemetrySimulationHandle {
-  let latest: SimulationTelemetry | null = null
+  let latest: TelemetryMessage | null = null
+  let early: TelemetryMessage | null = null
+  let lastPublishedRankings: SimulationTelemetry['rankings'] | null = null
+  let disposed = false
   const listeners = new Set<() => void>()
   let port: MessagePort | null = null
+  let onPortMessage: ((event: MessageEvent<unknown>) => void) | null = null
 
-  const publish = (next: SimulationTelemetry | null) => {
+  const closePort = () => {
+    const activePort = port
+    const activeListener = onPortMessage
+    port = null
+    onPortMessage = null
+    if (!activePort) return
+    if (activeListener) {
+      try {
+        activePort.removeEventListener('message', activeListener)
+      } catch {
+        // ignore listener removal errors during teardown
+      }
+    }
+    try {
+      activePort.close()
+    } catch {
+      // ignore close errors during teardown
+    }
+  }
+
+  const publish = (next: TelemetryMessage | null) => {
+    if (disposed) return
     latest = next
-    publishRankings(next?.rankings ?? null)
+    const nextRankings = next?.telemetry.rankings ?? null
+    lastPublishedRankings = nextRankings
+    publishRankings(nextRankings)
     for (const listener of listeners) listener()
   }
 
@@ -84,55 +128,102 @@ export function createTelemetrySimulationClient(
     { type: 'module' },
   ))
 
-  const client = createBrowserSimulationClient({
-    ...options,
-    createWorker: () => {
-      const worker = baseCreateWorker()
-      if (typeof MessageChannel === 'function') {
+  const worker = baseCreateWorker()
+  const baseClient = createBrowserSimulationClient({ ...options, createWorker: () => worker })
+  const matchesActiveRun = (message: TelemetryMessage) => {
+    const { runId, transitionRequestId } = baseClient.getState()
+    return message.telemetry.runId === runId
+      && (message.transitionRequestId === undefined || message.transitionRequestId === transitionRequestId)
+  }
+  // Frames and inspector updates use independent ports. An initial update
+  // can beat its run's first frame, including a rewind of the same run.
+  const unsubscribe = baseClient.subscribe(() => {
+    if (early && matchesActiveRun(early)) {
+      const next = early
+      early = null
+      publish(next)
+    } else if (latest && !matchesActiveRun(latest)) {
+      publish(null)
+    }
+    if (!baseClient.getState().pendingRequests) early = null
+  })
+  if (typeof MessageChannel === 'function') {
+    let channel: MessageChannel | undefined
+    try {
+      channel = new MessageChannel()
+      port = channel.port1
+      onPortMessage = (event: MessageEvent<unknown>) => {
+        if (disposed || !isTelemetryMessage(event.data)) return
         try {
-          const channel = new MessageChannel()
-          port = channel.port1
-          port.addEventListener('message', (event: MessageEvent<unknown>) => {
-            if (isTelemetryMessage(event.data)) {
-              publish(event.data.telemetry)
+          const { pendingRequests, transitionRequestId = 0 } = baseClient.getState()
+          const next = event.data
+          if (matchesActiveRun(next)) publish(next)
+          else if (pendingRequests
+            && (next.transitionRequestId === undefined || next.transitionRequestId > transitionRequestId)
+            && (!early || early.transitionRequestId === undefined
+              || next.transitionRequestId === undefined
+              || next.transitionRequestId >= early.transitionRequestId)) early = next
+        } finally {
+          if (port) {
+            try {
+              port.postMessage(TELEMETRY_CONSUMED)
+            } catch {
+              closePort()
             }
-          })
-          port.start()
-          const attach: AttachTelemetryMessage = {
-            kind: ATTACH_TELEMETRY_KIND,
-            port: channel.port2,
           }
-          worker.postMessage(attach, [channel.port2])
-        } catch {
-          port = null
         }
       }
-      return worker
-    },
+      port.addEventListener('message', onPortMessage)
+      port.start()
+      const attach: AttachTelemetryMessage = { kind: ATTACH_TELEMETRY_KIND, port: channel.port2 }
+      worker.postMessage(attach, [channel.port2])
+    } catch {
+      closePort()
+      channel?.port2.close()
+    }
+  }
+
+  const releaseTelemetry = () => {
+    unsubscribe()
+    closePort()
+    early = null
+    latest = null
+    if (lastPublishedRankings !== null && arenaRankings.get() === lastPublishedRankings) {
+      publishRankings(null)
+    }
+    lastPublishedRankings = null
+  }
+
+  const unsubscribeFailure = baseClient.onError(failure => {
+    if (failure.source !== 'worker' || failure.code !== 'workerError') return
+    releaseTelemetry()
+    for (const listener of listeners) listener()
   })
+
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    unsubscribeFailure()
+    listeners.clear()
+    releaseTelemetry()
+    baseClient.dispose()
+  }
+
+  const client: SimulationClient = {
+    ...baseClient,
+    dispose,
+  }
 
   return {
     client,
-    getTelemetry: () => latest,
+    getTelemetry: () => latest?.telemetry ?? null,
     subscribeTelemetry: (listener) => {
+      if (disposed) return () => {}
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
       }
     },
-    dispose: () => {
-      if (port) {
-        try {
-          port.close()
-        } catch {
-          // ignore close errors during teardown
-        }
-        port = null
-      }
-      listeners.clear()
-      latest = null
-      publishRankings(null)
-      client.dispose()
-    },
+    dispose,
   }
 }
