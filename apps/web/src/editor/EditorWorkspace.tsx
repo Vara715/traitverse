@@ -10,10 +10,10 @@ import type { Point } from '@traitverse/content/validation/index'
 import type { ValidationOptions } from '@traitverse/content/validation/index'
 import {
   EDITOR_PALETTE_ITEMS,
+  clampObjectPosition,
+  clampStartPosition,
   getEditorPaletteItem,
   getLinkedGateId,
-  moveObjectSnapped,
-  moveStartSnapped,
   normalizeGridSize,
 } from './draft'
 import { createEditorStore } from './store'
@@ -79,7 +79,7 @@ export interface EditorPaletteProps {
 
 export function EditorPalette({ onAddItem }: EditorPaletteProps) {
   return (
-    <aside aria-label="Object palette" className="rounded-lg border border-stone-300 bg-white p-3 shadow-sm">
+    <aside aria-label="Object palette" className="min-w-0 rounded-lg border border-stone-300 bg-white p-3 shadow-sm">
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-600">Palette</h2>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2">
         {EDITOR_PALETTE_ITEMS.map((item) => (
@@ -158,9 +158,10 @@ export function EditorCanvas({
     <div
       ref={canvasRef}
       role="application"
-      aria-label="Course canvas"
+      tabIndex={0}
+      aria-label="Course canvas. Tab to focus objects and start markers, press Enter or Space to select."
       data-testid="editor-canvas"
-      className="relative w-full overflow-hidden rounded-lg border-2 border-stone-400 bg-stone-50 shadow-inner select-none"
+      className="relative w-full overflow-hidden rounded-lg border-2 border-stone-400 bg-stone-50 shadow-inner select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
       style={{
         aspectRatio: `${displayWidth} / ${displayHeight}`,
         backgroundImage: 'linear-gradient(to right, rgba(68,64,60,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(68,64,60,0.16) 1px, transparent 1px)',
@@ -190,9 +191,10 @@ export function EditorCanvas({
             data-object-id={object.id}
             data-object-kind={object.kind}
             role="button"
+            tabIndex={0}
             aria-label={`${object.kind} ${object.id}`}
             title={`${object.kind}: ${object.id}`}
-            className={`absolute z-10 flex touch-none cursor-move items-center justify-center overflow-hidden border text-[10px] font-semibold ${style} ${isSelected ? 'z-20 ring-2 ring-teal-600 ring-offset-1' : ''}`}
+            className={`absolute z-10 flex touch-none cursor-move items-center justify-center overflow-hidden border text-[10px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${style} ${isSelected ? 'z-20 ring-2 ring-teal-600 ring-offset-1' : ''}`}
             style={{
               left: percent(position.x, draft.width),
               top: percent(position.y, draft.height),
@@ -200,6 +202,13 @@ export function EditorCanvas({
               height: percent(object.height, draft.height),
             }}
             onClick={(event) => event.stopPropagation()}
+            onFocus={() => onSelect?.({ kind: 'object', id: object.id })}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              onSelect?.({ kind: 'object', id: object.id })
+            }}
             onPointerDown={(event) => onObjectPointerDown?.(event, object)}
             onPointerMove={onObjectPointerMove}
             onPointerUp={onObjectPointerUp}
@@ -220,14 +229,22 @@ export function EditorCanvas({
             data-start-template-id={start.templateId}
             data-start-index={index}
             role="button"
+            tabIndex={0}
             aria-label={`Start ${index + 1}: ${start.templateId}`}
             title={`Start ${index + 1}: ${start.templateId}`}
-            className={`absolute z-30 flex -translate-x-1/2 -translate-y-1/2 touch-none cursor-move items-center gap-1 rounded-full border-2 border-white bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white shadow ${isSelected ? 'ring-2 ring-amber-400' : ''}`}
+            className={`absolute z-30 flex -translate-x-1/2 -translate-y-1/2 touch-none cursor-move items-center gap-1 rounded-full border-2 border-white bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${isSelected ? 'ring-2 ring-amber-400' : ''}`}
             style={{
               left: percent(position.x, draft.width),
               top: percent(position.y, draft.height),
             }}
             onClick={(event) => event.stopPropagation()}
+            onFocus={() => onSelect?.({ kind: 'start', templateId: start.templateId })}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              onSelect?.({ kind: 'start', templateId: start.templateId })
+            }}
             onPointerDown={(event) => onStartPointerDown?.(event, start)}
             onPointerMove={onStartPointerMove}
             onPointerUp={onStartPointerUp}
@@ -511,9 +528,13 @@ export function EditorValidationPanel({ validation, attempted = false }: EditorV
   const warnings = validation.warnings
   return (
     <section
+      id="editor-validation-panel"
+      tabIndex={-1}
       aria-label="Validation"
+      aria-live="polite"
       data-testid="editor-validation-panel"
-      className={`rounded-lg border p-3 shadow-sm ${validation.ok ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50'}`}
+      data-validation-status={validation.ok ? 'ok' : 'error'}
+      className={`rounded-lg border p-3 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${validation.ok ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50'}`}
     >
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-700">Validation</h2>
       {validation.ok ? (
@@ -574,6 +595,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || element.isContentEditable === true
 }
 
+function isNonCanvasControlTarget(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false
+  if (target.closest('[data-testid="editor-canvas"]')) return false
+  return target.closest(
+    'button, a, summary, aside, header, [data-testid="editor-validation-panel"], [data-testid="editor-rules-panel"], [role="button"], [role="tab"], [role="checkbox"], [role="combobox"], [role="slider"]',
+  ) !== null
+}
+
 export function EditorWorkspace({
   initialDraft,
   store,
@@ -613,8 +642,10 @@ export function EditorWorkspace({
     const listener = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) return
       const current = activeStore.getState()
+      if (current.testPlay.active) return
       const key = event.key.toLowerCase()
       const modifier = event.ctrlKey || event.metaKey
+      const controlTarget = isNonCanvasControlTarget(event.target)
       if (modifier && key === 'z') {
         event.preventDefault()
         activeStore.dispatch({ type: event.shiftKey ? 'redo' : 'undo' })
@@ -625,12 +656,16 @@ export function EditorWorkspace({
         activeStore.dispatch({ type: 'redo' })
         return
       }
+      if (controlTarget) return
       const selection = current.selected
       if (selection === null) return
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
         if (selection.kind === 'object') activeStore.dispatch({ type: 'remove-object', id: selection.id })
         else activeStore.dispatch({ type: 'remove-participant', templateId: selection.templateId })
+        window.requestAnimationFrame(() => {
+          mapRef.current?.focus()
+        })
         return
       }
       const directions: Record<string, readonly [number, number]> = {
@@ -726,14 +761,44 @@ export function EditorWorkspace({
     const raw = { x: world.x - drag.offsetX, y: world.y - drag.offsetY }
     const current = activeStore.getState()
     if (drag.kind === 'object') {
-      const moved = moveObjectSnapped(current.present, drag.id, raw, current.gridSize)
-      const object = moved.objects.find(entry => entry.id === drag.id)
-      if (object) setPreview({ kind: 'object', id: drag.id, position: object.position })
+      const object = current.present.objects.find(entry => entry.id === drag.id)
+      if (!object) return
+      const nextPosition = clampObjectPosition(
+        raw,
+        object.width,
+        object.height,
+        current.present.width,
+        current.present.height,
+        current.gridSize,
+      )
+      setPreview((prev) => (
+        prev !== null &&
+        prev.kind === 'object' &&
+        prev.id === drag.id &&
+        prev.position.x === nextPosition.x &&
+        prev.position.y === nextPosition.y
+          ? prev
+          : { kind: 'object', id: drag.id, position: nextPosition }
+      ))
       return
     }
-    const moved = moveStartSnapped(current.present, drag.id, raw, current.gridSize)
-    const start = moved.starts.find(entry => entry.templateId === drag.id)
-    if (start) setPreview({ kind: 'start', id: drag.id, position: start.position })
+    const start = current.present.starts.find(entry => entry.templateId === drag.id)
+    if (!start) return
+    const nextPosition = clampStartPosition(
+      raw,
+      current.present.width,
+      current.present.height,
+      current.gridSize,
+    )
+    setPreview((prev) => (
+      prev !== null &&
+      prev.kind === 'start' &&
+      prev.id === drag.id &&
+      prev.position.x === nextPosition.x &&
+      prev.position.y === nextPosition.y
+        ? prev
+        : { kind: 'start', id: drag.id, position: nextPosition }
+    ))
   }
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -787,6 +852,10 @@ export function EditorWorkspace({
     })
     if (next.testPlay.active && next.testPlay.config !== null) {
       onTestPlay?.(next.testPlay.config)
+    } else if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        document.getElementById('editor-validation-panel')?.focus()
+      })
     }
   }
 
@@ -874,10 +943,10 @@ export function EditorWorkspace({
             onDrop={handleDrop}
           />
           <p className="text-xs text-stone-500">
-            Drag objects or starts to reposition on the grid. Arrow keys nudge, Delete removes, Ctrl/Cmd+Z undoes.
+            Drag objects or starts to reposition on the grid. Tab to focus them, Enter or Space selects, arrow keys nudge, Delete removes, Ctrl/Cmd+Z undoes.
           </p>
         </main>
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <EditorPropertiesPanel
             draft={state.present}
             selected={state.selected}

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import type { AgentId, Configuration, Snapshot } from '@traitverse/schema/index'
 import type { SimulationTelemetry } from '../worker/index'
 import { characterName, highlights, readable } from '../results/story'
@@ -11,13 +11,17 @@ interface StripProps {
   readonly knowledge: boolean
 }
 
-export function ArenaStrip({ config, telemetry, selected, snapshot, knowledge }: StripProps) {
-  const recentItems = useMemo(() => {
-    if (!telemetry || knowledge || !snapshot) return []
+export const ArenaStrip = memo(function ArenaStrip({ config, telemetry, selected, snapshot, knowledge }: StripProps) {
+  const allHighlights = useMemo(() => {
+    if (!telemetry || knowledge) return []
     return highlights(telemetry, config)
+  }, [telemetry, config, knowledge])
+  const recentItems = useMemo(() => {
+    if (!snapshot || allHighlights.length === 0) return []
+    return allHighlights
       .filter(item => snapshot.tick - item.tick <= 150 && snapshot.tick >= item.tick)
       .slice(0, 2)
-  }, [telemetry, config, knowledge, snapshot])
+  }, [allHighlights, snapshot])
   const agent = selected ? snapshot?.agents.find(entry => entry.id === selected) : null
   const planning = selected ? telemetry?.planningByAgent[selected] : null
   const action = agent?.lastDecision?.selected
@@ -44,4 +48,4 @@ export function ArenaStrip({ config, telemetry, selected, snapshot, knowledge }:
       )}
     </div>
   )
-}
+})

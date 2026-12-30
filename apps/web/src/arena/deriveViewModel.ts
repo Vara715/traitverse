@@ -17,7 +17,6 @@ import {
   CAPABILITY_KEYS,
   DEFAULT_CAPABILITY_VALUE,
 } from '@traitverse/content/characters/index'
-import { selectFirstGoalCrossings, selectRunResult } from '../simulation-client/index'
 import type {
   CommandRejection,
   SimulationClientState,
@@ -205,73 +204,169 @@ const CAPABILITY_LABELS: Readonly<Record<string, string>> = {
   memoryCapacity: 'Memory capacity',
 }
 
-function objectDescription(config: Configuration, objectId: string): string {
-  const object = config.scenario.objects.find((entry) => entry.id === objectId)
+type GoalCrossedEvent = Extract<Event, { type: 'goalCrossed' }>
+type EndedEvent = Extract<Event, { type: 'ended' }>
+
+interface RunEventIndex {
+  readonly endedEvent: EndedEvent | null
+  readonly firstCrossingsByAgent: ReadonlyMap<AgentId, GoalCrossedEvent>
+  readonly crossingTickByAgentObjective: ReadonlyMap<AgentId, ReadonlyMap<string, number>>
+  readonly decisionsByKey: ReadonlyMap<string, DecisionRecord>
+  readonly decisionsByAgentTick: ReadonlyMap<AgentId, ReadonlyMap<number, DecisionRecord>>
+  readonly sortedDecisionsByAgentCache: Map<AgentId, readonly DecisionRecord[]>
+  allDecisionsCache: readonly DecisionRecord[] | null
+}
+
+const eventIndexCache = new WeakMap<readonly Event[], RunEventIndex>()
+
+function getEventIndex(events: readonly Event[]): RunEventIndex {
+  const cached = eventIndexCache.get(events)
+  if (cached) return cached
+  let endedEvent: EndedEvent | null = null
+  const firstCrossingsByAgent = new Map<AgentId, GoalCrossedEvent>()
+  const crossingTickByAgentObjective = new Map<AgentId, Map<string, number>>()
+  const decisionsByKey = new Map<string, DecisionRecord>()
+  const decisionsByAgentTick = new Map<AgentId, Map<number, DecisionRecord>>()
+  for (const event of events) {
+    if (event.type === 'ended') {
+      endedEvent = event
+    } else if (event.type === 'goalCrossed') {
+      if (!firstCrossingsByAgent.has(event.agentId)) {
+        firstCrossingsByAgent.set(event.agentId, event)
+      }
+      let crossings = crossingTickByAgentObjective.get(event.agentId)
+      if (!crossings) {
+        crossings = new Map<string, number>()
+        crossingTickByAgentObjective.set(event.agentId, crossings)
+      }
+      const existing = crossings.get(event.objectiveId)
+      if (existing === undefined || event.tick < existing) {
+        crossings.set(event.objectiveId, event.tick)
+      }
+    } else if (event.type === 'decision') {
+      const decision = event.decision
+      decisionsByKey.set(`${decision.agentId}:${decision.tick}`, decision)
+      let decisions = decisionsByAgentTick.get(decision.agentId)
+      if (!decisions) {
+        decisions = new Map<number, DecisionRecord>()
+        decisionsByAgentTick.set(decision.agentId, decisions)
+      }
+      decisions.set(decision.tick, decision)
+    }
+  }
+  const index: RunEventIndex = {
+    endedEvent,
+    firstCrossingsByAgent,
+    crossingTickByAgentObjective,
+    decisionsByKey,
+    decisionsByAgentTick,
+    sortedDecisionsByAgentCache: new Map<AgentId, readonly DecisionRecord[]>(),
+    allDecisionsCache: null,
+  }
+  eventIndexCache.set(events, index)
+  return index
+}
+
+function getCachedSortedAgentDecisions(
+  index: RunEventIndex,
+  agentId: AgentId,
+): readonly DecisionRecord[] {
+  const cached = index.sortedDecisionsByAgentCache.get(agentId)
+  if (cached) return cached
+  const map = index.decisionsByAgentTick.get(agentId)
+  const sorted = map ? [...map.values()].sort((a, b) => a.tick - b.tick) : []
+  index.sortedDecisionsByAgentCache.set(agentId, sorted)
+  return sorted
+}
+
+function getCachedAllDecisions(index: RunEventIndex): readonly DecisionRecord[] {
+  if (index.allDecisionsCache !== null) return index.allDecisionsCache
+  const all = [...index.decisionsByKey.values()]
+  index.allDecisionsCache = all
+  return all
+}
+
+const objectiveDescriptionsCache = new WeakMap<Configuration, ReadonlyMap<string, string>>()
+
+function getObjectiveDescriptions(config: Configuration): ReadonlyMap<string, string> {
+  const cached = objectiveDescriptionsCache.get(config)
+  if (cached) return cached
+  const indexes = buildConfigIndexes(config)
+  const descriptions = new Map<string, string>()
+  for (const objective of config.scenario.objectives) {
+    descriptions.set(objective.id, describePredicate(objective.completeWhen, indexes))
+  }
+  objectiveDescriptionsCache.set(config, descriptions)
+  return descriptions
+}
+
+function objectDescription(indexes: ConfigIndexes, objectId: string): string {
+  const object = indexes.objectsById.get(objectId)
   return object ? `${objectId} (${object.kind})` : objectId
 }
 
-function describePredicate(predicate: Predicate, config: Configuration): string {
+function describePredicate(predicate: Predicate, indexes: ConfigIndexes): string {
   switch (predicate.op) {
     case 'always':
       return 'Always'
     case 'atObject':
-      return `Reach ${objectDescription(config, predicate.objectId)}`
+      return `Reach ${objectDescription(indexes, predicate.objectId)}`
     case 'objectActive':
-      return `${objectDescription(config, predicate.objectId)} is ${predicate.value ? 'active' : 'inactive'}`
+      return `${objectDescription(indexes, predicate.objectId)} is ${predicate.value ? 'active' : 'inactive'}`
     case 'compareStat': {
       const signs: Record<string, string> = { lt: '<', lte: '≤', eq: '=', gte: '≥', gt: '>' }
       return `${predicate.stat} ${signs[predicate.cmp] ?? predicate.cmp} ${predicate.value.toFixed(2)}`
     }
     case 'not':
-      return `Not (${describePredicate(predicate.child, config)})`
+      return `Not (${describePredicate(predicate.child, indexes)})`
     case 'all':
-      return predicate.children.map((child) => describePredicate(child, config)).join(' and ')
+      return predicate.children.map((child) => describePredicate(child, indexes)).join(' and ')
     case 'any':
-      return predicate.children.map((child) => describePredicate(child, config)).join(' or ')
+      return predicate.children.map((child) => describePredicate(child, indexes)).join(' or ')
   }
 }
 
 function collectAgentDecisions(
-  state: SimulationClientState,
+  eventIndex: RunEventIndex,
   agentId: AgentId,
   lastSnapshotDecision: DecisionRecord | null,
 ): readonly DecisionRecord[] {
-  const byTick = new Map<number, DecisionRecord>()
-  for (const event of state.events) {
-    if (event.type !== 'decision' || event.decision.agentId !== agentId) continue
-    byTick.set(event.decision.tick, event.decision)
-  }
-  if (lastSnapshotDecision) byTick.set(lastSnapshotDecision.tick, lastSnapshotDecision)
+  const base = getCachedSortedAgentDecisions(eventIndex, agentId)
+  if (!lastSnapshotDecision) return base
+  const indexed = eventIndex.decisionsByAgentTick.get(agentId)?.get(lastSnapshotDecision.tick)
+  if (indexed === lastSnapshotDecision) return base
+  const byTick = new Map(eventIndex.decisionsByAgentTick.get(agentId) ?? [])
+  byTick.set(lastSnapshotDecision.tick, lastSnapshotDecision)
   return [...byTick.values()].sort((a, b) => a.tick - b.tick)
 }
 
-function collectAllDecisions(state: SimulationClientState): readonly DecisionRecord[] {
-  const byKey = new Map<string, DecisionRecord>()
-  for (const event of state.events) {
-    if (event.type !== 'decision') continue
-    byKey.set(`${event.decision.agentId}:${event.decision.tick}`, event.decision)
+function collectAllDecisions(
+  eventIndex: RunEventIndex,
+  snapshot: Snapshot | null,
+): readonly DecisionRecord[] {
+  const base = getCachedAllDecisions(eventIndex)
+  if (!snapshot) return base
+  let extra: Map<string, DecisionRecord> | null = null
+  for (const agent of snapshot.agents) {
+    const decision = agent.lastDecision
+    if (!decision) continue
+    const key = `${decision.agentId}:${decision.tick}`
+    if (eventIndex.decisionsByKey.get(key) === decision) continue
+    if (!extra) extra = new Map(eventIndex.decisionsByKey)
+    extra.set(key, decision)
   }
-  for (const agent of state.snapshot?.agents ?? []) {
-    if (agent.lastDecision) {
-      byKey.set(`${agent.lastDecision.agentId}:${agent.lastDecision.tick}`, agent.lastDecision)
-    }
-  }
-  return [...byKey.values()]
+  return extra ? [...extra.values()] : base
 }
 
 function deriveAgentGoals(
-  state: SimulationClientState,
+  events: readonly Event[],
+  snapshot: Snapshot | null,
   config: Configuration,
   agentId: AgentId,
   indexes: ReturnType<typeof buildConfigIndexes>,
 ): readonly AgentGoalView[] {
-  const crossings = new Map<string, number>()
-  for (const event of state.events) {
-    if (event.type !== 'goalCrossed' || event.agentId !== agentId) continue
-    const existing = crossings.get(event.objectiveId)
-    if (existing === undefined || event.tick < existing) crossings.set(event.objectiveId, event.tick)
-  }
-  const snapAgent = state.snapshot?.agents.find((agent) => agent.id === agentId)
+  const crossings = new Map(getEventIndex(events).crossingTickByAgentObjective.get(agentId) ?? [])
+  const snapAgent = snapshot?.agents.find((agent) => agent.id === agentId)
   if (
     snapAgent?.result.status === 'finished' &&
     indexes.finalObjectiveId !== null &&
@@ -279,12 +374,13 @@ function deriveAgentGoals(
   ) {
     crossings.set(indexes.finalObjectiveId, snapAgent.result.finishTick)
   }
+  const descriptions = getObjectiveDescriptions(config)
   return config.scenario.objectives.map((objective) => {
     const tick = crossings.get(objective.id) ?? null
     return {
       id: objective.id,
       name: objective.name,
-      condition: describePredicate(objective.completeWhen, config),
+      condition: descriptions.get(objective.id) ?? describePredicate(objective.completeWhen, indexes),
       completed: tick !== null,
       tick,
       time: tick !== null ? formatSimTime(tick) : null,
@@ -387,9 +483,8 @@ function deriveAgentCapabilities(
 }
 
 function deriveAgentMemory(
-  state: SimulationClientState,
-  config: Configuration,
-  agentId: AgentId,
+  currentTick: number,
+  indexes: ConfigIndexes,
   decisions: readonly DecisionRecord[],
 ): readonly AgentMemoryView[] {
   const entries = new Map<string, {
@@ -441,12 +536,12 @@ function deriveAgentMemory(
     .sort((a, b) => b.tick - a.tick || compareIds(a.subject, b.subject))
     .map((entry) => {
       const subjectKind = entry.subject.startsWith('agent:') ? 'agent' : 'object'
-      const baseLabel = formatSubjectLabel(entry.subject, config)
+      const baseLabel = formatSubjectLabelWithIndex(entry.subject, indexes)
       const object = subjectKind === 'object'
-        ? config.scenario.objects.find((item) => item.id === stripObjectPrefix(entry.subject))
+        ? indexes.objectsById.get(stripObjectPrefix(entry.subject))
         : undefined
       const sourceLabel = entry.sourceType === 'report' && entry.reportFrom
-        ? `Report from ${formatSubjectLabel(entry.reportFrom, config)}`
+        ? `Report from ${formatSubjectLabelWithIndex(entry.reportFrom, indexes)}`
         : 'Direct sight'
       return {
         subject: entry.subject,
@@ -454,7 +549,7 @@ function deriveAgentMemory(
         subjectKind,
         position: entry.position,
         tick: entry.tick,
-        ageTicks: Math.max(0, state.tick - entry.tick),
+        ageTicks: Math.max(0, currentTick - entry.tick),
         confidence: entry.confidence,
         sourceType: entry.sourceType,
         sourceLabel,
@@ -467,8 +562,8 @@ function deriveAgentMemory(
 }
 
 function deriveAgentRelationships(
-  state: SimulationClientState,
   config: Configuration,
+  indexes: ConfigIndexes,
   agentId: AgentId,
   rawId: string,
   decisions: readonly DecisionRecord[],
@@ -490,7 +585,7 @@ function deriveAgentRelationships(
         entry.count += 1
         entry.confidenceSum += observation.confidence
         entry.latestTick = Math.max(entry.latestTick, observation.tick)
-        entry.subjects.add(formatSubjectLabel(observation.subject, config))
+        entry.subjects.add(formatSubjectLabelWithIndex(observation.subject, indexes))
       }
       if (
         observation.subject.startsWith('agent:') &&
@@ -519,7 +614,7 @@ function deriveAgentRelationships(
         }
         entry.count += 1
         entry.latestTick = Math.max(entry.latestTick, observation.tick)
-        entry.subjects.add(formatSubjectLabel(observation.subject, config))
+        entry.subjects.add(formatSubjectLabelWithIndex(observation.subject, indexes))
       }
     }
   }
@@ -601,15 +696,25 @@ export function stripObjectPrefix(objectId: string): string {
   return objectId.startsWith('object:') ? objectId.slice('object:'.length) : objectId
 }
 
-export function buildConfigIndexes(config: Configuration): {
+export interface ConfigIndexes {
   readonly characters: ReadonlyMap<string, CharacterTemplate>
+  readonly objectsById: ReadonlyMap<string, Configuration['scenario']['objects'][number]>
   readonly traits: ReadonlyMap<string, TraitDefinition>
   readonly actionNames: ReadonlyMap<string, string>
   readonly objectiveNames: ReadonlyMap<string, string>
   readonly finalObjectiveId: string | null
-} {
+}
+
+const configIndexesCache = new WeakMap<Configuration, ConfigIndexes>()
+
+export function buildConfigIndexes(config: Configuration): ConfigIndexes {
+  const cached = configIndexesCache.get(config)
+  if (cached) return cached
   const characters = new Map<string, CharacterTemplate>()
   for (const c of config.characters) characters.set(c.id, c)
+
+  const objectsById = new Map<string, Configuration['scenario']['objects'][number]>()
+  for (const o of config.scenario.objects) objectsById.set(o.id, o)
 
   const traits = new Map<string, TraitDefinition>()
   for (const t of config.traits) traits.set(t.id, t)
@@ -623,7 +728,17 @@ export function buildConfigIndexes(config: Configuration): {
   const explicitFinish = config.scenario.objectives.find((o) => o.id === 'finish')
   const finalObjectiveId = explicitFinish?.id ?? config.scenario.objectives.at(-1)?.id ?? null
 
-  return { characters, traits, actionNames, objectiveNames, finalObjectiveId }
+  const indexes: ConfigIndexes = { characters, objectsById, traits, actionNames, objectiveNames, finalObjectiveId }
+  configIndexesCache.set(config, indexes)
+  return indexes
+}
+
+function formatSubjectLabelWithIndex(subject: string, indexes: ConfigIndexes): string {
+  if (subject.startsWith('agent:')) {
+    const rawId = stripAgentPrefix(subject)
+    return indexes.characters.get(rawId)?.name ?? rawId
+  }
+  return stripObjectPrefix(subject)
 }
 
 function compareIds(a: string, b: string): number {
@@ -642,24 +757,23 @@ function incompleteReasonFor(
   return 'Run ended unfinished'
 }
 
-export function deriveRunSummary(
-  state: SimulationClientState,
+export function deriveRunSummaryFromParts(
+  runId: SimulationClientState['runId'],
+  tick: number,
+  snapshot: Snapshot | null,
+  events: readonly Event[],
   config: Configuration,
 ): RunSummary {
   const indexes = buildConfigIndexes(config)
-  const endedEvent = selectRunResult(state)
-  const firstCrossings = selectFirstGoalCrossings(state)
-  const crossingByAgent = new Map<AgentId, { readonly tick: number; readonly objectiveId: string }>()
-  for (const event of firstCrossings) {
-    crossingByAgent.set(event.agentId, { tick: event.tick, objectiveId: event.objectiveId })
-  }
+  const eventIndex = getEventIndex(events)
+  const endedEvent = eventIndex.endedEvent
+  const crossingByAgent = eventIndex.firstCrossingsByAgent
 
-  const snapshot = state.snapshot
   const ended = endedEvent !== null || snapshot?.status === 'ended'
   const endReason: RunEndReason | null = endedEvent?.reason ?? null
-  const terminalTick = ended ? (endedEvent?.tick ?? snapshot?.tick ?? state.tick) : null
+  const terminalTick = ended ? (endedEvent?.tick ?? snapshot?.tick ?? tick) : null
 
-  const runPrefix = state.runId ?? 'run:none'
+  const runPrefix = runId ?? 'run:none'
   const agentIds = new Set<AgentId>()
   const snapshotAgents = new Map<AgentId, Snapshot['agents'][number]>()
 
@@ -820,16 +934,33 @@ export function deriveRunSummary(
   }
 }
 
-export function derivePlaybackAvailability(state: SimulationClientState): PlaybackAvailability {
-  const hasRun = state.runId !== null && !state.disposed
-  const isEnded = state.status === 'ended' || state.snapshot?.status === 'ended'
-  const isError = state.status === 'error'
-  const isStarting = state.status === 'starting'
+export function deriveRunSummary(
+  state: SimulationClientState,
+  config: Configuration,
+): RunSummary {
+  return deriveRunSummaryFromParts(state.runId, state.tick, state.snapshot, state.events, config)
+}
+
+export interface PlaybackAvailabilityInput {
+  readonly runId: SimulationClientState['runId']
+  readonly disposed: boolean
+  readonly status: SimulationClientState['status']
+  readonly snapshotStatus: Snapshot['status'] | null
+  readonly paused: boolean
+  readonly hasProgressTick: boolean
+  readonly hasProgressEvents: boolean
+}
+
+export function computePlaybackAvailability(input: PlaybackAvailabilityInput): PlaybackAvailability {
+  const hasRun = input.runId !== null && !input.disposed
+  const isEnded = input.status === 'ended' || input.snapshotStatus === 'ended'
+  const isError = input.status === 'error'
+  const isStarting = input.status === 'starting'
   const usable = hasRun && !isEnded && !isError && !isStarting
 
-  const canPause = usable && !state.paused
-  const canResume = usable && state.paused
-  const canStep = usable && state.paused
+  const canPause = usable && !input.paused
+  const canResume = usable && input.paused
+  const canStep = usable && input.paused
   const canStop = usable
   const canReset = hasRun && !isStarting
 
@@ -837,13 +968,13 @@ export function derivePlaybackAvailability(state: SimulationClientState): Playba
     hasRun &&
     !isEnded &&
     !isError &&
-    (state.tick > 0 || !state.paused || state.events.length > 0)
+    (input.hasProgressTick || !input.paused || input.hasProgressEvents)
 
   let stepDisabledReason: string | null = null
   if (!hasRun) stepDisabledReason = 'No active run'
   else if (isEnded) stepDisabledReason = 'Run has ended'
   else if (isError) stepDisabledReason = 'Worker error active'
-  else if (!state.paused) stepDisabledReason = 'Pause before stepping'
+  else if (!input.paused) stepDisabledReason = 'Pause before stepping'
 
   let stopDisabledReason: string | null = null
   if (!hasRun) stopDisabledReason = 'No active run'
@@ -863,20 +994,39 @@ export function derivePlaybackAvailability(state: SimulationClientState): Playba
   }
 }
 
-export function deriveSelectedAgent(
-  state: SimulationClientState,
+export function derivePlaybackAvailability(state: SimulationClientState): PlaybackAvailability {
+  return computePlaybackAvailability({
+    runId: state.runId,
+    disposed: state.disposed,
+    status: state.status,
+    snapshotStatus: state.snapshot?.status ?? null,
+    paused: state.paused,
+    hasProgressTick: state.tick > 0,
+    hasProgressEvents: state.events.length > 0,
+  })
+}
+
+interface AgentStaticView {
+  readonly configuredTraits: readonly AgentTraitSummary[]
+  readonly effectiveDimensions: readonly EffectiveDimensionView[]
+  readonly capabilities: AgentCapabilityProfile
+}
+
+const agentStaticCache = new WeakMap<Configuration, Map<string, AgentStaticView>>()
+
+function getAgentStaticView(
   config: Configuration,
-  agentId: AgentId | null,
-): SelectedAgentView | null {
-  if (!agentId || !state.snapshot) return null
-  const snapAgent = state.snapshot.agents.find((agent) => agent.id === agentId)
-  if (!snapAgent) return null
-
-  const indexes = buildConfigIndexes(config)
-  const rawId = stripAgentPrefix(agentId)
-  const character = indexes.characters.get(rawId)
-  const firstCrossing = selectFirstGoalCrossings(state).find((event) => event.agentId === agentId)
-
+  indexes: ConfigIndexes,
+  rawId: string,
+  character: CharacterTemplate | undefined,
+): AgentStaticView {
+  let cache = agentStaticCache.get(config)
+  if (!cache) {
+    cache = new Map<string, AgentStaticView>()
+    agentStaticCache.set(config, cache)
+  }
+  const cached = cache.get(rawId)
+  if (cached) return cached
   const configuredTraits: AgentTraitSummary[] = character
     ? character.traits.map((entry) => {
         const trait = indexes.traits.get(entry.traitId)
@@ -889,19 +1039,46 @@ export function deriveSelectedAgent(
         }
       })
     : []
+  const view: AgentStaticView = {
+    configuredTraits,
+    effectiveDimensions: character ? deriveEffectiveDimensions(character, config) : [],
+    capabilities: deriveAgentCapabilities(rawId, config),
+  }
+  cache.set(rawId, view)
+  return view
+}
 
-  const decisions = collectAgentDecisions(state, agentId, snapAgent.lastDecision)
-  const allDecisions = collectAllDecisions(state)
-  const goals = deriveAgentGoals(state, config, agentId, indexes)
+export function deriveSelectedAgentFromParts(
+  runId: SimulationClientState['runId'],
+  tick: number,
+  snapshot: Snapshot | null,
+  events: readonly Event[],
+  config: Configuration,
+  agentId: AgentId | null,
+): SelectedAgentView | null {
+  if (!agentId || !snapshot) return null
+  const snapAgent = snapshot.agents.find((agent) => agent.id === agentId)
+  if (!snapAgent) return null
+
+  const indexes = buildConfigIndexes(config)
+  const eventIndex = getEventIndex(events)
+  const rawId = stripAgentPrefix(agentId)
+  const character = indexes.characters.get(rawId)
+  const firstCrossing = eventIndex.firstCrossingsByAgent.get(agentId) ?? null
+
+  const staticView = getAgentStaticView(config, indexes, rawId, character)
+  const { configuredTraits, effectiveDimensions, capabilities } = staticView
+
+  const decisions = collectAgentDecisions(eventIndex, agentId, snapAgent.lastDecision)
+  const allDecisions = collectAllDecisions(eventIndex, snapshot)
+  const goals = deriveAgentGoals(events, snapshot, config, agentId, indexes)
   const actions = deriveAgentActions(config, snapAgent.lastDecision)
-  const effectiveDimensions = character ? deriveEffectiveDimensions(character, config) : []
-  const memory = deriveAgentMemory(state, config, agentId, decisions)
-  const relationships = deriveAgentRelationships(state, config, agentId, rawId, decisions, allDecisions)
-  const capabilities = deriveAgentCapabilities(rawId, config)
+  const memory = deriveAgentMemory(tick, indexes, decisions)
+  const relationships = deriveAgentRelationships(config, indexes, agentId, rawId, decisions, allDecisions)
 
   return {
     agentId,
-    qualifiedKey: `${state.runId ?? 'run:none'}:${agentId}`,
+    qualifiedKey: `${runId ?? 'run:none'}:${agentId}`,
     name: character?.name ?? rawId,
     color: character?.color ?? '#475569',
     radius: snapAgent.radius,
@@ -929,13 +1106,16 @@ export function deriveSelectedAgent(
   }
 }
 
+export function deriveSelectedAgent(
+  state: SimulationClientState,
+  config: Configuration,
+  agentId: AgentId | null,
+): SelectedAgentView | null {
+  return deriveSelectedAgentFromParts(state.runId, state.tick, state.snapshot, state.events, config, agentId)
+}
+
 export function formatSubjectLabel(subject: string, config: Configuration): string {
-  if (subject.startsWith('agent:')) {
-    const rawId = stripAgentPrefix(subject)
-    const character = config.characters.find((c) => c.id === rawId)
-    return character?.name ?? rawId
-  }
-  return stripObjectPrefix(subject)
+  return formatSubjectLabelWithIndex(subject, buildConfigIndexes(config))
 }
 
 function eventToFeedItem(
@@ -1038,8 +1218,10 @@ function failureToFeedItem(failure: WorkerFailure, index: number): EventFeedItem
   }
 }
 
-export function deriveEventFeed(
-  state: SimulationClientState,
+export function deriveEventFeedFromLists(
+  events: readonly Event[],
+  rejections: readonly CommandRejection[],
+  errors: readonly WorkerFailure[],
   config: Configuration,
   filters: EventFeedFilters,
   maxItems = 200,
@@ -1048,8 +1230,8 @@ export function deriveEventFeed(
   const items: EventFeedItem[] = []
 
   if (filters.showLifecycle || filters.showDecisions) {
-    for (let i = state.events.length - 1; i >= 0; i--) {
-      const event = state.events[i]
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i]
       if (!event) continue
       if (event.type === 'decision' && !filters.showDecisions) continue
       if (event.type !== 'decision' && !filters.showLifecycle) continue
@@ -1059,13 +1241,13 @@ export function deriveEventFeed(
   }
 
   if (filters.showErrors) {
-    for (let i = state.rejections.length - 1; i >= 0; i--) {
-      const rejection = state.rejections[i]
+    for (let i = rejections.length - 1; i >= 0; i--) {
+      const rejection = rejections[i]
       if (!rejection) continue
       items.push(rejectionToFeedItem(rejection, i))
     }
-    for (let i = state.errors.length - 1; i >= 0; i--) {
-      const failure = state.errors[i]
+    for (let i = errors.length - 1; i >= 0; i--) {
+      const failure = errors[i]
       if (!failure) continue
       items.push(failureToFeedItem(failure, i))
     }
@@ -1079,4 +1261,13 @@ export function deriveEventFeed(
   })
 
   return items.slice(0, maxItems)
+}
+
+export function deriveEventFeed(
+  state: SimulationClientState,
+  config: Configuration,
+  filters: EventFeedFilters,
+  maxItems = 200,
+): readonly EventFeedItem[] {
+  return deriveEventFeedFromLists(state.events, state.rejections, state.errors, config, filters, maxItems)
 }

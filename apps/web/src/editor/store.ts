@@ -289,6 +289,11 @@ export function createEditorStore(input?: EditorDraft | EditorStoreOptions): Edi
   let state = createEditorState(options.initialDraft, options.gridSize)
   const listeners = new Set<() => void>()
   const validationOptions = options.validationOptions
+  let validationCache: {
+    readonly draft: EditorDraft
+    readonly options: ValidationOptions | undefined
+    readonly value: ReturnType<typeof validateEditorDraft>
+  } | null = null
 
   const publish = (next: EditorStoreState): EditorStoreState => {
     if (next === state) return state
@@ -313,8 +318,19 @@ export function createEditorStore(input?: EditorDraft | EditorStoreOptions): Edi
     dispatch,
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
-    getValidation: (options?: ValidationOptions) =>
-      validateEditorDraft(state.present, options ?? validationOptions ?? {}),
+    getValidation: (options?: ValidationOptions) => {
+      const requestedOptions = options ?? validationOptions
+      if (
+        validationCache !== null &&
+        validationCache.draft === state.present &&
+        validationCache.options === requestedOptions
+      ) {
+        return validationCache.value
+      }
+      const value = validateEditorDraft(state.present, requestedOptions)
+      validationCache = { draft: state.present, options: requestedOptions, value }
+      return value
+    },
     startTestPlay: (options?: ValidationOptions) =>
       dispatch({
         type: 'start-test-play',

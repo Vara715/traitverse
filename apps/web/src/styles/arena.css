@@ -11,8 +11,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .arena-canvas-host,
-  button {
-    transition-duration: 0.01ms !important;
+  button,
+  .game-arena *,
+  .game-arena *::before,
+  .game-arena *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -53,7 +57,12 @@
   flex-wrap: wrap;
   margin-left: 0;
 }
-.game-arena[data-motion=reduced] * { transition: none !important; animation: none !important; }
+.game-arena[data-motion=reduced] *,
+.game-arena[data-motion=reduced] *::before,
+.game-arena[data-motion=reduced] *::after {
+  transition: none !important;
+  animation: none !important;
+}
 
 .arena-strip {
   display: flex;

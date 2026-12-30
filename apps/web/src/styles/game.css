@@ -88,9 +88,19 @@ button:enabled, select:enabled, input[type="color"]:enabled { cursor: pointer }
   .home-menu button { font-size: .84rem; gap: .5rem; padding: .55rem }
   .home-menu button svg { width: 1.25rem }
 }
-.game-shell[data-motion="reduced"] *, .game-shell[data-motion="reduced"] *::before { animation: none !important; transition: none !important }
+.game-shell[data-motion="reduced"] *,
+.game-shell[data-motion="reduced"] *::before,
+.game-shell[data-motion="reduced"] *::after { animation: none !important; transition: none !important }
+.game-shell[data-motion="reduced"] button:enabled:active,
+.game-shell[data-motion="reduced"] .game-home button:hover,
+.game-shell[data-motion="reduced"] .scenario-card:hover { transform: none !important }
 @media (prefers-reduced-motion: reduce) {
-  .game-shell *, .game-shell *::before { animation: none !important; transition: none !important }
+  .game-shell *,
+  .game-shell *::before,
+  .game-shell *::after { animation: none !important; transition: none !important }
+  .game-shell button:enabled:active,
+  .game-shell .game-home button:hover,
+  .game-shell .scenario-card:hover { transform: none !important }
 }
 .map-preview { display: block; width: 100%; max-height: 14rem; background: #d7f2de; border-radius: .9rem; margin: .55rem 0 .85rem }
 .scenario-card { display: flex; flex-direction: column; gap: .2rem; font-size: .875rem }

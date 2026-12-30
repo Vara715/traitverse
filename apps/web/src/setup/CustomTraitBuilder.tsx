@@ -175,7 +175,7 @@ export function CustomTraitBuilder({
         </summary>
         <div className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {TRAIT_DIMENSION_KEYS.map((dimension) => (
-            <label key={dimension} className="grid grid-cols-[7.5rem_1fr_2.75rem] items-center gap-1.5 text-[11px] text-stone-600">
+            <label key={dimension} className="grid grid-cols-[minmax(5.5rem,7.5rem)_minmax(3rem,1fr)_2.75rem] items-center gap-1.5 text-[11px] text-stone-600">
               <span>{DIMENSION_LABELS[dimension]}</span>
               <input
                 type="range"

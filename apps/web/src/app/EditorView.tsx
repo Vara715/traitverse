@@ -1,6 +1,6 @@
 import { curatedConfig, withRules } from './launch'
 import { parseConfiguration } from '@traitverse/schema/index'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CURATED_SCENARIOS } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId } from '@traitverse/content/catalog/index'
 import type { Configuration } from '@traitverse/schema/index'
@@ -25,7 +25,16 @@ export interface EditorViewProps {
 export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: EditorViewProps) {
   const [seedId, setSeedId] = useState<string>('initial')
   const [notice, setNotice] = useState<string | null>(null)
+  const [noticeKind, setNoticeKind] = useState<'info' | 'error'>('info')
   const [shareUrl, setShareUrl] = useState<string | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const base = useMemo(() => {
     if (seedId === 'initial' && initialConfig) return initialConfig
@@ -56,12 +65,14 @@ export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: 
       apply(draftConfig())
     } catch (error) {
       onError?.()
+      setNoticeKind('error')
       setNotice(error instanceof Error ? error.message : 'Invalid draft.')
     }
   }
 
   const handleLoadCurated = (id: CuratedScenarioId) => {
     setSeedId(id)
+    setNoticeKind('info')
     setNotice(`Loaded "${CURATED_SCENARIOS.find((s) => s.id === id)?.name ?? id}" into the editor.`)
     setShareUrl(null)
   }
@@ -71,16 +82,20 @@ export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: 
     try {
       const config = draftConfig()
       const url = await createScenarioShareUrl(config)
+      if (!mountedRef.current) return
       setShareUrl(url)
+      setNoticeKind('info')
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url).then(
-          () => setNotice('Copied editor draft share link to clipboard.'),
-          () => setNotice('Editor draft share link ready below.'),
+          () => { if (mountedRef.current) setNotice('Copied editor draft share link to clipboard.') },
+          () => { if (mountedRef.current) setNotice('Editor draft share link ready below.') },
         )
       } else {
         setNotice('Editor draft share link ready below.')
       }
     } catch (error) {
+      if (!mountedRef.current) return
+      setNoticeKind('error')
       setNotice(error instanceof Error ? error.message : 'Unable to share draft.')
     }
   }
@@ -96,9 +111,11 @@ export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: 
       a.href = url
       a.download = `${config.scenario.id}.traitverse.json`
       a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setNoticeKind('info')
       setNotice(`Exported "${config.scenario.name}" as JSON.`)
     } catch (error) {
+      setNoticeKind('error')
       setNotice(error instanceof Error ? error.message : 'Unable to export draft JSON.')
     }
   }
@@ -140,7 +157,14 @@ export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: 
       </div>
 
       {(notice || shareUrl) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-200 bg-teal-50 px-4 py-2 text-xs text-teal-950">
+        <div
+          role={noticeKind === 'error' ? 'alert' : 'status'}
+          className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs ${
+            noticeKind === 'error'
+              ? 'border-rose-300 bg-rose-50 text-rose-950'
+              : 'border-teal-200 bg-teal-50 text-teal-950'
+          }`}
+        >
           <div className="min-w-0 flex-1">
             {notice && <p className="font-medium">{notice}</p>}
             {shareUrl && (
@@ -160,7 +184,11 @@ export function EditorView({ initialConfig, onLaunchConfig, onPrepareGallery }: 
               setNotice(null)
               setShareUrl(null)
             }}
-            className="rounded border border-teal-300 bg-white px-2 py-1 text-teal-900"
+            className={`rounded border bg-white px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              noticeKind === 'error'
+                ? 'border-rose-300 text-rose-900'
+                : 'border-teal-300 text-teal-900'
+            }`}
           >
             Dismiss
           </button>
