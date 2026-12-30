@@ -76,3 +76,26 @@ export {
   evaluateAgentPersonality,
 } from './formula'
 export type { ComputeDimensionsFromTraitsInput } from './formula'
+
+export {
+  COMPOSITIONAL_INTERACTION_RULES,
+  DEFAULT_MAX_INTERACTION_EFFECT,
+  DEFAULT_MAX_PERSONALITY_EFFECT,
+  FICTIONAL_PERSONALITY_DISCLAIMER,
+  PRIMARY_ACTION_DIMENSIONS,
+  TRAIT_PAIR_PATTERNS,
+  evaluateContextualPersonality,
+  normalizeContextSignals,
+} from './interactions'
+export type {
+  ActiveInteractionEntry,
+  CompositionalInteractionRule,
+  ContextShiftConflict,
+  ContextualPersonalityBreakdown,
+  ContextualPersonalityInput,
+  DecisionContextSignals,
+  DimensionContextTerm,
+  NormalizedContextSignals,
+  SocialActionRole,
+  TraitPairPattern,
+} from './interactions'
