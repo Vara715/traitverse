@@ -1,5 +1,5 @@
-import { CommandEnvelopeSchema, ENGINE_VERSION, LIMITS, REPLAY_VERSION, parseReplay } from '@traitverse/schema/index'
-import type { CommandEnvelope, Replay } from '@traitverse/schema/index'
+import { ENGINE_VERSION, LIMITS, REPLAY_VERSION, V3_VERSION, parseReplay, parseSimulationSave } from '@traitverse/schema/index'
+import type { Replay, SimulationSave } from '@traitverse/schema/index'
 import { canonicalJson, fnv1a32 } from '../replay/checksum'
 import type { DecisionHook } from './decisions'
 import { Run } from './run'
@@ -8,12 +8,8 @@ import type { SerializedSimulationSubsystems } from './subsystems'
 export { restoreSubsystems, serializeSubsystems } from './subsystems'
 export type { SerializedSimulationSubsystems, SimulationTelemetry } from './subsystems'
 
-interface Continuation {
-  pending: CommandEnvelope[]
-  commandSequence: number
-  eventSequence: number
-}
-export type SimulationSave = Replay & { continuation?: Continuation }
+export type { SimulationSave }
+type Continuation = NonNullable<SimulationSave['continuation']>
 
 export function serializeRunSubsystems(run: Run): SerializedSimulationSubsystems {
   return run.serializeSubsystems()
@@ -44,29 +40,18 @@ export function committedReplay(run: Run): Replay {
 
 export function save(run: Run): SimulationSave {
   const replay: SimulationSave = committedReplay(run)
+  if (run.features) {
+    replay.saveVersion = V3_VERSION
+    replay.streams = run.actors.map(actor => actor.streams.serialize())
+  }
   if (run.pending.length || run.hadRejection) {
-    replay.continuation = { pending: run.pending.map(e => CommandEnvelopeSchema.parse(e)),
-      commandSequence: run.commandSequence, eventSequence: run.eventSequence }
-    checkSize(replay)
+    replay.continuation = { pending: run.pending, commandSequence: run.commandSequence, eventSequence: run.eventSequence }
   }
-  return replay
-}
-
-function checkSize(save: SimulationSave) {
-  let bytes = 0
-  for (const ch of JSON.stringify(save)) {
-    const cp = ch.codePointAt(0)!
-    bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4
-    if (bytes > LIMITS.replayBytes) throw new RangeError('Save exceeds the replay byte limit')
-  }
+  return replay.continuation || replay.streams ? parseSimulationSave(replay) : replay
 }
 
 function restoreContinuation(run: Run, continuation: Continuation) {
-  if (!continuation || Object.keys(continuation).length !== 3 || !Array.isArray(continuation.pending) ||
-    continuation.pending.length > LIMITS.commands ||
-    !Number.isSafeInteger(continuation.commandSequence) || continuation.commandSequence > LIMITS.tick ||
-    !Number.isSafeInteger(continuation.eventSequence) || continuation.eventSequence < run.eventSequence ||
-    continuation.eventSequence > LIMITS.tick) throw new Error('Invalid continuation')
+  if (continuation.eventSequence < run.eventSequence) throw new Error('Invalid continuation')
   const last = run.commandSequence
   for (const input of continuation.pending) {
     run.dispatch(input)
@@ -80,9 +65,8 @@ function restoreContinuation(run: Run, continuation: Continuation) {
 }
 
 export function rebuild(save: SimulationSave, hook?: DecisionHook) {
-  const { continuation, ...prefix } = save
-  const replay = parseReplay(prefix)
-  if ('continuation' in save) checkSize(save)
+  const replay = parseSimulationSave(save)
+  const { continuation, streams } = replay
   const run = new Run(replay.initialConfig, replay.runId, hook)
   let check = 0, command = 0
   for (;;) {
@@ -101,9 +85,9 @@ export function rebuild(save: SimulationSave, hook?: DecisionHook) {
     if (run.hadRejection) throw new Error('Recorded command was rejected at tick ' + run.tick)
     run.outbox = []
   }
-  if ('continuation' in save) {
-    if (!continuation) throw new Error('Missing continuation')
-    restoreContinuation(run, continuation)
+  if (streams && canonicalJson(streams) !== canonicalJson(run.actors.map(actor => actor.streams.serialize()))) {
+    throw new Error('Random stream state differs from the recorded prefix')
   }
+  if (continuation) restoreContinuation(run, continuation)
   return run
 }
