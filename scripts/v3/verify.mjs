@@ -104,7 +104,7 @@ const checks = {
   native: () => native('tests/core/primitives.spec.mjs', 'tests/acceptance/native.mjs'),
   components: () => native('apps/web/src/results/story.spec.mjs', 'apps/web/src/setup/allocation.spec.mjs',
     'apps/web/src/setup/conceptBuilder.spec.mjs', 'packages/core/src/decision/adaptation.spec.mjs',
-    'packages/renderer/src/capture/knowledge.spec.mjs'),
+    'packages/renderer/src/capture/knowledge.spec.mjs', 'tests/v3/web-stability/checks.spec.mjs'),
   services: () => node('--test', ...serviceFiles('ai-proxy'), ...serviceFiles('gallery')),
   desktop: () => node('--test', 'apps/desktop/scripts/verify-config.mjs'),
   rust,
@@ -144,6 +144,7 @@ const checks = {
   'bench-native': profile('native'),
   'bench-core': profile('core'),
   'soak-core': profile('soak-core'),
+  'soak-native': profile('soak-native'),
   licenses: () => pnpm('licenses', 'list'),
   tooling: () => native('scripts/v3/verify.test.mjs'),
   evidence: () => native('scripts/v3/evidence.test.mjs'),
@@ -167,7 +168,7 @@ checks.benchmark = series(checks.capacity, checks['bench-core'], checks['bench-n
 // Both offline.test.ts and Chromium read apps/web/dist. Start runs.test.ts
 // (which does not read dist) and independent checks alongside the subpath and
 // root builds. Once the restored root build passes scanning, run the remaining
-// 51 Vitest files alongside single-worker quick-start, then run multi-worker
+// Vitest files alongside single-worker quick-start, then run multi-worker
 // smoke so 5s Vitest deadlines never compete with 7 browser/worker processes.
 checks.baseline = series(checks.lint, checks.tooling, checks.desktop, checks.services,
   async () => {
@@ -183,6 +184,8 @@ checks.baseline = series(checks.lint, checks.tooling, checks.desktop, checks.ser
           return midCodes.find(code => code !== 0) ?? 0
         },
         browserProject('smoke', 5),
+        browserProject('recovery', 1),
+        browserProject('web-stability', 1),
       )(),
       series(checks.persistence, checks.typecheck, checks.personality, checks.native,
         checks.components, checks['bench-core'], checks['bench-native'])(),

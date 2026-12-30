@@ -117,10 +117,14 @@ test('baseline includes CI, both build roots, profiling and browser checks, and 
   assert.deepEqual(browsers.map(call => call.args), [
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=quick-start', '--workers=1'],
     ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=smoke', '--workers=5'],
+    ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=recovery', '--workers=1'],
+    ['exec', 'playwright', 'test', '--config', 'scripts/v3/browser.config.ts', '--project=web-stability', '--workers=1'],
   ])
   assert.deepEqual(browsers.map(call => [call.browserOutput, call.browserReport]), [
     [join(root, 'test-results/v3-browser/quick-start'), join(root, 'test-results/v3-browser/quick-start/report.json')],
     [join(root, 'test-results/v3-browser/smoke'), join(root, 'test-results/v3-browser/smoke/report.json')],
+    [join(root, 'test-results/v3-browser/recovery'), join(root, 'test-results/v3-browser/recovery/report.json')],
+    [join(root, 'test-results/v3-browser/web-stability'), join(root, 'test-results/v3-browser/web-stability/report.json')],
   ])
   assert.ok(calls.indexOf(vitestRuns[0]) < rootScan, 'runs.test.ts should overlap builds')
   assert.ok(calls.indexOf(vitestRuns[1]) > rootScan, 'offline.test.ts needs scanned root build')
@@ -136,7 +140,7 @@ test('baseline includes CI, both build roots, profiling and browser checks, and 
 
 test('baseline returns failures from each concurrent branch and restores the root after a bad scan', () => {
   for (const arg of ['typecheck', 'tests/acceptance/runs.test.ts', '--exclude', '--project=quick-start',
-    '--project=smoke', 'core', 'native', 'benchmarks/v3/playwright.config.mjs']) {
+    '--project=smoke', '--project=recovery', '--project=web-stability', 'core', 'native', 'benchmarks/v3/playwright.config.mjs']) {
     const result = dispatch('verify.mjs', ['baseline'], 37, arg)
     assert.equal(result.status, 37, arg)
   }
@@ -156,13 +160,15 @@ test('typecheck includes the browser config and propagates its diagnostics', () 
   assert.equal(calls[1].args.at(-1), 'scripts/v3/browser.config.ts')
 })
 
-test('the extended soak is opt-in and propagates simulation failures', () => {
-  const { status, calls } = dispatch('verify.mjs', ['soak-core'], 37)
-  assert.equal(status, 37)
-  assert.equal(calls.length, 1)
-  assert.ok(calls[0].args.includes('--expose-gc'))
-  assert.deepEqual(calls[0].args.slice(-2), ['benchmarks/v3/profile.mjs', 'soak-core'])
-})
+for (const profile of ['soak-core', 'soak-native']) {
+  test(profile + ' is opt-in and propagates simulation failures', () => {
+    const { status, calls } = dispatch('verify.mjs', [profile], 37)
+    assert.equal(status, 37)
+    assert.equal(calls.length, 1)
+    assert.ok(calls[0].args.includes('--expose-gc'))
+    assert.deepEqual(calls[0].args.slice(-2), ['benchmarks/v3/profile.mjs', profile])
+  })
+}
 
 test('standalone E2E uses CI, Quick Start isolates live output, and render writes to test-results', () => {
   assert.deepEqual(dispatch('verify.mjs', ['e2e']).calls.map(call => call.args), [['test:e2e']])

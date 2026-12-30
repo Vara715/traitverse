@@ -2,6 +2,8 @@
 
 ## Audit at 36d4573
 
+> **Historical snapshot.** Subsequent V2/V3 passes wired `capabilitiesByCharacterId` end-to-end (`setupModel.ts` → `packages/core/src/simulation/model.ts`), added `GameHome`, workshop builds, cosmetic achievements, `RunStory`, and the four V3 stabilization milestones. See [V3_DEVELOPMENT_PLAN.md](V3_DEVELOPMENT_PLAN.md) and [V3_BASELINE.md](V3_BASELINE.md) for current status.
+
 The clean HybridDev task branch starts at the same commit as main. Only origin/main is listed remotely. DEVELOPMENT_PROMPT.md is absent from this checkout and its reachable history. Use the supplied V2 brief, ADRs, architecture, acceptance tests and running evidence until the original can be reconciled. Preserve the dedicated task branch and existing pnpm, React, Phaser, worker, schema and Tauri boundaries. The HybridDev executable is unavailable here. Coordinate through the available coding agents with exclusive paths and a single integration owner.
 
 - **Present in source** — six fictional presets, 2–10 template selection, custom names, colors, traits and intensity budgets, ten scenario choices across seven modes, procedural creation, map editor, optional AI, gallery, replay, import/export, offline shell, worker batches, Q-policy, capture and desktop wrapper. The later features still need integration verification.

@@ -1,59 +1,56 @@
 # Handoff
 
-## V3 verification handoff · 2026-12-29
+## V2.1 integration · 2026-12-30
 
-See the [baseline ledger](docs/V3_BASELINE.md) for exact commands, reproduction conditions and owners. The current restricted run exited 1 at services with loopback denied. The earlier 176 s pass predates the current tooling. Keep both results separate.
+**Hold Phase B and release.** The four existing merges and cross-package fixes are integrated at `64b042a556e951f19950a959ef4f9a6270ce9d58` on `hybrid/t_176332642f`. Preserve that history. The linked index is read-only and the branch has no upstream. Only `origin/main` is tracked remotely. The recoverable commits are in `docs/v3/v21-checkpoints.bundle`, delivered alongside the working changes. The linked branch did not advance.
 
-- **Verifier** — Run `node scripts/v3/install-locked.mjs` then `node scripts/v3/verify.mjs baseline` on a host with working loopback and Playwright Chromium. Preserve live JSON under `test-results/v3-browser/` before repeating. The restricted run did not install packages.
-- **Implementation** — Use `node scripts/v3/verify.mjs targeted <test-files...>` for affected tests. Run `tooling` for dispatch checks and `evidence` to verify the archived traces, browser results and extracted video attachments. All 19 checks passed. The three-worker Vitest run passed all 353 cases. Default concurrency hit two 5 s deadlines under load and passed all 353 cases on a separate rerun after the soak.
-- **Performance** — Run `bench-core`, `bench-native`, `soak-core`, `persistence` and `render` separately. [Core soak](benchmarks/v3/core-hour.json) covered 108,000 ticks and 180,001 events. The archived SwiftShader run delivered 29.9780 ticks/s and 27.4798 FPS. Reference GPU, desktop packaging, browser quota and license checks remain open.
+- **Retention probe** at `cb2fc07c55fbfd740f8e4ccc77c822cde4c17a05` passed tooling (16), both native profiles and the patch check. The portable checkpoint was verified against parent `64b042a`. Use `node scripts/v3/verify.mjs soak-native` for the 500,000-tick movement and social workload. Retain stdout as JSON. Use `soak-core` separately for the 108,000-tick simulation with autonomous decisions.
 
-## V3 Phase A audit, workflow & blocked work · 2026-12-29
+- **Browser coverage.** Include both the recovery and web-stability projects after smoke. Preserve their separate reports. A successful test listing only confirms discovery.
 
-**Gate status: Hold Phases 0–7 & V3 (awaiting host Git branch creation, verifier frozen install + workspace suite, hardware-GPU benchmark, and native desktop runners; external deployment/signing/hosted services NOT authorized).**
+- **Suite concurrency.** At `ad0473c`, Playwright found 39 cases. All previews remained blocked. Unrestricted Vitest exceeded two five-second deadlines. The same 11 tests passed when run together. The default now runs at most three test files concurrently. The baseline retains its explicit one- and two-worker groups.
 
-- **Plan & full inventory:** [docs/V3_DEVELOPMENT_PLAN.md](docs/V3_DEVELOPMENT_PLAN.md) records the complete checkout audit, package boundaries, simulation algorithms, randomness, learning, policies, persistence, replay, workers, rendering, user flows, doc drift, lead-managed integration workflow, ownership map, and measurable release criteria.
-- **Local verification executed (Linux x64, Node `v26.14.0`, pnpm `10.28.0`, `rustc`/`cargo` `1.97.1`, no `node_modules`):**
-  - `node --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs apps/web/src/results/story.spec.mjs apps/web/src/setup/allocation.spec.mjs apps/web/src/setup/conceptBuilder.spec.mjs packages/core/src/decision/adaptation.spec.mjs packages/renderer/src/capture/knowledge.spec.mjs` → **38/38 pass** (observation hash `38e37fb9e2cff5bbea08ce8105dc72742fae6e0317c55ce7ac0e9e6faf1c840e`, social hash `d5854411a6cfb8fcd6eafe723421a1b7afeed1c25660f55fc838c257c15ee422`).
-  - `node --test apps/desktop/scripts/verify-config.mjs` → **6/6 pass**.
-  - `node --test services/ai-proxy/test/handler.test.mjs` → **5/5 pass**; `services/ai-proxy/test/server.test.mjs` → **6/6 pass**; `services/gallery/test/gallery-service.test.mjs` → **4/4 pass** (loopback `127.0.0.1` listen worked in this sandbox).
-  - `node --check apps/web/public/sw.js` + standalone VM check (root, `/traitverse/`, ~4,000-char `#scenario=v1.` reload, oversized/asset/cross-scope rejections) → **pass**.
-  - `packages/core/src/personality/personality.spec.mjs` → **blocked without `node_modules`** (`ERR_MODULE_NOT_FOUND: vitest`).
-  - **Total dependency-free pass count:** **59/59** (+ `sw.js` syntax/VM check).
+- **Verification record.** `538dec731cbecb1727c1277fb26a2f490d1a46b2` is the tested Vitest configuration. With three workers and unchanged deadlines, `pnpm test` passed 449/449 twice (107.45 s and 99.74 s). The targeted pair passed 11/11. Static checks and both production builds and scans passed. `baseline` still exited 1 at services. See [raw profiles and results](docs/V3_BASELINE.md#integrated-stabilization-checkpoint--2026-12-30). The following evidence commit adds the archived profiles, their checks and this ledger. Browser and service CI still need loopback, Integration needs the frozen install and license index, and Desktop CI and Renderer QA need their platform runners.
 
-### Provider & environment limitations (preserved blocked work)
+### Recover the checkpoint series
 
-| Blocked item | Reason / limitation | Owner / resume path |
-| --- | --- | --- |
-| Git status, revision, branches, remotes, history, branch creation (`dev/v3-integration`), commit & push | Linked-worktree `.git` points outside this sandbox (`exit 128: fatal: gitfile does not point to a valid repository`). Headless policy forbids sandbox bypass, direct `.git` reads, and leaving the workspace. | **Host Integration Lead:** run `git status`/`rev-parse`/`branch -a`/`remote -v`/`log`, verify base commit (prior record cites `36d4573`, `hybrid/t_3f13d6bf45`, `origin/main`), create `dev/v3-integration`, commit these 3 docs conventionally, push verified dev branch only. |
-| `pnpm install --frozen-lockfile`, `oxlint`, `tsc -b`, `vite build`, `vitest`, `playwright` (`pnpm test:e2e`, `quick-start`, `benchmark`, `personality.spec.mjs`, video export) | `node_modules` absent; package install and network are disabled in headless mode. | **Verifier runner:** run the sequence in [Resume full-product acceptance](#resume-full-product-acceptance) (root + `VITE_BASE_PATH=/traitverse/` + `quick-start` + `ten-agent` capacity + `benchmark` + `pnpm licenses list`). |
-| `DEVELOPMENT_PROMPT.md` reconciliation | Absent from this worktree (prior 2026-12-20 handoff cites `/data/traitverse/DEVELOPMENT_PROMPT.md`, SHA-256 `15440154…`). | **Host Lead:** confirm hash against main checkout outside sandbox if required. |
-| Native desktop installers (Linux `.deb`/`.AppImage`, Windows NSIS `.exe`, macOS ARM64/Intel `.dmg`/`.app`) & WebView runtime checks | `webkit2gtk-4.1`, `javascriptcoregtk-4.1`, `cargo-tauri`, Windows, and macOS hosts are absent locally. | **CI / platform runners:** trigger `.github/workflows/desktop.yml` (`workflow_dispatch`, unsigned `contents: read`). |
-| Ten-agent 60 FPS target & tick headroom | Latest recorded benchmark artifact (`tests/e2e/benchmark/artifacts/.../ten-agents.json`) is SwiftShader software WebGL: `16.1739` FPS (fail vs `60`), `30.0135` ticks/s (zero margin), p95 draw gap `81.8 ms`, `8` lag reports. | **Renderer + hardware runner:** profile `scene.ts`, fix `redrawTrails` missing `scale` key, re-benchmark on hardware GPU. |
-| Optional AI providers, signing/notarization, external hosting (`wrangler.jsonc`, `services/*`) | No external network, credentials, certificates, or deployment authorization. | **Explicit owner approval required** before any external publish, signing, or hosted service rollout. |
-
-### Open V3 work preserved for next isolated worker slices
-
-1. **Doc drift (Lead):** reconcile `docs/desktop.md` (lines 66 `media-src`, 85 download extensions, 192 `apps/desktop/package.json` check), `docs/V2_DEVELOPMENT_PLAN.md` (stale audit bullets), `docs/policy-evaluation.md:5` (`actionSummary.test.ts:96`), `README.md:183-184` (stale troubleshooting notes), and `CONTRIBUTING.md:90` (`test.fail` count).
-2. **TypeScript project references (Lead):** add `tsconfig.json` for `packages/analytics` and `packages/ai-providers` and reference them from root `tsconfig.json`; add `security.rs`, `quick-start` parity, and `ten-agent` capacity steps to `.github/workflows/ci.yml`.
-3. **Hardening (isolated worker slices):**
-   - `apps/web/src/worker/policy.worker.ts` — replace 10-line hardcoded stub with configurable config/seed/budget protocol, progress, cancel, and error handling.
-   - `apps/web/src/storage/database.ts` — attach `onversionchange` handler; plan retirement of unversioned `idb-keyval` in `preferences.ts` and check `App.tsx` legacy `Profile explorer`.
-   - `packages/renderer/src/scene.ts:636` — include `scale` in `redrawTrails` cache key.
-   - `apps/web/src/app/AppShell.tsx:142` — add monotonic `launchId` to `ArenaWorkspace` React `key`.
-4. **Lead-managed serialization:** assign non-overlapping worker worktrees off `dev/v3-integration`; only the Lead edits shared docs (`DEVELOPMENT_STATE.md`, `HANDOFF.md`, `docs/ARCHITECTURE.md`, ADRs), lockfiles, root configs, and CI, runs conventional commits, executes full verifier gates, and pushes the verified development branch (no force pushes, no protected-branch commits).
-
-### Host Lead Git bootstrap commands
+On a clean writable development checkout at `64b042a`, with the bundle accessible, verify and fetch the portable tip. If the working changes have already been integrated, compare the tips first and avoid applying the same changes twice. Never overwrite a dirty checkout.
 
 ```sh
-git status --short --branch --untracked-files=all
-git rev-parse HEAD
-git branch -a
-git remote -v
-git log -n 10 --oneline --decorate
-git switch -c dev/v3-integration
-git add docs/V3_DEVELOPMENT_PLAN.md DEVELOPMENT_STATE.md HANDOFF.md
-git commit -m "docs: record V3 audit, inventory, and lead-managed workflow"
+set -eu
+bundle=docs/v3/v21-checkpoints.bundle
+git bundle verify "$bundle"
+git bundle list-heads "$bundle"
+git fetch --no-tags "$bundle" HEAD
+git log --oneline HEAD..FETCH_HEAD
+git diff --check HEAD FETCH_HEAD
+test "$(git rev-parse HEAD)" = 64b042a556e951f19950a959ef4f9a6270ce9d58
+test "$(git branch --show-current)" = hybrid/t_176332642f
+test -z "$(git status --porcelain --untracked-files=no)"
+git merge --ff-only FETCH_HEAD
+```
+
+Keep the bundle outside the checkout once fetched. Run the next gate on the recovered tip and record its SHA before publishing or starting Phase B.
+
+### Protocol for every integration gate
+
+1. Start on the configured development branch at the last verified revision. Check `git status --short --branch`, `git branch -vv`, `git rev-parse HEAD` and the branch's upstream. Stop on unexpected changes or divergence. Review one increment, including its plan, state and handoff changes. Stage only its paths with `git add -- <paths>`, inspect `git diff --cached`, run `git diff --cached --check`, then make one conventional commit.
+2. Capture `candidate=$(git rev-parse HEAD)`. Verify that exact commit with no other source changes. Run affected tests plus `git diff --check "$candidate^" "$candidate"`. For an integration gate the provisioned verifier runs the frozen installer and the [baseline matrix](docs/V3_BASELINE.md#reproducing-the-checks), including both soaks, browser flows, capacity, licenses and supported desktop checks. Never install in the restricted editor. Check HEAD and clean status again after tests.
+3. Before the next increment, record the SHA, parent, commands, results, measurements, unavailable checks and owners in the checkpoint ledger. Keep a failed candidate for diagnosis and commit its correction separately. A partial run cannot advance the release or Phase B. Verify any evidence-only commit separately. Reuse the verified SHA for subsequent work.
+4. Only after the required gate passes, push the reviewed current development branch to its configured upstream. With `candidate` from step 2, run the following in the same shell. Missing or unexpected tracking, protected targets and changed HEAD require lead review. Never force, deploy or sign.
+
+```sh
+set -eu
+branch=$(git symbolic-ref --short HEAD)
+remote=$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$branch")
+target=$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$branch")
+case "$branch" in main|master|release|release/*) exit 1 ;; esac
+test -n "$remote" && test "$remote" != . || exit 1
+test "$target" = "refs/heads/$branch"
+test "$(git rev-parse HEAD)" = "$candidate"
+test -z "$(git status --porcelain)"
+git push -- "$remote" "$candidate:$target"
+test "$(git ls-remote --exit-code "$remote" "$target" | cut -f1)" = "$candidate"
 ```
 
 ## V2 continuation pass · 2026-12-27 · Verification pending

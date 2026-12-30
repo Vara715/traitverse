@@ -13,8 +13,9 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6,
 for (const mode of ['core', 'native']) {
   test(mode + ' traces reconcile elapsed time, ordered events, backlog and retained samples', () => {
     const original = json(mode)
-    const variants = [mode, mode + '-headless', mode + '-recheck']
-    if (mode === 'core') variants.push('core-hour')
+    const variants = [mode, mode + '-headless', mode + '-recheck', 'v21/' + mode]
+    if (mode === 'core') variants.push('core-hour', 'v21/core-hour')
+    else variants.push('v21/native-500k-first', 'v21/native-500k')
     for (const name of variants) {
       const r = json(name)
       assert.equal(r.configSha256, sha(JSON.stringify(config)))
@@ -39,15 +40,37 @@ for (const mode of ['core', 'native']) {
         assert.equal(row.recovery.remaining, 0)
         near(row.virtualMs * row.speed * r.hz / 1000, row.ticks + row.dropped)
       }
-      const n = mode === 'native' || name === 'core-hour' ? 108000 : 3600
-      assert.deepEqual(r.soak.samples.map(s => s.tick), Array.from({ length: 13 }, (_, i) => i * n / 12))
+      const longNative = name.startsWith('v21/native-500k')
+      const longCore = name.endsWith('core-hour')
+      const duration = longNative ? 500000 : longCore || mode === 'native' ? 108000 : 3600
+      const intervals = longNative ? 10 : 12
+      if (name.startsWith('v21/') || longCore) assert.equal(r.soak.duration, duration)
+      assert.deepEqual(r.soak.samples.map(s => s.tick),
+        Array.from({ length: intervals + 1 }, (_, i) => i * duration / intervals))
       for (const s of r.soak.samples) assert.ok(s.heapUsed > 0 && s.rss > 0 && s.bytes > 0)
-      if (name !== 'core-hour') {
-        assert.deepEqual(r.soak.samples.map(s => s.bytes), original.soak.samples.map(s => s.bytes))
-      }
+      const baseline = longNative ? json('v21/native-500k-first') : longCore ? json('core-hour') : original
+      assert.equal(r.soak.events, baseline.soak.events)
+      assert.deepEqual(r.soak.samples.map(s => s.bytes), baseline.soak.samples.map(s => s.bytes))
     }
   })
 }
+
+test('both native retention runs reproduce the same bounded state at every sample', () => {
+  const first = json('v21/native-500k-first')
+  const repeat = json('v21/native-500k')
+  assert.equal(repeat.command, 'node scripts/v3/verify.mjs soak-native')
+  assert.equal(repeat.soak.events, 1199985)
+  assert.deepEqual(repeat.soak.samples.map(s => s.retention), first.soak.samples.map(s => s.retention))
+  for (const { tick, retention: r } of repeat.soak.samples) {
+    if (!tick) {
+      assert.ok(Object.values(r).every(n => n === 0))
+      continue
+    }
+    assert.deepEqual([r.messages, r.indexed, r.rejected, r.dialogue, r.edges], [48, 48, 48, 32, 10])
+    assert.ok(r.pending >= 0 && r.pending <= 16 && r.inTransit >= 0 && r.inTransit <= 2)
+    assert.ok(r.largestInbox >= 0 && r.largestInbox <= 8)
+  }
+})
 
 test('Chromium rates derive from the captured interval and IndexedDB has 24 measured pairs', () => {
   const render = json('chromium-2026-12-29')

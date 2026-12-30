@@ -180,8 +180,8 @@ After editing or adding JSON content, run `pnpm typecheck`, `pnpm test`, and `pn
 ## Troubleshooting
 
 - **`apps/web/src/offline/offline.test.ts` fails looking for `apps/web/dist/assets`**: run `pnpm build` (with default root base `/`) before `pnpm test`.
-- **Save Replay or Replays tab reports `Local storage upgrade is waiting for another Traitverse tab to close.`**: known MVP defect where `apps/web/src/preferences.ts` keeps a v1 `idb-keyval` connection open, blocking the v2 IndexedDB upgrade. Tracked in [docs/acceptance/mvp.md](docs/acceptance/mvp.md).
-- **Offline reload of a generated share link fails (`net::ERR_FAILED`)**: known MVP defect where URLs longer than 2,048 characters are rejected by `apps/web/public/sw.js`. Export/import JSON envelopes instead until fixed.
+- **Save Replay or Replays tab reports `Local storage upgrade is waiting for another Traitverse tab to close.`**: close other open Traitverse tabs using an older schema version and retry. `AppShell.tsx` queues the v2 `TraitverseStorage` open ahead of the legacy preference reader, and `database.ts`/`adapter.ts` attach `onversionchange` handlers so upgrades close cleanly across tabs.
+- **Offline reload of a generated share link fails (`net::ERR_FAILED`)**: ensure the service worker is updated and active. `apps/web/public/sw.js` accepts canonical `#scenario=v1.` navigation fragments up to `64 KiB + 2 KiB` while retaining the 2,048-char cap on asset fetches and pathnames; JSON envelopes remain supported as an alternative.
 - **Playwright fails with port `4173` busy or browser missing**: free port `4173`, ensure Chromium matching `@playwright/test@1.56.1` is installed via `pnpm exec playwright install --with-deps --only-shell chromium`, and run comparison/benchmark suites serially.
 - **`pnpm lint` fails after running Quick Start E2E**: remove the generated `tests/e2e/quick-start/build` directory and rerun `pnpm lint`.
 - **Low FPS in headless Linux / software WebGL**: SwiftShader renders without a hardware GPU (`16.17` FPS measured vs. `60` FPS target). Re-test on hardware-accelerated graphics when evaluating final frame rate.

@@ -192,7 +192,7 @@ export async function deleteTraitverseDatabase(
       if (settled) return
       settled = true
       const info = toStorageErrorInfo(request.error)
-      resolve(storageFail(info.code, info.message, { recoverable: info.recoverable }))
+      resolve(storageFail(info.code, info.message, { recoverable: info.recoverable, cause: request.error }))
     }
     request.onsuccess = () => {
       if (settled) return

@@ -87,7 +87,7 @@ Remember to run `pnpm lint` before Quick Start E2E or delete `tests/e2e/quick-st
 
 ### Handling expected failures
 
-Five smoke tests in `tests/smoke/migration.spec.ts` and `tests/smoke/player.spec.ts` are annotated with `test.fail(true, ...)` for documented unmet application defects (see [docs/acceptance/mvp.md](docs/acceptance/mvp.md)). Do **not** silence new failures with `test.fail` or skip assertions. When you fix one of those defects, remove its `test.fail(true, ...)` annotation in the same change and verify the test passes normally.
+All five previously annotated `test.fail(true, ...)` smoke cases in `tests/smoke/migration.spec.ts` and `tests/smoke/player.spec.ts` have been removed after source fixes (awaiting verifier loopback-enabled browser rerun per [docs/V3_BASELINE.md](docs/V3_BASELINE.md)). Do **not** silence new failures with `test.fail` or skip assertions. When fixing a defect behind an expected-failure annotation, remove the annotation in the same change and verify the test passes normally.
 
 ## Pull requests and release policy
 

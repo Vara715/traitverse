@@ -117,6 +117,8 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
   const hasTeamSwitch = config.actions.some((a) => a.id.startsWith(teamSwitchPrefix))
   const cooperationAllowed = hasPropose || hasAccept || hasTeamSwitch
   const maxRange = Math.max(24, Math.min(72, Math.round(diagonal * 0.5)))
+  const maxMessageHistory = config.runtime?.extensions?.longDuration.enabled
+    ? config.runtime.extensions.longDuration.maxMessageHistory : 256
 
   return {
     runId,
@@ -132,6 +134,7 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
       enforceRangeOnDelivery: true,
       maxClueHops: 2,
       maxClueAgeTicks: 240,
+      maxMessageHistory,
       perTypeCooldownTicks: {
         acknowledgment: 0,
         allianceProposal: 24,
@@ -154,8 +157,7 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
     dialogue: {
       defaultDisplayDurationTicks: 54,
       maxBufferSize: 128,
-      maxHistorySize: config.runtime?.extensions?.longDuration.enabled
-        ? config.runtime.extensions.longDuration.maxMessageHistory : 256,
+      maxHistorySize: maxMessageHistory,
       maxTextLength: 140,
     },
   }
