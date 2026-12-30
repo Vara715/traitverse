@@ -1,0 +1,122 @@
+export {
+  DEFAULT_INTERNAL_STATE_VALUES,
+  INTERNAL_STATE_BANDS,
+  INTERNAL_STATE_CAUSE_KINDS,
+  INTERNAL_STATE_EVENT_KINDS,
+  INTERNAL_STATE_KEYS,
+  INTERNAL_STATE_LIMITS,
+  INTERNAL_STATE_RANGES,
+  INTERNAL_STATE_SIGNAL_DIRECTIONS,
+  INTERNAL_STATE_SIGNAL_KINDS,
+  INTERNAL_STATE_SIGNAL_SEVERITIES,
+  INTERNAL_STATE_SOURCES,
+  INTERNAL_STATE_VERSION,
+  READINESS_STATE_KEYS,
+  RECOVERY_KINDS,
+  STRAIN_STATE_KEYS,
+} from './types'
+export type {
+  CandidateActionContext,
+  DeadlineStateEvent,
+  DimensionKeyCheck,
+  DiscoveryStateEvent,
+  FailureStateEvent,
+  InactivityStateEvent,
+  InternalStateBand,
+  InternalStateBandThresholds,
+  InternalStateCauseKind,
+  InternalStateConfig,
+  InternalStateConfigOverrides,
+  InternalStateCooldownConfig,
+  InternalStateCooldowns,
+  InternalStateDeadlineState,
+  InternalStateDecayHalfLives,
+  InternalStateDecisionContext,
+  InternalStateDecisionContribution,
+  InternalStateEvent,
+  InternalStateEventBase,
+  InternalStateEventKind,
+  InternalStateEventSource,
+  InternalStateKey,
+  InternalStateRangeSpec,
+  InternalStateReport,
+  InternalStateRuntime,
+  InternalStateSignal,
+  InternalStateSignalDirection,
+  InternalStateSignalKind,
+  InternalStateSignalSeverity,
+  InternalStateSnapshot,
+  InternalStateSoftFloors,
+  InternalStateStats,
+  InternalStateStreaks,
+  InternalStateTransitionResult,
+  InternalStateValues,
+  PersonalitySensitivity,
+  ReadinessStateKey,
+  RecoveryKind,
+  RecoveryStateEvent,
+  SerializedInternalStates,
+  StrainStateKey,
+  SuccessStateEvent,
+  TemporaryStateOverlapCheck,
+  V3TransientStateOverlapCheck,
+} from './types'
+
+export {
+  DEFAULT_BANDS,
+  DEFAULT_COOLDOWN_CONFIG,
+  DEFAULT_DECAY_HALF_LIVES,
+  DEFAULT_INTERNAL_STATE_CONFIG,
+  DEFAULT_SOFT_FLOORS,
+  NEUTRAL_DIMENSIONS,
+  createInternalStateValues,
+  normalizeDimensions,
+  resolveInternalStateConfig,
+  resolvePersonalitySensitivity,
+} from './config'
+
+export {
+  classifyAllBands,
+  classifyBand,
+  generateInternalStateSignals,
+  toFeatureStateChange,
+} from './signals'
+export type { SignalGenerationInput, SignalGenerationResult } from './signals'
+
+export {
+  computeDecayStep,
+  computeDeadlineProximity,
+  computeEventTransition,
+  computeStateDeltas,
+  freezeValues,
+  relaxToward,
+  validateInternalStateEvent,
+} from './transitions'
+export type { DecayStepOutput, EventTransitionOutput } from './transitions'
+
+export {
+  computeInternalStateDecisionContribution,
+  deriveInternalStateContextDeltas,
+  evaluateCandidateDecisionContributions,
+} from './decision'
+
+export {
+  applyInternalStateEvent,
+  buildInternalStateReport,
+  createInternalStateRuntime,
+  drainInternalStateSignals,
+  fromTemporaryState,
+  getInternalStateConfigSummary,
+  resetInternalStateRuntime,
+  restoreInternalStates,
+  serializeInternalStates,
+  snapshotInternalStates,
+  stepInternalStateDecay,
+  toTemporaryState,
+  toTransientState,
+} from './runtime'
+export type {
+  ApplyEventResult,
+  CreateInternalStateRuntimeInput,
+  StepDecayResult,
+} from './runtime'
