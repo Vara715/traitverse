@@ -2,6 +2,7 @@ import type { AgentId, Configuration, Event, Snapshot } from '@traitverse/schema
 import type { ArenaViewMode, DialogueBubble } from '@traitverse/renderer/index'
 import type { SimulationTelemetry } from '../worker/telemetry'
 import { readable, traitName } from '../results/story'
+import { getObjectiveCrossings } from './deriveViewModel'
 
 export type ArenaDisplayMode = 'game' | 'analysis'
 
@@ -91,6 +92,43 @@ export interface DisplayBubble extends DialogueBubble {
   readonly radius: number
 }
 
+export interface BubbleRect {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/** Reserve space for a header and three lines without measuring the DOM every tick. */
+export function placeSpeechBubble(
+  speaker: { x: number; y: number; radius: number },
+  viewport: { width: number; height: number; inset: number },
+  occupied: readonly BubbleRect[],
+): BubbleRect | null {
+  const { x, y, radius } = speaker
+  const { width, height, inset } = viewport
+  const gap = 8
+  const boxWidth = Math.min(232, width - 2 * gap)
+  const boxHeight = 84
+  if (x < 0 || x > width || y < 0 || y > height || boxWidth < 100) return null
+  const left = Math.round(Math.max(gap, Math.min(width - gap - boxWidth, x - boxWidth / 2)))
+  const above = Math.floor(y - radius - 22 - boxHeight)
+  const below = Math.ceil(y + radius + gap)
+  const candidates = [above, below, ...occupied.flatMap(box => [
+    box.top - boxHeight - gap, box.top + box.height + gap,
+  ])]
+  for (const top of candidates) {
+    if (top < inset || top + boxHeight > height - inset) continue
+    if (top < y + radius && top + boxHeight > y - radius) continue
+    if (occupied.some(box =>
+      left < box.left + box.width + gap && left + boxWidth + gap > box.left &&
+      top < box.top + box.height + gap && top + boxHeight + gap > box.top
+    )) continue
+    return { left, top, width: boxWidth, height: boxHeight }
+  }
+  return null
+}
+
 const RECENT_EVOLUTION_TICKS = 110
 const RECENT_EPISODE_TICKS = 90
 const MAX_DISPLAY_BUBBLES = 3
@@ -178,16 +216,7 @@ export function deriveAgentExpressiveStates(input: {
   const worldWidth = Math.max(1, config.scenario.width)
   const rankingsById = new Map(telemetry?.rankings?.rankings.map((r) => [r.agentId, r]) ?? [])
 
-  const crossingsByAgent = new Map<AgentId, Set<string>>()
-  for (const event of events) {
-    if (event.type !== 'goalCrossed') continue
-    let set = crossingsByAgent.get(event.agentId)
-    if (!set) {
-      set = new Set<string>()
-      crossingsByAgent.set(event.agentId, set)
-    }
-    set.add(event.objectiveId)
-  }
+  const crossingsByAgent = getObjectiveCrossings(events)
 
   const recentSpeakers = new Set<AgentId>()
   if (telemetry) {
@@ -388,10 +417,10 @@ export function deriveRunProgress(input: {
   const timeProgressRatio =
     tickLimit !== null && tickLimit > 0 ? clamp01(tick / tickLimit) : null
   const completionRatio =
-    totalAgents > 0 ? clamp01((finishedCount + dnfCount) / totalAgents) : 0
+    totalAgents > 0 ? clamp01(finishedCount / totalAgents) : 0
   const crossedObjectives = new Set<string>()
-  for (const event of events) {
-    if (event.type === 'goalCrossed') crossedObjectives.add(event.objectiveId)
+  for (const crossings of getObjectiveCrossings(events).values()) {
+    for (const objectiveId of crossings.keys()) crossedObjectives.add(objectiveId)
   }
   return {
     tick,

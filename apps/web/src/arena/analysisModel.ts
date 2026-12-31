@@ -98,7 +98,7 @@ export interface LearningOverviewRow {
   readonly activeEmergentCount: number
   readonly topEmergent: {
     readonly traitName: string
-    readonly status: string
+    readonly status: 'active' | 'inactive'
     readonly score: number
     readonly threshold: number
   } | null
@@ -502,7 +502,12 @@ export function derivePlannedTargetVectors(input: {
     if (!planning) continue
     const firstStep = planning.steps[0]
     if (!firstStep?.targetId) continue
-    const targetCenter = objectCenters.get(firstStep.targetId)
+    const targetId = firstStep.targetId
+    const targetCenter = viewMode === 'knowledge'
+      ? agent.lastDecision?.observations.find((obs) =>
+          obs.source.type === 'sight' && obs.subject === `object:${stripObject(targetId)}`,
+        )?.position
+      : objectCenters.get(targetId)
     if (!targetCenter) continue
     vectors.push({
       agentId: agent.id,
@@ -510,7 +515,7 @@ export function derivePlannedTargetVectors(input: {
       fromY: agent.position.y,
       toX: targetCenter.x,
       toY: targetCenter.y,
-      targetId: firstStep.targetId,
+      targetId,
       actionLabel: actionNames.get(firstStep.actionId) ?? readable(firstStep.actionId),
       goalLabel: planning.goalId ? (objectives.get(planning.goalId) ?? readable(planning.goalId)) : null,
     })

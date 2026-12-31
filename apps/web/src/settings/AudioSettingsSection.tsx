@@ -1,6 +1,5 @@
 import { useId } from 'react'
 import {
-  isAudioEffectivelySilent,
   playSynthCue,
   resolveCueGain,
   useAudioPreferences,
@@ -30,14 +29,21 @@ function playStandalonePreview(gainScale: number): void {
     window.AudioContext ??
     (window as unknown as { readonly webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (typeof Ctor !== 'function') return
+  let ctx: AudioContext | undefined
+  let unsubscribe: (() => void) | undefined
+  const stop = () => {
+    unsubscribe?.()
+    void ctx?.close().catch(() => {})
+    ctx = undefined
+  }
   try {
-    const ctx = new Ctor()
-    const destination = ctx.destination
-    playSynthCue(ctx, destination, 'goalCrossed', gainScale, () => {
-      void ctx.close?.().catch(() => {})
+    ctx = new Ctor()
+    unsubscribe = useAudioPreferences.subscribe((prefs) => {
+      if (resolveCueGain(prefs, 'goalCrossed') <= 0.0001) stop()
     })
+    playSynthCue(ctx, ctx.destination, 'goalCrossed', gainScale, stop)
   } catch {
-    // Ignore restricted autoplay contexts cleanly.
+    stop()
   }
 }
 
@@ -54,7 +60,7 @@ export function AudioSettingsSection({ compact = false, onTestSound }: AudioSett
   const ambientId = useId()
   const audio = useAudioPreferences()
 
-  const silent = isAudioEffectivelySilent(audio)
+  const previewGain = resolveCueGain(audio, 'goalCrossed')
   const statusLabel =
     audio.persistenceStatus === 'saving'
       ? 'Saving…'
@@ -69,11 +75,7 @@ export function AudioSettingsSection({ compact = false, onTestSound }: AudioSett
       onTestSound()
       return
     }
-    const gain = resolveCueGain(
-      { ...audio, enabled: true, cues: { ...audio.cues, objectives: true } },
-      'goalCrossed',
-    )
-    playStandalonePreview(gain > 0 ? gain : 0.45)
+    playStandalonePreview(previewGain)
   }
 
   return (
@@ -144,9 +146,9 @@ export function AudioSettingsSection({ compact = false, onTestSound }: AudioSett
           </div>
           <button
             type="button"
-            disabled={silent}
+            disabled={previewGain <= 0.0001}
             onClick={handleTest}
-            title={silent ? 'Enable sound and raise master volume to preview' : 'Play a short preview chime'}
+            title={previewGain <= 0.0001 ? 'Enable objective cues and raise master and event volumes to preview' : 'Play a short preview chime'}
             className="rounded-md border border-teal-700 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-900 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700"
           >
             Test chime

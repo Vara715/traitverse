@@ -15,7 +15,7 @@ export interface AudioEngineOptions {
 export interface AudioEngine {
   unlock(): void
   play(cueId: AudioCueId, options?: { readonly bypassCooldown?: boolean | undefined; readonly speed?: number | undefined }): boolean
-  updateAmbient(): void
+  syncPreferences(): void
   getState(): {
     readonly contextCreated: boolean
     readonly activeVoices: number
@@ -68,12 +68,13 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
     if (!ctx) {
       ctx = createContext()
       if (!ctx) return null
+    }
+    if (!masterGain) {
       try {
         masterGain = ctx.createGain()
         masterGain.gain.value = 1
         masterGain.connect(ctx.destination)
       } catch {
-        ctx = null
         masterGain = null
         return null
       }
@@ -101,10 +102,17 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
     }
   }
 
-  function updateAmbient(): void {
+  function syncPreferences(): void {
     if (disposed) return
     const prefs = options.getPreferences()
-    const level = isAudioEffectivelySilent(prefs) ? 0 : prefs.masterVolume * prefs.ambientVolume * 0.032
+    if (isAudioEffectivelySilent(prefs)) {
+      stopAmbient()
+      // Disconnect scheduled notes too. A fresh output on unmute keeps them silent.
+      masterGain?.disconnect()
+      masterGain = null
+      return
+    }
+    const level = prefs.masterVolume * prefs.ambientVolume * 0.032
     if (level <= 0.0001) {
       stopAmbient()
       return
@@ -203,7 +211,7 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
       if (activeCtx.state === 'suspended') {
         void activeCtx.resume().catch(() => {})
       }
-      updateAmbient()
+      syncPreferences()
     },
 
     play(cueId: AudioCueId, playOptions?: { readonly bypassCooldown?: boolean | undefined; readonly speed?: number | undefined }): boolean {
@@ -239,13 +247,8 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
           return playSampleBuffer(activeCtx, masterGain, cached, gainScale)
         }
         if (cached === undefined) {
-          const dest = masterGain
-          void loadSample(activeCtx, meta.sampleFile).then((loaded) => {
-            if (!loaded || disposed) return
-            if (isAudioEffectivelySilent(options.getPreferences())) return
-            playSampleBuffer(activeCtx, dest, loaded, resolveCueGain(options.getPreferences(), cueId))
-          })
-          // Play synth immediately so the first trigger never feels delayed.
+          // This event plays immediately via synth. Cache the WAV for the next event.
+          void loadSample(activeCtx, meta.sampleFile)
         }
       }
 
@@ -261,7 +264,7 @@ export function createAudioEngine(options: AudioEngineOptions): AudioEngine {
       }
     },
 
-    updateAmbient,
+    syncPreferences,
 
     getState() {
       const prefs = options.getPreferences()

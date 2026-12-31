@@ -169,7 +169,7 @@ export const CameraToolbar = memo(function CameraToolbar({
               className="bg-transparent py-0.5 font-semibold text-stone-900 focus-visible:outline-2 focus-visible:outline-teal-700"
             >
               {CAMERA_DIRECTOR_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id} title={opt.description}>
+                <option key={opt.id} value={opt.id} title={opt.description} disabled={opt.id === 'follow' && !hasSelectedAgent}>
                   {opt.label}
                 </option>
               ))}

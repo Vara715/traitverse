@@ -48,6 +48,7 @@ export interface ArenaCanvasProps {
   readonly showGrid: boolean
   readonly viewMode: ArenaViewMode
   readonly layoutId?: PresentationLayoutId | undefined
+  readonly directorActive?: boolean | undefined
   readonly autoFrameNonce?: number | undefined
   readonly pauseAutoFrameNonce?: number | undefined
   readonly actionOverlay?: CompositorActionOverlay | null | undefined
@@ -128,6 +129,7 @@ export const ArenaCanvas = memo(function ArenaCanvas({
   showGrid,
   viewMode,
   layoutId = 'standard',
+  directorActive = false,
   autoFrameNonce = 0,
   pauseAutoFrameNonce = 0,
   actionOverlay = null,
@@ -507,6 +509,12 @@ export const ArenaCanvas = memo(function ArenaCanvas({
 
   useEffect(() => {
     if (layoutId === 'standard') return
+    // Only one controller may move the camera. Manual input leaves framing
+    // paused until the user requests a new layout, selection or auto-frame.
+    if (directorActive) {
+      autoFrameActiveRef.current = false
+      return
+    }
     let rafId = 0
     let cancelled = false
     let lastTickMs = 0
@@ -684,7 +692,7 @@ export const ArenaCanvas = memo(function ArenaCanvas({
       rafId = 0
       if (autoFrameControlRef.current === control) autoFrameControlRef.current = null
     }
-  }, [layoutId, autoFrameNonce, selectedAgentId, viewMode])
+  }, [layoutId, autoFrameNonce, selectedAgentId, viewMode, directorActive])
 
   // Yield auto-framing when the user manually pans or zooms the arena canvas.
   const pauseAutoFrame = () => {

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { isAudioEffectivelySilent, useAudioPreferences } from '../audio/index'
+import { isAudioEffectivelySilent, resolveCueGain, useAudioPreferences } from '../audio/index'
 
 export interface AudioQuickControlProps {
   readonly onToggleEnabled: () => void
@@ -12,6 +12,7 @@ export const AudioQuickControl = memo(function AudioQuickControl({
 }: AudioQuickControlProps) {
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   const audio = useAudioPreferences()
   const silent = isAudioEffectivelySilent(audio)
 
@@ -26,6 +27,7 @@ export const AudioQuickControl = memo(function AudioQuickControl({
       if (event.key === 'Escape') {
         event.stopPropagation()
         setOpen(false)
+        triggerRef.current?.focus()
       }
     }
     window.addEventListener('pointerdown', onPointerDown)
@@ -42,6 +44,7 @@ export const AudioQuickControl = memo(function AudioQuickControl({
         <button
           type="button"
           aria-pressed={!silent}
+          aria-keyshortcuts="M"
           onClick={onToggleEnabled}
           title={silent ? 'Enable optional sound effects (M)' : 'Mute sound effects (M)'}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700 ${
@@ -67,6 +70,8 @@ export const AudioQuickControl = memo(function AudioQuickControl({
         <button
           type="button"
           aria-label="Adjust sound levels"
+          ref={triggerRef}
+          aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
           className="border-l border-stone-200 px-1.5 py-1.5 text-stone-600 hover:bg-stone-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
@@ -139,7 +144,7 @@ export const AudioQuickControl = memo(function AudioQuickControl({
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-200 pt-2">
             <button
               type="button"
-              disabled={silent}
+              disabled={resolveCueGain(audio, 'goalCrossed') <= 0.0001}
               onClick={onTestChime}
               className="rounded-md border border-teal-700 px-2 py-1 text-[11px] font-semibold text-teal-900 hover:bg-teal-50 disabled:opacity-45"
             >

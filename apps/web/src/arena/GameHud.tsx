@@ -109,7 +109,7 @@ export const GameHud = memo(function GameHud({
                   />
                   <span className="min-w-0 flex-1 text-left">
                     <span className="flex items-center justify-between gap-1.5">
-                      <span className="truncate font-extrabold text-stone-900">{character.name}</span>
+                      <span className="truncate font-extrabold text-stone-900" title={character.name}>{character.name}</span>
                       <span className="shrink-0 font-mono text-[10px] font-bold tabular-nums text-stone-600">
                         {character.finishTick !== null ? `t=${character.finishTick}` : `${progPct}%`}
                       </span>
@@ -124,6 +124,7 @@ export const GameHud = memo(function GameHud({
                         <span className="truncate">{character.stateLabel}</span>
                       )}
                     </span>
+                    <span className="sr-only">Energy {energyPct}%. Progress {progPct}% based on {character.progressSource}.</span>
                     <span className="mt-1 grid grid-cols-2 gap-1" aria-hidden="true">
                       <span className="arena-energy" title={`Energy ${energyPct}%`}>
                         <span

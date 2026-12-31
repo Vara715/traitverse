@@ -187,7 +187,8 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                         <span className="size-2 rounded-full" style={{ backgroundColor: edge.fromColor }} aria-hidden="true" />
                         {edge.fromName}
                       </button>
-                      <span className="text-stone-400">→</span>
+                      <span aria-hidden="true" className="text-stone-700">→</span>
+                      <span className="sr-only">to</span>
                       <button
                         type="button"
                         onClick={() => onSelectAgent(edge.to)}
@@ -271,9 +272,12 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                     <td className="py-1.5 pl-2">
                       {row.topEmergent ? (
                         <div>
-                          <div className="flex justify-between gap-1 text-[10px]">
-                            <span className="truncate font-medium text-stone-800">{row.topEmergent.traitName}</span>
-                            <span className="shrink-0 font-mono text-stone-500 tabular-nums">
+                          <span className="font-semibold text-stone-900">{row.topEmergent.traitName}</span>
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[10px]">
+                            <span className="font-medium text-stone-700">
+                              {row.topEmergent.status === 'active' ? 'Active' : 'Inactive'}
+                            </span>
+                            <span className="font-mono text-stone-600 tabular-nums">
                               {row.topEmergent.score.toFixed(2)}/{row.topEmergent.threshold.toFixed(2)}
                             </span>
                           </div>
@@ -287,7 +291,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                           </div>
                         </div>
                       ) : (
-                        <span className="text-stone-400">—</span>
+                        <span className="text-stone-600">None</span>
                       )}
                     </td>
                   </tr>

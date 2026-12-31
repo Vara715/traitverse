@@ -18,14 +18,24 @@ test('Game and Analysis views switch cleanly while preserving simulation, select
   await page.getByRole('button', { name: 'Step +1' }).click()
   const controls = page.getByRole('region', { name: 'Simulation playback controls' })
   await expect(controls).toContainText('2 / 1800')
+  const speed = controls.getByRole('button', { name: '5×', exact: true })
+  await speed.click()
+  await expect(speed).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('list', { name: 'Agent rankings' }).getByRole('button', { name: /Ada/ }).click()
   const runIdText = await page.locator('header [title^="run:"]').innerText()
+  await page.getByRole('tab', { name: 'Events' }).click()
+  await page.getByRole('button', { name: 'Decisions', exact: true }).click()
+  const history = page.getByRole('log', { name: 'Simulation event feed' })
+  const recordedEvents = await history.innerText()
 
   // Switch to Analysis view via keyboard shortcut V — simulation, tick, runId, and selection must stay intact.
   await page.keyboard.press('v')
   await expect(page.locator('.game-arena')).toHaveAttribute('data-arena-mode', 'analysis')
   await expect(controls).toContainText('2 / 1800')
   await expect(page.locator('header [title^="run:"]')).toHaveText(runIdText)
+  await expect(speed).toHaveAttribute('aria-pressed', 'true')
+  await expect(controls.getByRole('button', { name: 'Resume' })).toBeEnabled()
+  await expect(page.getByRole('tab', { name: 'Analysis' })).toHaveAttribute('aria-selected', 'true')
 
   // Open Analysis tab and verify conflicts, directional relationships, and learning sections exist.
   await page.getByRole('tab', { name: 'Analysis' }).click()
@@ -35,23 +45,38 @@ test('Game and Analysis views switch cleanly while preserving simulation, select
 
   // Verify Inspector shows score contributions and winner margin.
   await page.getByRole('tab', { name: 'Inspector' }).click()
+  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Ada', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Latest recorded decision' })).toBeVisible()
 
   // Switch back to Game view via button — tick and selection remain preserved.
   await page.getByRole('button', { name: 'Game', exact: true }).click()
   await expect(page.locator('.game-arena')).toHaveAttribute('data-arena-mode', 'game')
   await expect(controls).toContainText('2 / 1800')
+  await expect(speed).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('tab', { name: 'Events' }).click()
+  await expect(history).toHaveText(recordedEvents, { useInnerText: true })
   await expect(page.getByRole('toolbar', { name: 'Camera and display controls' }).getByRole('button', { name: 'Center', exact: true })).toBeEnabled()
 
   // Enable sound via keyboard M and verify persistence across reload.
   await page.keyboard.press('m')
   await expect(page.getByRole('button', { name: 'Sound', exact: true })).toBeVisible()
-  await page.waitForTimeout(250)
+  const mixer = page.getByRole('button', { name: 'Adjust sound levels' })
+  await mixer.click()
+  const master = page.getByRole('dialog', { name: 'Quick audio preferences' }).getByRole('slider', { name: /Master/ })
+  await master.press('ArrowLeft')
+  await expect(master).toHaveValue('55')
+  await master.press('Escape')
+  await expect(mixer).toBeFocused()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.locator('[data-audio-status="saved"]')).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: 'Play Simulation' }).click()
   await page.getByLabel('Start playing immediately').uncheck()
   await page.getByRole('button', { name: 'Quick Start', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sound', exact: true })).toBeVisible()
+  await mixer.click()
+  await expect(master).toHaveValue('55')
+  await mixer.press('Escape')
 
   // Restore silent mode cleanly.
   await page.keyboard.press('m')

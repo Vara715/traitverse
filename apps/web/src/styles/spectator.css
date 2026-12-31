@@ -317,7 +317,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.14rem;
-  max-width: min(14.5rem, 62vw);
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 0.34rem 0.55rem;
   border-radius: 0.7rem;
   border: 1.8px solid #4338ca;
@@ -361,7 +362,7 @@
 
 .tv-speech-bubble__head {
   display: flex;
-  flex-wrap: wrap;
+  white-space: nowrap;
   align-items: center;
   gap: 0.25rem;
   font-size: 0.62rem;
@@ -374,7 +375,8 @@
 }
 
 .tv-speech-bubble__to {
-  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
 }
 
@@ -389,6 +391,10 @@
 }
 
 .tv-speech-bubble__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   font-weight: 600;
   overflow-wrap: anywhere;
 }

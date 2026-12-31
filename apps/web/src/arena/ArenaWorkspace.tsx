@@ -22,6 +22,7 @@ import {
   createAudioCueCursor,
   createAudioEngine,
   deriveAudioCues,
+  isAudioEffectivelySilent,
   resetAudioCueCursor,
   useAudioPreferences,
 } from '../audio/index'
@@ -268,6 +269,7 @@ export function ArenaWorkspace({
   })
   const activeRenderer = useSyncExternalStore(rendererSlot.subscribe, rendererSlot.get, rendererSlot.get)
   const audioEngineRef = useRef<ReturnType<typeof createAudioEngine> | null>(null)
+  const audioSilent = useAudioPreferences(isAudioEffectivelySilent)
   const audioCursorRef = useRef(createAudioCueCursor())
   const notificationTrackerRef = useRef(createNotificationTracker())
   const directorStateRef = useRef(createCameraDirectorState())
@@ -281,9 +283,8 @@ export function ArenaWorkspace({
       getPreferences: () => useAudioPreferences.getState(),
     })
     audioEngineRef.current = engine
-    const unsubAudio = useAudioPreferences.subscribe(() => {
-      engine.updateAmbient()
-    })
+    engine.syncPreferences()
+    const unsubAudio = useAudioPreferences.subscribe(engine.syncPreferences)
     return () => {
       mountedRef.current = false
       unsubAudio()
@@ -313,9 +314,8 @@ export function ArenaWorkspace({
   })
   const [camera, setCamera] = useState<CameraState | null>(null)
   const [renderStats, setRenderStats] = useState<RenderStats | null>(null)
-  const [followSelected, setFollowSelected] = useState(false)
+  const followSelected = directorMode === 'follow'
   const lastCameraRef = useRef<CameraState | null>(null)
-  const lastFollowSelectedRef = useRef(false)
   const lastRenderStatsRef = useRef<RenderStats | null>(null)
   const showLabels = useUiSettings((store) => store.showLabels)
   const showTrails = useUiSettings((store) => store.showTrails)
@@ -751,11 +751,6 @@ export function ArenaWorkspace({
     rendererSlot.set(renderer)
   }, [rendererSlot])
 
-  const setFollowState = useCallback((next: boolean) => {
-    lastFollowSelectedRef.current = next
-    setFollowSelected(next)
-  }, [])
-
   const handlePreviewChange = useCallback((next: PlacementPreview | null) => {
     setPlacementPreview((previous) => (samePlacementPreview(previous, next) ? previous : next))
   }, [])
@@ -793,10 +788,6 @@ export function ArenaWorkspace({
       lastCameraRef.current = nextCamera
       setCamera(nextCamera)
     }
-    if (lastFollowSelectedRef.current !== nextCamera.followSelected) {
-      lastFollowSelectedRef.current = nextCamera.followSelected
-      setFollowSelected(nextCamera.followSelected)
-    }
   }, [])
 
   const handleStatsChange = useCallback((nextStats: RenderStats) => {
@@ -819,22 +810,35 @@ export function ArenaWorkspace({
   const handleSelectAgentFromCanvas = useCallback((agentId: AgentId | null) => {
     setSelectedAgentId(agentId)
     if (agentId === null) {
-      setFollowState(false)
+      setDirectorMode((mode) => mode === 'follow' ? 'free' : mode)
       return
     }
     if (!summary.ended) {
       setActiveTab('inspector')
     }
-  }, [summary.ended, setFollowState])
+  }, [summary.ended])
 
   const handleSelectAgentFromPanel = useCallback((agentId: AgentId) => {
     setSelectedAgentId(agentId)
   }, [])
 
+  const handleArenaModeChange = useCallback((nextMode: ArenaDisplayMode) => {
+    if (arenaMode === nextMode) return
+    setArenaMode(nextMode)
+    audioEngineRef.current?.play('viewSwitch')
+    if (nextMode === 'analysis') {
+      setDismissedResultsRunId(state.runId)
+      setActiveTab('analysis')
+    } else if (shownTab === 'analysis') {
+      setActiveTab('ranking')
+    }
+  }, [arenaMode, shownTab, state.runId])
+
   const selectDockTab = useCallback((tab: DockTab) => {
+    if (tab === 'analysis') handleArenaModeChange('analysis')
     if (state.runId !== null) setDismissedResultsRunId(state.runId)
     setActiveTab(tab)
-  }, [state.runId])
+  }, [state.runId, handleArenaModeChange])
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const idx = DOCK_TABS.findIndex((tab) => tab.id === shownTab)
@@ -911,8 +915,6 @@ export function ArenaWorkspace({
     if (nextEnabled) {
       audioEngineRef.current?.unlock()
       audioEngineRef.current?.play('uiClick', { bypassCooldown: true })
-    } else {
-      audioEngineRef.current?.updateAmbient()
     }
   }, [])
 
@@ -921,26 +923,12 @@ export function ArenaWorkspace({
     audioEngineRef.current?.play('goalCrossed', { bypassCooldown: true })
   }, [])
 
-  const handleArenaModeChange = useCallback((nextMode: ArenaDisplayMode) => {
-    setArenaMode((prev) => {
-      if (prev === nextMode) return prev
-      audioEngineRef.current?.play('viewSwitch')
-      return nextMode
-    })
-  }, [])
-
   const handleDirectorModeChange = useCallback((nextMode: CameraDirectorMode) => {
     setDirectorMode(nextMode)
     if (nextMode === 'overview') {
-      setFollowState(false)
-      setPauseAutoFrameNonce((n) => n + 1)
       rendererRef.current?.fitToWorld()
-    } else if (nextMode === 'follow' && selectedAgentId) {
-      setFollowState(true)
-    } else {
-      setFollowState(false)
     }
-  }, [selectedAgentId, setFollowState])
+  }, [])
 
   const handleManualCameraAction = useCallback(() => {
     setDirectorMode((prev) => (prev === 'free' ? prev : 'free'))
@@ -961,7 +949,10 @@ export function ArenaWorkspace({
 
   // Drive optional audio cues strictly from recorded events/telemetry deltas.
   useEffect(() => {
-    if (isShowingReplay) return
+    if (isShowingReplay || audioSilent) {
+      if (audioCursorRef.current.runId !== null) resetAudioCueCursor(audioCursorRef.current, null)
+      return
+    }
     const cues = deriveAudioCues(audioCursorRef.current, {
       runId: state.runId,
       events: state.events,
@@ -974,7 +965,7 @@ export function ArenaWorkspace({
     for (const cue of cues) {
       engine.play(cue, { speed: state.speed })
     }
-  }, [isShowingReplay, state.runId, state.events, state.snapshot, telemetry, summary.isIncomplete, state.speed])
+  }, [audioSilent, isShowingReplay, state.runId, state.events, state.snapshot, telemetry, summary.isIncomplete, state.speed])
 
   // Extract bounded, deduplicated, knowledge-safe event notifications.
   useEffect(() => {
@@ -1015,18 +1006,14 @@ export function ArenaWorkspace({
   // Global presentation keyboard shortcuts: V switches Game/Analysis, M toggles mute.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
       if (confirmIntent !== null) return
       if (event.key === 'v' || event.key === 'V') {
         event.preventDefault()
-        setArenaMode((prev) => {
-          const next: ArenaDisplayMode = prev === 'game' ? 'analysis' : 'game'
-          audioEngineRef.current?.play('viewSwitch')
-          return next
-        })
+        handleArenaModeChange(arenaMode === 'game' ? 'analysis' : 'game')
       } else if (event.key === 'm' || event.key === 'M') {
         event.preventDefault()
         handleToggleAudio()
@@ -1034,7 +1021,7 @@ export function ArenaWorkspace({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [confirmIntent, handleToggleAudio])
+  }, [arenaMode, confirmIntent, handleArenaModeChange, handleToggleAudio])
 
   // Pure presentation Camera Director loop (leader, action, broadcast, follow).
   const latestDirectorDataRef = useRef({
@@ -1057,7 +1044,9 @@ export function ArenaWorkspace({
   }, [canvasSnapshot, isShowingReplay, telemetry, activeMetadata, selectedAgentId, viewMode, reducedMotion])
 
   useEffect(() => {
-    if (directorMode === 'free' || directorMode === 'overview' || layoutId !== 'standard') return
+    // Standard follow uses the renderer's interpolated positions directly.
+    if (directorMode === 'free' || directorMode === 'overview' ||
+        (directorMode === 'follow' && layoutId === 'standard')) return
     let rafId = 0
     let cancelled = false
     let lastMs = 0
@@ -1124,7 +1113,6 @@ export function ArenaWorkspace({
     if (!client) return
     setConfirmIntent(null)
     setSelectedAgentId(null)
-    setFollowState(false)
     setDirectorMode('free')
     setActiveTab('ranking')
     setDismissedResultsRunId(null)
@@ -1135,7 +1123,7 @@ export function ArenaWorkspace({
     void runAction(async () => {
       await client.reset()
     }, 'Unable to restart simulation.')
-  }, [client, runAction, setFollowState, pathHistory])
+  }, [client, runAction, pathHistory])
 
   const handleRequestRestart = useCallback(() => {
     if (availability.hasActiveProgress) {
@@ -1169,6 +1157,7 @@ export function ArenaWorkspace({
 
   const handleCenterSelected = useCallback(() => {
     if (!selectedAgentId) return
+    setDirectorMode((mode) => mode === 'follow' ? mode : 'free')
     setAutoFrameNonce((n) => n + 1)
     rendererRef.current?.centerOnAgent(selectedAgentId)
   }, [selectedAgentId])
@@ -1203,12 +1192,7 @@ export function ArenaWorkspace({
   }, [])
 
   const handleToggleFollow = useCallback(() => {
-    setFollowSelected((prev) => {
-      const next = !prev
-      lastFollowSelectedRef.current = next
-      return next
-    })
-    setAutoFrameNonce((n) => n + 1)
+    setDirectorMode((mode) => mode === 'follow' ? 'free' : 'follow')
   }, [])
 
   const handleToggleLabels = useCallback(() => setSetting('showLabels', !showLabels), [setSetting, showLabels])
@@ -1219,8 +1203,8 @@ export function ArenaWorkspace({
 
   const handleClearSelectedAgent = useCallback(() => {
     setSelectedAgentId(null)
-    setFollowState(false)
-  }, [setFollowState])
+    setDirectorMode((mode) => mode === 'follow' ? 'free' : mode)
+  }, [])
 
   const handleInspectAgentFromFeed = useCallback((agentId: AgentId) => {
     setSelectedAgentId(agentId)
@@ -1241,7 +1225,9 @@ export function ArenaWorkspace({
       className="game-arena mx-auto flex min-h-screen max-w-[1480px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5"
     >
       <EventNotifications
-        notifications={notifications}
+        notifications={isShowingReplay ? [] : viewMode === 'knowledge'
+          ? notifications.filter(item => item.agentId === null || item.agentId === selectedAgentId)
+          : notifications}
         reducedMotion={reducedMotion}
         onDismiss={handleDismissNotification}
         onInspectAgent={handleInspectAgentFromFeed}
@@ -1263,6 +1249,7 @@ export function ArenaWorkspace({
             <button
               type="button"
               aria-pressed={arenaMode === 'game'}
+              aria-keyshortcuts="V"
               onClick={() => handleArenaModeChange('game')}
               title="Switch to expressive Game view (V)"
             >
@@ -1271,6 +1258,7 @@ export function ArenaWorkspace({
             <button
               type="button"
               aria-pressed={arenaMode === 'analysis'}
+              aria-keyshortcuts="V"
               onClick={() => handleArenaModeChange('analysis')}
               title="Switch to technical Analysis view (V)"
             >
@@ -1579,6 +1567,7 @@ export function ArenaWorkspace({
               viewMode={viewMode}
               layoutId={layoutId}
               autoFrameNonce={autoFrameNonce}
+              directorActive={directorMode !== 'free'}
               pauseAutoFrameNonce={pauseAutoFrameNonce}
               actionOverlay={actionOverlay}
               statusLabel={layoutId === 'standard' ? null : statusLabel}
@@ -1591,6 +1580,7 @@ export function ArenaWorkspace({
                 <ArenaOverlayLayer
                   renderer={activeRenderer}
                   arenaMode={arenaMode}
+                  layoutId={layoutId}
                   viewMode={viewMode}
                   snapshot={canvasSnapshot}
                   selectedAgentId={selectedAgentId}

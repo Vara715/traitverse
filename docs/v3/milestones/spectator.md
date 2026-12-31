@@ -11,7 +11,7 @@ All additions are strictly presentation-only: they consume committed snapshots, 
 ### Switchable Game & Analysis views
 
 - `ArenaWorkspace.tsx` adds a segmented **Game / Analysis** switch (`role="group" aria-label="Arena presentation view"`, keyboard shortcut `V`) while keeping the simulation client, `runId`, tick history, selection, replay player, and playback state mounted and unchanged across switches.
-- Dock tabs now include **Analysis** immediately before **Results** (`Ranking`, `Inspector`, `Analysis`, `Messages`, `Events`, `Results`), preserving `Ranking` as the first tab and `Results` as the last tab for `Home`/`End` keyboard navigation.
+- Entering Analysis opens the Analysis tab. Selecting that tab also switches the canvas to Analysis so the overlay controls take effect immediately. The dock order is `Ranking`, `Inspector`, `Analysis`, `Messages`, `Events`, `Results`. Home and End select Ranking and Results.
 - Game view (`data-arena-mode="game"`) emphasizes readable characters, expressive orbs, live progress bars, world object state chips, meaningful non-overlapping HTML speech bubbles (capped at 3 simultaneous speakers; Phaser's duplicate canvas bubbles are disabled while Game view renders HTML bubbles), event toast notifications, and victory podium presentation. Capture recordings continue receiving canvas-composited bubbles directly via `useCanvasCapture`.
 - Analysis view (`data-arena-mode="analysis"`) keeps every existing technical panel intact (`Ranking`, `Inspector`, `Messages`, `Events`, `Results`, `LiveWorldTools`, `CapturePanel`, `SettingsPanel`) and adds the dedicated **Analysis** panel plus camera-synced SVG overlays for committed movement paths, planned target vectors, conflict markers, and live directional relationship arrows.
 
@@ -20,7 +20,8 @@ All additions are strictly presentation-only: they consume committed snapshots, 
 - `apps/web/src/styles/spectator.css` builds on Traitverse's established paper/pine/ink/mint/gold palette (`#f8f6ec`, `#0d4742`, `#133d42`, `#7af6cb`, `#ffc750`), tactile shadows, responsive breakpoints (`390px` mobile stack, wide desktop docks), high-contrast overrides, and reduced-motion rules covering both `@media (prefers-reduced-motion: reduce)` and `[data-motion='reduced']`.
 - `CharacterOrb.tsx` renders glossy expressive character orbs reacting to mood (`focused`, `happy`, `tired`, `curious`, `social`, `urgent`, `evolving`, `victory`, `dnf`), low energy, selection, and recent trait evolution.
 - `WorldObjectIcon.tsx` provides distinct crisp SVG icons for `wall`, `gate`, `switch`, `resource`, `puzzle`, `rest`, `checkpoint`, and `goal` (reflecting active/open/solved/depleted states), used across both the Game HUD status chips and the arena course legend.
-- `GameHud.tsx` displays course completion progress, tick-limit clock progress, objective counts, world object states, and clickable character status cards (showing energy, progress, current state, and recent evolution pills).
+- `GameHud.tsx` displays course completion progress, tick-limit clock progress, objective counts, world object states, and clickable character status cards. The finish bar counts finishers only. Cards expose energy and progress to screen readers. Both progress calculations reuse the run summary's objective index.
+- Speech bubbles use the projected speaker position and reserve space for the framed layout. Lower-priority messages that cannot fit remain available in Messages. Names use the bubble's text color, with a separate character color swatch.
 - `ArenaOverlayLayer.tsx` projects lightweight camera-synced SVG/HTML overlays inside the same stage wrapper as `ArenaCanvas` across `standard`, `cinematic` (16:9), and `vertical-9-16` (9:16) layouts without forcing full workspace re-renders on drag/pan frames.
 - `EventNotifications.tsx` renders a bounded (max 3), deduplicated, dismissible, `aria-live="polite"` toast stack seeded silently on run start so mounting or switching views never replays old notifications.
 - `VictoryOverlay.tsx` celebrates completed runs with a 2nd | 1st | 3rd podium, expressive orbs, run highlights, CSS-only confetti (disabled under reduced motion), and quick actions (`Run Again`, `Rematch (new seed)`, `Open Analysis View`, `Save to Library`). Stopped or incomplete runs are honestly presented as incomplete/stopped rather than victories.
@@ -39,17 +40,20 @@ All additions are strictly presentation-only: they consume committed snapshots, 
 ### Cinematic camera director
 
 - `cameraDirector.ts` adds pure presentation camera modes selectable in `CameraToolbar`: `Free`, `Overview`, `Leader`, `Action`, `Follow`, and `Director` (`broadcast` mode with `BROADCAST_DWELL_MS = 3800` ms hysteresis so cuts stay calm).
-- Director modes reuse `smoothCameraView` (snapping instantly when `reducedMotion` is true), never mutate simulation state, and yield cleanly to `'free'` on manual pointer drag, wheel zoom, Fit, Zoom, or keyboard arrow/+/-/0 input.
+- The director takes over layout auto-framing in cinematic and portrait views. Standard Follow uses the renderer’s interpolated agent position. Other tracking shots use `smoothCameraView`, which snaps instantly under reduced motion. Manual pan, wheel zoom, Fit, Zoom, and keyboard camera controls return to Free.
 
 ### Optional original sound effects & persistent preferences
 
 - `apps/web/src/audio/` implements a zero-dependency Web Audio synthesizer (`synth.ts`), lazy `AudioEngine` (`engine.ts`), pure cue delta extractor (`cues.ts`), typed preference schema/migration (`types.ts`), and Zustand store with IndexedDB persistence (`audioStore.ts`).
 - **Silent by default**: `DEFAULT_AUDIO_PREFERENCES.enabled === false` (and `masterVolume === 0` is also treated as fully silent). While silent, the engine **never creates an `AudioContext`** and **never fetches any audio file**.
 - Voice cap (`MAX_CONCURRENT_VOICES = 6`) and per-cue cooldowns (tightened at `speed >= 5`) prevent audio spam at high playback speeds.
+- Muting or setting master volume to zero disconnects scheduled audio immediately. The cue cursor seeds silently on re-enable. While a WAV loads, the synth plays once and subsequent cues can use the cached sample.
 - `apps/web/public/audio/` stores 9 original mono 16 kHz 16-bit PCM WAV files (`125,684` bytes total) plus `manifest.json`, deterministically generated from `synth.ts` mathematical recipes (`Web Synth` is the default engine; `WAV Assets` plays the local files with immediate synth fallback on first load or decode failure).
 - `AudioSettingsSection.tsx` integrates into `SettingsPanel.tsx` (both standalone Settings and compact arena Settings), `AudioQuickControl.tsx` adds a header `Silent`/`Sound` toggle (`M` shortcut) and mixer popover, and `apps/web/src/settings/persistence.ts` hydrates and persists audio preferences under `audio-settings` (version 1) alongside display preferences without modifying `AppShell.tsx`.
 
 ## Acceptance criteria coverage
+
+The browser results below are from the initial implementation. See the separate follow-up checks for the current changes.
 
 | Criterion | Status | Implementation |
 | --- | --- | --- |
@@ -72,7 +76,7 @@ Measured on Linux x64 (`Chromium 141.0.7390.37`, Node `v26.14.0`, 10 agents, `14
 | Headless core throughput (10 agents) | `351.58`–`401.05` | — | extended; `244`–`333` under load | — | — | `benchmarks/v3/core-hour.json`, `docs/v3/milestones/web-stability.md` |
 | Targets | `≥30` | `≥60` | — | — | — | `docs/v3/milestones/web-stability.md` |
 
-Relative to the post-stability SwiftShader probe, the new Game view presentation performs within noise (`+0.20` FPS, `+2` draws, `+0.8` ms p95 draw gap, `13` vs `21` lag reports). As with prior baselines, SwiftShader software WebGL misses the `60` FPS target (`29.84` ticks/s fell `0.16` below `30` ticks/s in this single sample), so `node scripts/v3/verify.mjs render` exits `1` on those soft/hard target assertions; hardware GPU performance remains unverified.
+The saved Game view sample in `test-results/v3-render/*/ten-agents.json` recorded 0.20 more FPS and a 0.8 ms longer p95 draw gap than the post-stability SwiftShader probe. Compared with the December 29 archive, it recorded 12.23 fewer FPS and a 29.9 ms longer p95 gap. These single samples cannot establish the cause of the variation. Game view missed both targets by 0.16 ticks/s and 44.75 FPS, so the render check exited 1. Hardware GPU performance remains unverified.
 
 ### Architectural cost guardrails added in this milestone
 
@@ -84,7 +88,14 @@ Relative to the post-stability SwiftShader probe, the new Game view presentation
 
 ## Verification status
 
-### Passed in this worktree
+### Follow-up checks
+
+- The learning table prints Active or Inactive beside each top trait score. Relationship rows show a dark arrow and provide the word “to” for screen readers. The compiled stone-700 foreground against solid stone-50 measures 9.85:1 contrast. The actual row blends stone-50 over white.
+- Web TypeScript checking with emission and incremental writes disabled, strict checks for the Playwright configurations and spectator spec, repository lint, and an in-memory Vite production build passed.
+- All 16 native spectator and web-stability checks and 19 Vitest cases across spectator, web stability, settings and arena view models passed. The new cases cover rendered labels and direction, bubble placement, observed plan targets, finish counts, muting scheduled sound and initial WAV loading.
+- The Playwright spec now checks speed, paused state, selection, event history, mixer keyboard focus and persisted volume. Browser and render checks were not rerun during this follow-up because their builds and reports write outside the permitted paths.
+
+### Earlier verification before the follow-up
 
 - `node scripts/v3/verify.mjs static`: **exit 0** (`oxlint` 517 files / 0 warnings / 0 errors, `tsc -b` exit 0, `scripts/v3/browser.config.ts` strict check exit 0).
 - `node scripts/v3/verify.mjs build`: **exit 0** (Vite production build + `check-bundle.mjs` checked 17 production assets).

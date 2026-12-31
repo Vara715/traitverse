@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { createRequire } from 'node:module'
+import { describe, expect, it, vi } from 'vitest'
 import { OBSTACLE_COURSE_CONFIGURATION } from '../../../packages/content/src/catalog/index'
 import { defaultCameraBounds } from '../../../packages/renderer/src/camera'
 import { DEFAULT_WORLD_PADDING_PX, DEFAULT_WORLD_SCALE } from '../../../packages/renderer/src/types'
@@ -17,8 +18,11 @@ import {
   deriveConflicts,
   deriveDecisionBreakdown,
   deriveDirectionalRelationships,
+  deriveLearningOverview,
   derivePlannedTargetVectors,
 } from '../../../apps/web/src/arena/analysisModel'
+import { AnalysisPanel } from '../../../apps/web/src/arena/AnalysisPanel'
+import type { AnalysisPanelProps } from '../../../apps/web/src/arena/AnalysisPanel'
 import {
   BROADCAST_DWELL_MS,
   computeDirectorCameraTarget,
@@ -35,6 +39,7 @@ import {
   deriveWorldObjectSummary,
   extractNewNotifications,
   mergeNotifications,
+  placeSpeechBubble,
   selectDisplayBubbles,
 } from '../../../apps/web/src/arena/spectatorModel'
 
@@ -249,6 +254,21 @@ function makeTelemetry(tick: number): SimulationTelemetry {
 }
 
 describe('spectator model and knowledge privacy', () => {
+  it('places nearby speakers inside the stage without overlapping or pinning offscreen speech', () => {
+    const viewport = { width: 320, height: 430, inset: 48 }
+    const speaker = { x: 5, y: 64, radius: 10 }
+    const first = placeSpeechBubble(speaker, viewport, [])!
+    const second = placeSpeechBubble(speaker, viewport, [first])!
+    const third = placeSpeechBubble(speaker, viewport, [first, second])!
+    expect(first.left).toBeGreaterThanOrEqual(0)
+    expect(first.top).toBeGreaterThan(speaker.y)
+    expect(second.top).toBeGreaterThanOrEqual(first.top + first.height)
+    expect(third.top).toBeGreaterThanOrEqual(second.top + second.height)
+    expect(third.top + third.height).toBeLessThanOrEqual(viewport.height - viewport.inset)
+    expect(placeSpeechBubble({ ...speaker, x: -50 }, viewport, [])).toBeNull()
+    expect(placeSpeechBubble(speaker, { ...viewport, height: 100 }, [])).toBeNull()
+  })
+
   it('derives expressive states, progress, object summary, bubbles, and notifications without leaking unobserved agents', () => {
     const config = OBSTACLE_COURSE_CONFIGURATION
     const adaId = `agent:${config.characters[0]!.id}` as const
@@ -293,13 +313,14 @@ describe('spectator model and knowledge privacy', () => {
       tick: 30,
       tickLimit: 1800,
       finishedCount: 1,
-      dnfCount: 0,
-      activeCount: config.characters.length - 1,
+      dnfCount: 1,
+      activeCount: config.characters.length - 2,
       totalAgents: config.characters.length,
       events,
       config,
     })
     expect(progress.objectivesCrossed).toBe(1)
+    expect(progress.completionRatio).toBeCloseTo(1 / config.characters.length)
     expect(progress.timeProgressRatio).toBeCloseTo(30 / 1800)
 
     const bubbles: DialogueBubble[] = telemetry.activeBubbles.map((b) => ({
@@ -357,6 +378,42 @@ describe('spectator model and knowledge privacy', () => {
 })
 
 describe('analysis model, pathHistory, and camera director', () => {
+  it('renders the recorded trait status and an accessible direction for each relationship', () => {
+    const requireWeb = createRequire(new URL('../../../apps/web/package.json', import.meta.url))
+    const { createElement } = requireWeb('react')
+    const { renderToStaticMarkup } = requireWeb('react-dom/server')
+    const input = {
+      telemetry: makeTelemetry(40),
+      config: OBSTACLE_COURSE_CONFIGURATION,
+      viewMode: 'spectator' as const,
+      selectedAgentId: null,
+    }
+    const props: AnalysisPanelProps = {
+      viewMode: input.viewMode,
+      conflicts: [],
+      relationships: deriveDirectionalRelationships(input),
+      learningOverview: deriveLearningOverview(input).map((row, i) => ({
+        ...row,
+        // Equal scores can have different activation states due to hysteresis.
+        topEmergent: {
+          traitName: i === 0 ? 'Patience' : 'Curiosity',
+          status: i === 0 ? 'active' : 'inactive',
+          score: 0.7,
+          threshold: 0.8,
+        },
+      })),
+      showPaths: true, showConflicts: true, showRelationships: true, showFov: false,
+      onTogglePaths: vi.fn(), onToggleConflicts: vi.fn(), onToggleRelationships: vi.fn(),
+      onToggleFov: vi.fn(), onSelectAgent: vi.fn(),
+    }
+    const html = renderToStaticMarkup(createElement(AnalysisPanel, props)) as string
+    const rows = html.split('<tbody')[1]!.split('</tr>').map(row => row.replace(/<[^>]+>/g, ' '))
+    expect(rows[0]).toMatch(/Patience\s+Active\s+0.70\/0.80/)
+    expect(rows[1]).toMatch(/Curiosity\s+Inactive\s+0.70\/0.80/)
+    expect(html.match(/<span aria-hidden="true" class="text-stone-700">→<\/span><span class="sr-only">to<\/span>/g))
+      .toHaveLength(2)
+  })
+
   it('computes factor breakdowns, conflicts, directional relationships, planned targets, and bounded camera cuts', () => {
     const config = OBSTACLE_COURSE_CONFIGURATION
     const adaId = `agent:${config.characters[0]!.id}` as const
@@ -408,6 +465,15 @@ describe('analysis model, pathHistory, and camera director', () => {
     })
     expect(planned).toHaveLength(1)
     expect(planned[0]?.agentId).toBe(adaId)
+    const knowledgeInput = {
+      snapshot, telemetry, config, actionNames, viewMode: 'knowledge' as const, selectedAgentId: adaId,
+    }
+    const observed = snapshot.agents[0]!.lastDecision!.observations[0]!.position
+    expect(derivePlannedTargetVectors(knowledgeInput)[0]).toMatchObject({ toX: observed.x, toY: observed.y })
+    expect(derivePlannedTargetVectors({
+      ...knowledgeInput,
+      snapshot: { ...snapshot, agents: snapshot.agents.map(agent => ({ ...agent, lastDecision: null })) },
+    })).toEqual([])
 
     const bounds = defaultCameraBounds(config.scenario.width, config.scenario.height, DEFAULT_WORLD_SCALE, DEFAULT_WORLD_PADDING_PX)
     const director = createCameraDirectorState()
@@ -475,6 +541,41 @@ describe('analysis model, pathHistory, and camera director', () => {
 })
 
 describe('silent audio engine and cue cursor', () => {
+  it('plays a single cue while warming the sample cache and cuts scheduled output on mute', async () => {
+    let prefs = { ...DEFAULT_AUDIO_PREFERENCES, enabled: true, mode: 'samples' as const }
+    const disconnect = vi.fn()
+    const startSample = vi.fn()
+    const startTone = vi.fn()
+    const param = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }
+    const context = {
+      state: 'running', currentTime: 0, destination: {},
+      createGain: () => ({ gain: { ...param }, connect: vi.fn(), disconnect }),
+      createOscillator: () => ({ frequency: param, connect: vi.fn(), start: startTone, stop: vi.fn() }),
+      createBiquadFilter: () => ({ frequency: param, Q: param, connect: vi.fn() }),
+      createBufferSource: () => ({ connect: vi.fn(), start: startSample }),
+      decodeAudioData: async () => ({}),
+    }
+    const fetchBuffer = vi.fn(async () => new ArrayBuffer(0))
+    const engine = createAudioEngine({
+      getPreferences: () => prefs,
+      createAudioContext: () => context as unknown as AudioContext,
+      fetchBuffer,
+    })
+    expect(engine.play('victory')).toBe(true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(startTone).toHaveBeenCalled()
+    expect(startSample).not.toHaveBeenCalled()
+    expect(engine.play('victory', { bypassCooldown: true })).toBe(true)
+    expect(startSample).toHaveBeenCalledTimes(1)
+    expect(fetchBuffer).toHaveBeenCalledTimes(1)
+    prefs = { ...prefs, masterVolume: 0 }
+    engine.syncPreferences()
+    expect(disconnect).toHaveBeenCalledOnce()
+    expect(engine.play('goalCrossed')).toBe(false)
+    expect(fetchBuffer).toHaveBeenCalledTimes(1)
+    engine.dispose()
+  })
+
   it('never allocates AudioContext while silent and seeds cues quietly on first run observation', () => {
     let createdCount = 0
     let prefs = { ...DEFAULT_AUDIO_PREFERENCES }

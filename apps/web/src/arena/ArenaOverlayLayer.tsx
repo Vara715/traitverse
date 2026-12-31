@@ -2,13 +2,16 @@ import { memo, useEffect, useState } from 'react'
 import { DEFAULT_WORLD_SCALE } from '@traitverse/renderer/index'
 import type { ArenaRenderer, ArenaViewMode, CameraState } from '@traitverse/renderer/index'
 import type { AgentId, Snapshot } from '@traitverse/schema/index'
+import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
 import type { ArenaConflictItem, DirectionalRelationshipRow, PlannedTargetVector } from './analysisModel'
 import type { AgentPathHistory } from './pathHistory'
-import type { AgentExpressiveState, ArenaDisplayMode, DisplayBubble } from './spectatorModel'
+import { placeSpeechBubble } from './spectatorModel'
+import type { AgentExpressiveState, ArenaDisplayMode, BubbleRect, DisplayBubble } from './spectatorModel'
 
 export interface ArenaOverlayLayerProps {
   readonly renderer: ArenaRenderer | null
   readonly arenaMode: ArenaDisplayMode
+  readonly layoutId: PresentationLayoutId
   readonly viewMode: ArenaViewMode
   readonly snapshot: Snapshot | null
   readonly selectedAgentId: AgentId | null
@@ -54,6 +57,7 @@ function sameCameraState(a: CameraState | null, b: CameraState | null): boolean 
 export const ArenaOverlayLayer = memo(function ArenaOverlayLayer({
   renderer,
   arenaMode,
+  layoutId,
   viewMode,
   snapshot,
   selectedAgentId,
@@ -128,15 +132,27 @@ export const ArenaOverlayLayer = memo(function ArenaOverlayLayer({
   const h = Math.max(1, camera.viewportHeight)
   const agentMap = new Map(snapshot.agents.map((a) => [a.id, a]))
   const colorById = new Map(expressiveStates.map((e) => [e.agentId, e.color]))
+  const inset = layoutId === 'standard' ? 8 : layoutId === 'cinematic' ? Math.max(48, h * 0.09 + 8) : 96
+  const placed: (BubbleRect & { bubble: DisplayBubble })[] = []
+  if (showGameLayer && showBubbles) {
+    for (const bubble of displayBubbles) {
+      const point = project(bubble.x, bubble.y, camera, scale)
+      const rect = placeSpeechBubble(
+        { ...point, radius: Math.max(8, bubble.radius * scale * camera.zoom) },
+        { width: w, height: h, inset },
+        placed,
+      )
+      if (rect) placed.push({ ...rect, bubble })
+    }
+  }
 
   return (
     <div
       className="tv-overlay-layer"
       data-motion={reducedMotion ? 'reduced' : 'full'}
       data-high-contrast={highContrastLabels ? 'true' : 'false'}
-      aria-hidden="true"
     >
-      <svg className="tv-overlay-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
+      <svg aria-hidden="true" className="tv-overlay-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         <defs>
           <marker
             id="tv-arrow-plan"
@@ -321,22 +337,21 @@ export const ArenaOverlayLayer = memo(function ArenaOverlayLayer({
       </svg>
 
       {/* Game view: meaningful, non-overlapping HTML speech bubbles */}
-      {showGameLayer && showBubbles && displayBubbles.map((bubble, idx) => {
-        const p = project(bubble.x, bubble.y, camera, scale)
-        const r = Math.max(8, bubble.radius * scale * camera.zoom)
-        const clampedX = Math.max(88, Math.min(w - 88, p.x))
-        const top = Math.max(8, p.y - r - 66 - (idx % 2) * 4)
+      {placed.map(({ bubble, left, top, width, height }) => {
         return (
           <div
             key={bubble.id}
             className={`tv-speech-bubble tv-speech-bubble--${bubble.tone}`}
             style={{
-              transform: `translate3d(${Math.round(clampedX)}px, ${Math.round(top)}px, 0) translate(-50%, -100%)`,
+              width,
+              maxHeight: height,
+              transform: `translate3d(${left}px, ${top}px, 0)`,
             }}
           >
             <span className="tv-speech-bubble__head">
-              <span className="tv-speech-bubble__glyph">{bubble.glyph}</span>
-              <span className="tv-speech-bubble__speaker" style={{ color: highContrastLabels ? '#fff' : bubble.speakerColor }}>
+              <span aria-hidden="true" className="tv-speech-bubble__glyph">{bubble.glyph}</span>
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: bubble.speakerColor }} />
+              <span className="truncate">
                 {bubble.speakerName}
               </span>
               {bubble.recipientName && (
