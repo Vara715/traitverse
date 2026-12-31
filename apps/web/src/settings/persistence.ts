@@ -1,3 +1,4 @@
+import { persistAudioPreferences } from '../audio/audioStore'
 import { getStorage } from '../storage/index'
 import { DEFAULT_UI_SETTINGS, useUiSettings, type UiSettings } from './settingsStore'
 
@@ -18,6 +19,7 @@ export function decodeDisplayPreferences(raw: unknown): UiSettings | null {
 }
 
 export function persistDisplayPreferences() {
+  const stopAudio = persistAudioPreferences()
   const storage = getStorage()
   let changed = false
   let disposed = false
@@ -39,5 +41,5 @@ export function persistDisplayPreferences() {
       hydrating = false
     }
   })
-  return () => { disposed = true; unsubscribe() }
+  return () => { disposed = true; unsubscribe(); stopAudio() }
 }

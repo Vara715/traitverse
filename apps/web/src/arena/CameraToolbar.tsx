@@ -2,6 +2,9 @@ import { memo } from 'react'
 import type { ArenaViewMode, CameraState, RenderStats } from '@traitverse/renderer/index'
 import { LAYOUT_ORDER, getLayoutSpec } from '@traitverse/renderer/capture/index'
 import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
+import { CAMERA_DIRECTOR_OPTIONS } from './cameraDirector'
+import type { CameraDirectorMode } from './cameraDirector'
+import type { ArenaDisplayMode } from './spectatorModel'
 
 export interface CameraToolbarProps {
   readonly camera: CameraState | null
@@ -13,12 +16,18 @@ export interface CameraToolbarProps {
   readonly showTrails: boolean
   readonly showFov?: boolean | undefined
   readonly showGrid: boolean
+  readonly showPaths?: boolean | undefined
+  readonly showConflicts?: boolean | undefined
+  readonly showRelationships?: boolean | undefined
+  readonly arenaMode?: ArenaDisplayMode | undefined
+  readonly directorMode?: CameraDirectorMode | undefined
   readonly viewMode: ArenaViewMode
   readonly layoutId?: PresentationLayoutId | undefined
   readonly captureOpen?: boolean | undefined
   readonly isRecording?: boolean | undefined
   readonly settingsOpen: boolean
   readonly liveToolsOpen: boolean
+  readonly onDirectorModeChange?: ((mode: CameraDirectorMode) => void) | undefined
   readonly onViewModeChange: (mode: ArenaViewMode) => void
   readonly onLayoutChange?: ((layoutId: PresentationLayoutId) => void) | undefined
   readonly onToggleCapture?: (() => void) | undefined
@@ -34,6 +43,9 @@ export interface CameraToolbarProps {
   readonly onToggleTrails: () => void
   readonly onToggleFov?: (() => void) | undefined
   readonly onToggleGrid: () => void
+  readonly onTogglePaths?: (() => void) | undefined
+  readonly onToggleConflicts?: (() => void) | undefined
+  readonly onToggleRelationships?: (() => void) | undefined
 }
 
 export const CameraToolbar = memo(function CameraToolbar({
@@ -46,12 +58,18 @@ export const CameraToolbar = memo(function CameraToolbar({
   showTrails,
   showFov = false,
   showGrid,
+  showPaths = false,
+  showConflicts = false,
+  showRelationships = false,
+  arenaMode = 'game',
+  directorMode = 'free',
   viewMode,
   layoutId = 'standard',
   captureOpen = false,
   isRecording = false,
   settingsOpen,
   liveToolsOpen,
+  onDirectorModeChange,
   onViewModeChange,
   onLayoutChange,
   onToggleCapture,
@@ -67,6 +85,9 @@ export const CameraToolbar = memo(function CameraToolbar({
   onToggleTrails,
   onToggleFov,
   onToggleGrid,
+  onTogglePaths,
+  onToggleConflicts,
+  onToggleRelationships,
 }: CameraToolbarProps) {
   const zoomPct = camera ? Math.round(camera.zoom * 100) : 100
   const positionBadge = stats?.positionSource === 'interpolated'
@@ -137,6 +158,24 @@ export const CameraToolbar = memo(function CameraToolbar({
         >
           Follow
         </button>
+
+        {onDirectorModeChange && (
+          <label className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-700">
+            <span className="text-stone-500">Cam</span>
+            <select
+              aria-label="Cinematic camera mode"
+              value={directorMode}
+              onChange={(event) => onDirectorModeChange(event.target.value as CameraDirectorMode)}
+              className="bg-transparent py-0.5 font-semibold text-stone-900 focus-visible:outline-2 focus-visible:outline-teal-700"
+            >
+              {CAMERA_DIRECTOR_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id} title={opt.description} disabled={opt.id === 'follow' && !hasSelectedAgent}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -319,6 +358,54 @@ export const CameraToolbar = memo(function CameraToolbar({
         >
           Grid
         </button>
+
+        {arenaMode === 'analysis' && onTogglePaths && (
+          <button
+            type="button"
+            aria-pressed={showPaths}
+            onClick={onTogglePaths}
+            title="Toggle committed paths and planned target vectors"
+            className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              showPaths
+                ? 'border-indigo-700 bg-indigo-700 text-white'
+                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            Paths
+          </button>
+        )}
+
+        {arenaMode === 'analysis' && onToggleConflicts && (
+          <button
+            type="button"
+            aria-pressed={showConflicts}
+            onClick={onToggleConflicts}
+            title="Toggle conflict hotspot markers"
+            className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              showConflicts
+                ? 'border-rose-700 bg-rose-700 text-white'
+                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            Conflicts
+          </button>
+        )}
+
+        {arenaMode === 'analysis' && onToggleRelationships && (
+          <button
+            type="button"
+            aria-pressed={showRelationships}
+            onClick={onToggleRelationships}
+            title="Toggle live directional relationship arrows"
+            className={`rounded-md border px-2 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+              showRelationships
+                ? 'border-emerald-800 bg-emerald-800 text-white'
+                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            Links
+          </button>
+        )}
 
         <span
           className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600"

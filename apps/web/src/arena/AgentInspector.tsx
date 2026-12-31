@@ -3,6 +3,8 @@ import type { AgentLearningSnapshot } from '@traitverse/core/learning/types'
 import type { PlanningDecision } from '@traitverse/core/planning/decision'
 import type { ArenaViewMode } from '@traitverse/renderer/index'
 import { formatSimTime } from '../app/courseCatalog'
+import { deriveDecisionBreakdown } from './analysisModel'
+import type { DirectionalRelationshipRow } from './analysisModel'
 import { formatSubjectLabel } from './deriveViewModel'
 import type { AgentCapabilityProfile, SelectedAgentView } from './deriveViewModel'
 
@@ -12,6 +14,7 @@ export interface AgentInspectorProps {
   readonly actionNames: ReadonlyMap<string, string>
   readonly learningSnapshot?: AgentLearningSnapshot | null | undefined
   readonly planningDecision?: PlanningDecision | null | undefined
+  readonly directionalEdges?: readonly DirectionalRelationshipRow[] | undefined
   readonly viewMode?: ArenaViewMode
   readonly onClearSelection: () => void
   readonly onCenterOnAgent: () => void
@@ -49,6 +52,7 @@ export function AgentInspector({
   actionNames,
   learningSnapshot = null,
   planningDecision = null,
+  directionalEdges,
   viewMode = 'spectator',
   onClearSelection,
   onCenterOnAgent,
@@ -67,6 +71,7 @@ export function AgentInspector({
   }
 
   const decision = agent.lastDecision
+  const breakdown = deriveDecisionBreakdown(decision, actionNames)
   const statusLabel =
     agent.result.status === 'finished'
       ? `Finished at t=${agent.result.finishTick} (${formatSimTime(agent.result.finishTick)})`
@@ -451,12 +456,24 @@ export function AgentInspector({
 
               {feasibleAlts.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                    Feasible alternatives
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                      Feasible alternatives
+                    </p>
+                    {breakdown?.margin !== null && breakdown?.margin !== undefined && (
+                      <span className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                        breakdown.isCloseConflict
+                          ? 'border-amber-300 bg-amber-50 text-amber-900'
+                          : 'border-stone-200 bg-stone-50 text-stone-600'
+                      }`}>
+                        {breakdown.isCloseConflict ? 'Close margin · ' : 'Margin '}Δu={breakdown.margin.toFixed(3)}
+                      </span>
+                    )}
+                  </div>
                   {feasibleAlts.map((alt) => {
                     const isChosen = alt.actionId === decision.selected
                     const factorEntries = new Map<string, number>(Object.entries(alt.factors))
+                    const altBreakdown = breakdown?.alternatives.find((item) => item.actionId === alt.actionId)
                     return (
                       <div
                         key={alt.actionId}
@@ -473,19 +490,38 @@ export function AgentInspector({
                             u={alt.utility.toFixed(3)}
                           </span>
                         </div>
-                        <dl className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 text-[10px]">
-                          {FACTOR_LABELS.map(([key, label]) => {
-                            const val = factorEntries.get(key)
-                            return (
-                              <div key={key} className="flex justify-between gap-1">
-                                <dt className="text-stone-500">{label}</dt>
-                                <dd className="font-mono text-stone-800 tabular-nums">
-                                  {val !== undefined ? (val >= 0 ? `+${val.toFixed(2)}` : val.toFixed(2)) : '—'}
+                        {altBreakdown ? (
+                          <dl className="mt-1.5 flex flex-col gap-1 text-[10px]">
+                            {altBreakdown.bars.map((bar) => (
+                              <div key={bar.key} className="grid grid-cols-[5.5rem_1fr_3rem] items-center gap-1.5">
+                                <dt className="truncate text-stone-600">{bar.label}</dt>
+                                <div className="tv-factor-track" aria-hidden="true">
+                                  <span
+                                    className={`tv-factor-fill tv-factor-fill--${bar.direction}`}
+                                    style={{ width: `${Math.round(bar.normalizedMagnitude * 50)}%` }}
+                                  />
+                                </div>
+                                <dd className="text-right font-mono text-stone-800 tabular-nums">
+                                  {bar.value >= 0 ? `+${bar.value.toFixed(2)}` : bar.value.toFixed(2)}
                                 </dd>
                               </div>
-                            )
-                          })}
-                        </dl>
+                            ))}
+                          </dl>
+                        ) : (
+                          <dl className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 text-[10px]">
+                            {FACTOR_LABELS.map(([key, label]) => {
+                              const val = factorEntries.get(key)
+                              return (
+                                <div key={key} className="flex justify-between gap-1">
+                                  <dt className="text-stone-500">{label}</dt>
+                                  <dd className="font-mono text-stone-800 tabular-nums">
+                                    {val !== undefined ? (val >= 0 ? `+${val.toFixed(2)}` : val.toFixed(2)) : '—'}
+                                  </dd>
+                                </div>
+                              )
+                            })}
+                          </dl>
+                        )}
                       </div>
                     )
                   })}
@@ -636,6 +672,21 @@ export function AgentInspector({
               )
             })}
           </ul>
+          {directionalEdges && directionalEdges.length > 0 && (
+            <div className="mt-2 border-t border-stone-200 pt-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-teal-900">
+                Directional telemetry edges (outgoing{viewMode === 'knowledge' ? ' only' : ' & incoming'})
+              </p>
+              <ul className="mt-1 flex flex-col gap-1">
+                {directionalEdges.map((edge) => (
+                  <li key={edge.key} className="rounded border border-stone-200 bg-stone-50 px-2 py-1 font-mono text-[10px] text-stone-700 tabular-nums">
+                    <span className="font-sans font-semibold text-stone-900">{edge.fromName} → {edge.toName}</span>
+                    {' · '}trust {edge.trust.toFixed(2)} · rivalry {edge.rivalry.toFixed(2)} · fam {edge.familiarity.toFixed(2)} · +{edge.positiveCount}/−{edge.negativeCount}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <section aria-label="Learning evidence and planner" className="rounded-xl border border-teal-200 bg-teal-50/40 p-3">

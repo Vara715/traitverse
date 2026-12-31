@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent } from 'react'
+import {
+  DEFAULT_WORLD_PADDING_PX,
+  DEFAULT_WORLD_SCALE,
+  defaultCameraBounds,
+} from '@traitverse/renderer/index'
 import type {
   ArenaRenderer,
   ArenaViewMode,
@@ -9,8 +14,18 @@ import type {
   RenderStats,
   WorldPoint,
 } from '@traitverse/renderer/index'
+import { smoothCameraView } from '@traitverse/renderer/capture/index'
 import type { PresentationLayoutId } from '@traitverse/renderer/capture/index'
 import type { AgentId, Configuration } from '@traitverse/schema/index'
+import '../styles/spectator.css'
+import {
+  createAudioCueCursor,
+  createAudioEngine,
+  deriveAudioCues,
+  isAudioEffectivelySilent,
+  resetAudioCueCursor,
+  useAudioPreferences,
+} from '../audio/index'
 import { buildRendererMetadata, formatSimTime } from '../app/courseCatalog'
 import {
   CapturePanel,
@@ -40,14 +55,43 @@ import { getStorage } from '../storage/index'
 import { createTelemetrySimulationClient } from '../worker/index'
 import type { SimulationTelemetry, SpeedMultiplier, TelemetrySimulationHandle } from '../worker/index'
 import { AgentInspector } from './AgentInspector'
+import { AnalysisPanel } from './AnalysisPanel'
 import { ArenaCanvas } from './ArenaCanvas'
+import { ArenaOverlayLayer } from './ArenaOverlayLayer'
+import { AudioQuickControl } from './AudioQuickControl'
 import { CameraToolbar } from './CameraToolbar'
 import { ConfirmRestartDialog } from './ConfirmRestartDialog'
 import { EventFeedPanel } from './EventFeedPanel'
+import { EventNotifications } from './EventNotifications'
+import { GameHud } from './GameHud'
 import { LiveWorldTools } from './LiveWorldTools'
 import { PlaybackBar } from './PlaybackBar'
 import { RankingPanel } from './RankingPanel'
 import { SocialFeedPanel } from './SocialFeedPanel'
+import { VictoryOverlay } from './VictoryOverlay'
+import { WorldObjectIcon } from './WorldObjectIcon'
+import {
+  deriveConflicts,
+  deriveDirectionalRelationships,
+  deriveLearningOverview,
+  derivePlannedTargetVectors,
+} from './analysisModel'
+import {
+  computeDirectorCameraTarget,
+  createCameraDirectorState,
+} from './cameraDirector'
+import type { CameraDirectorMode } from './cameraDirector'
+import { clearPathHistory, createPathHistory, recordSnapshotPaths } from './pathHistory'
+import {
+  createNotificationTracker,
+  deriveAgentExpressiveStates,
+  deriveRunProgress,
+  deriveWorldObjectSummary,
+  extractNewNotifications,
+  mergeNotifications,
+  selectDisplayBubbles,
+} from './spectatorModel'
+import type { ArenaDisplayMode, ObjectKindKey, SpectatorNotification } from './spectatorModel'
 import {
   buildConfigIndexes,
   computePlaybackAvailability,
@@ -58,11 +102,12 @@ import {
 } from './deriveViewModel'
 import type { EventFeedFilters } from './deriveViewModel'
 
-type DockTab = 'ranking' | 'inspector' | 'messages' | 'events' | 'results'
+type DockTab = 'ranking' | 'inspector' | 'analysis' | 'messages' | 'events' | 'results'
 
 const DOCK_TABS: readonly { readonly id: DockTab; readonly label: string }[] = [
   { id: 'ranking', label: 'Ranking' },
   { id: 'inspector', label: 'Inspector' },
+  { id: 'analysis', label: 'Analysis' },
   { id: 'messages', label: 'Messages' },
   { id: 'events', label: 'Events' },
   { id: 'results', label: 'Results' },
@@ -132,16 +177,18 @@ const DISABLED_CAPTURE_SOURCE: CaptureFrameSource = {
   getSnapshot: () => EMPTY_CAPTURE_SNAPSHOT,
 }
 
-const LEGEND_ITEMS: readonly { readonly label: string; readonly swatch: string }[] = [
-  { label: 'Wall', swatch: 'bg-slate-700 border-slate-900' },
-  { label: 'Gate (closed)', swatch: 'bg-amber-600 border-amber-900' },
-  { label: 'Switch', swatch: 'bg-violet-600 border-violet-900' },
-  { label: 'Resource', swatch: 'bg-teal-600 border-teal-900 rounded-full' },
-  { label: 'Puzzle', swatch: 'bg-indigo-200 border-indigo-700' },
-  { label: 'Rest', swatch: 'bg-sky-200 border-sky-700' },
-  { label: 'Checkpoint', swatch: 'bg-teal-100 border-teal-700 border-dashed' },
-  { label: 'Goal', swatch: 'bg-emerald-200 border-emerald-700' },
+const LEGEND_ITEMS: readonly { readonly kind: ObjectKindKey; readonly label: string }[] = [
+  { kind: 'wall', label: 'Wall' },
+  { kind: 'gate', label: 'Gate (closed)' },
+  { kind: 'switch', label: 'Switch' },
+  { kind: 'resource', label: 'Resource' },
+  { kind: 'puzzle', label: 'Puzzle' },
+  { kind: 'rest', label: 'Rest' },
+  { kind: 'checkpoint', label: 'Checkpoint' },
+  { kind: 'goal', label: 'Goal' },
 ] as const
+
+const TOAST_AUTO_DISMISS_MS = 6500
 
 export interface ArenaWorkspaceProps {
   readonly config: Configuration
@@ -202,14 +249,56 @@ export function ArenaWorkspace({
   // Telemetry and simulation frames arrive on independent ports.
   const telemetry = latestTelemetry && latestTelemetry.runId === state.runId ? latestTelemetry : null
   const rendererRef = useRef<ArenaRenderer | null>(null)
+  const [rendererSlot] = useState(() => {
+    let current: ArenaRenderer | null = null
+    const listeners = new Set<() => void>()
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      get: () => current,
+      set: (next: ArenaRenderer | null) => {
+        if (current === next) return
+        current = next
+        for (const listener of listeners) listener()
+      },
+    }
+  })
+  const activeRenderer = useSyncExternalStore(rendererSlot.subscribe, rendererSlot.get, rendererSlot.get)
+  const audioEngineRef = useRef<ReturnType<typeof createAudioEngine> | null>(null)
+  const audioSilent = useAudioPreferences(isAudioEffectivelySilent)
+  const audioCursorRef = useRef(createAudioCueCursor())
+  const notificationTrackerRef = useRef(createNotificationTracker())
+  const directorStateRef = useRef(createCameraDirectorState())
+  const [pathHistory] = useState(() => createPathHistory())
   const mountedRef = useRef(true)
   const replayRequestIdRef = useRef(0)
   useEffect(() => {
     mountedRef.current = true
+    const engine = createAudioEngine({
+      basePath: import.meta.env.BASE_URL,
+      getPreferences: () => useAudioPreferences.getState(),
+    })
+    audioEngineRef.current = engine
+    engine.syncPreferences()
+    const unsubAudio = useAudioPreferences.subscribe(engine.syncPreferences)
     return () => {
       mountedRef.current = false
+      unsubAudio()
+      audioEngineRef.current = null
+      engine.dispose()
     }
   }, [])
+  const [arenaMode, setArenaMode] = useState<ArenaDisplayMode>('game')
+  const [directorMode, setDirectorMode] = useState<CameraDirectorMode>('free')
+  const [showPaths, setShowPaths] = useState(true)
+  const [showConflicts, setShowConflicts] = useState(true)
+  const [showRelationships, setShowRelationships] = useState(true)
+  const [notifications, setNotifications] = useState<readonly SpectatorNotification[]>([])
+  const [dismissedVictoryRunId, setDismissedVictoryRunId] = useState<string | null>(null)
   const [showBubbles, setShowBubbles] = useState(true)
   const [showFov, setShowFov] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -225,9 +314,8 @@ export function ArenaWorkspace({
   })
   const [camera, setCamera] = useState<CameraState | null>(null)
   const [renderStats, setRenderStats] = useState<RenderStats | null>(null)
-  const [followSelected, setFollowSelected] = useState(false)
+  const followSelected = directorMode === 'follow'
   const lastCameraRef = useRef<CameraState | null>(null)
-  const lastFollowSelectedRef = useRef(false)
   const lastRenderStatsRef = useRef<RenderStats | null>(null)
   const showLabels = useUiSettings((store) => store.showLabels)
   const showTrails = useUiSettings((store) => store.showTrails)
@@ -382,6 +470,97 @@ export function ArenaWorkspace({
     }))
   }, [telemetry])
   const activeBubbles = isShowingReplay ? EMPTY_DIALOGUE_BUBBLES : dialogueBubbles
+  const activeConfig = replayConfig ?? config
+  const expressiveStates = useMemo(
+    () => deriveAgentExpressiveStates({
+      snapshot: canvasSnapshot,
+      config: activeConfig,
+      actionNames: activeIndexes.actionNames,
+      telemetry: isShowingReplay ? null : telemetry,
+      events: isShowingReplay ? [] : state.events,
+      viewMode,
+      selectedAgentId,
+    }),
+    [canvasSnapshot, activeConfig, activeIndexes.actionNames, isShowingReplay, telemetry, state.events, viewMode, selectedAgentId],
+  )
+  const worldObjectSummary = useMemo(
+    () => deriveWorldObjectSummary(canvasSnapshot, activeConfig, viewMode, selectedAgentId),
+    [canvasSnapshot, activeConfig, viewMode, selectedAgentId],
+  )
+  const runProgress = useMemo(
+    () => deriveRunProgress({
+      tick: state.tick,
+      tickLimit: config.scenario.tickLimit,
+      finishedCount: summary.finishedCount,
+      dnfCount: summary.dnfCount,
+      activeCount: summary.activeCount,
+      totalAgents: summary.totalAgents,
+      events: state.events,
+      config,
+    }),
+    [state.tick, config, summary.finishedCount, summary.dnfCount, summary.activeCount, summary.totalAgents, state.events],
+  )
+  const displayBubbles = useMemo(
+    () => arenaMode === 'game' && showBubbles && !isShowingReplay
+      ? selectDisplayBubbles({
+          bubbles: activeBubbles,
+          snapshot: canvasSnapshot,
+          config: activeConfig,
+          viewMode,
+          selectedAgentId,
+        })
+      : [],
+    [arenaMode, showBubbles, isShowingReplay, activeBubbles, canvasSnapshot, activeConfig, viewMode, selectedAgentId],
+  )
+  const needsAnalysisData = arenaMode === 'analysis' || shownTab === 'analysis'
+  const analysisConflicts = useMemo(
+    () => needsAnalysisData
+      ? deriveConflicts({
+          snapshot: canvasSnapshot,
+          telemetry: isShowingReplay ? null : telemetry,
+          config: activeConfig,
+          actionNames: activeIndexes.actionNames,
+          viewMode,
+          selectedAgentId,
+        })
+      : [],
+    [needsAnalysisData, canvasSnapshot, isShowingReplay, telemetry, activeConfig, activeIndexes.actionNames, viewMode, selectedAgentId],
+  )
+  const directionalRelationships = useMemo(
+    () => needsAnalysisData
+      ? deriveDirectionalRelationships({
+          telemetry: isShowingReplay ? null : telemetry,
+          config: activeConfig,
+          viewMode,
+          selectedAgentId,
+        })
+      : [],
+    [needsAnalysisData, isShowingReplay, telemetry, activeConfig, viewMode, selectedAgentId],
+  )
+  const learningOverview = useMemo(
+    () => shownTab === 'analysis'
+      ? deriveLearningOverview({
+          telemetry: isShowingReplay ? null : telemetry,
+          config: activeConfig,
+          viewMode,
+          selectedAgentId,
+        })
+      : [],
+    [shownTab, isShowingReplay, telemetry, activeConfig, viewMode, selectedAgentId],
+  )
+  const plannedTargets = useMemo(
+    () => arenaMode === 'analysis' && showPaths
+      ? derivePlannedTargetVectors({
+          snapshot: canvasSnapshot,
+          telemetry: isShowingReplay ? null : telemetry,
+          config: activeConfig,
+          actionNames: activeIndexes.actionNames,
+          viewMode,
+          selectedAgentId,
+        })
+      : [],
+    [arenaMode, showPaths, canvasSnapshot, isShowingReplay, telemetry, activeConfig, activeIndexes.actionNames, viewMode, selectedAgentId],
+  )
   const actionOverlay = useMemo(
     () => layoutId === 'standard' || (viewMode === 'knowledge' && !canvasSnapshot?.agents.some(agent => agent.id === selectedAgentId))
       ? null : deriveActionOverlay(canvasSnapshot, activeMetadata, selectedAgentId, activeIndexes.actionNames),
@@ -492,6 +671,19 @@ export function ArenaWorkspace({
   const selectedPlanning = selectedAgentId && telemetry
     ? (telemetry.planningByAgent[selectedAgentId] ?? null)
     : null
+  const selectedDirectionalEdges = useMemo(() => {
+    if (shownTab !== 'inspector' || !selectedAgentId || isShowingReplay || !telemetry) return undefined
+    const edges = deriveDirectionalRelationships({
+      telemetry,
+      config: activeConfig,
+      viewMode,
+      selectedAgentId,
+    })
+    return edges.filter((edge) =>
+      viewMode === 'knowledge'
+        ? edge.from === selectedAgentId
+        : edge.from === selectedAgentId || edge.to === selectedAgentId)
+  }, [shownTab, selectedAgentId, isShowingReplay, telemetry, activeConfig, viewMode])
 
   const handleSaveReplay = useCallback(async () => {
     if (!client) return
@@ -556,12 +748,8 @@ export function ArenaWorkspace({
 
   const handleRendererReady = useCallback((renderer: ArenaRenderer | null) => {
     rendererRef.current = renderer
-  }, [])
-
-  const setFollowState = useCallback((next: boolean) => {
-    lastFollowSelectedRef.current = next
-    setFollowSelected(next)
-  }, [])
+    rendererSlot.set(renderer)
+  }, [rendererSlot])
 
   const handlePreviewChange = useCallback((next: PlacementPreview | null) => {
     setPlacementPreview((previous) => (samePlacementPreview(previous, next) ? previous : next))
@@ -600,10 +788,6 @@ export function ArenaWorkspace({
       lastCameraRef.current = nextCamera
       setCamera(nextCamera)
     }
-    if (lastFollowSelectedRef.current !== nextCamera.followSelected) {
-      lastFollowSelectedRef.current = nextCamera.followSelected
-      setFollowSelected(nextCamera.followSelected)
-    }
   }, [])
 
   const handleStatsChange = useCallback((nextStats: RenderStats) => {
@@ -626,22 +810,35 @@ export function ArenaWorkspace({
   const handleSelectAgentFromCanvas = useCallback((agentId: AgentId | null) => {
     setSelectedAgentId(agentId)
     if (agentId === null) {
-      setFollowState(false)
+      setDirectorMode((mode) => mode === 'follow' ? 'free' : mode)
       return
     }
     if (!summary.ended) {
       setActiveTab('inspector')
     }
-  }, [summary.ended, setFollowState])
+  }, [summary.ended])
 
   const handleSelectAgentFromPanel = useCallback((agentId: AgentId) => {
     setSelectedAgentId(agentId)
   }, [])
 
+  const handleArenaModeChange = useCallback((nextMode: ArenaDisplayMode) => {
+    if (arenaMode === nextMode) return
+    setArenaMode(nextMode)
+    audioEngineRef.current?.play('viewSwitch')
+    if (nextMode === 'analysis') {
+      setDismissedResultsRunId(state.runId)
+      setActiveTab('analysis')
+    } else if (shownTab === 'analysis') {
+      setActiveTab('ranking')
+    }
+  }, [arenaMode, shownTab, state.runId])
+
   const selectDockTab = useCallback((tab: DockTab) => {
+    if (tab === 'analysis') handleArenaModeChange('analysis')
     if (state.runId !== null) setDismissedResultsRunId(state.runId)
     setActiveTab(tab)
-  }, [state.runId])
+  }, [state.runId, handleArenaModeChange])
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const idx = DOCK_TABS.findIndex((tab) => tab.id === shownTab)
@@ -678,11 +875,13 @@ export function ArenaWorkspace({
 
   const handlePause = useCallback(() => {
     if (!client) return
+    audioEngineRef.current?.play('pause')
     void runAction(() => client.pause(), 'Unable to pause simulation.')
   }, [client, runAction])
 
   const handleResume = useCallback(() => {
     if (!client) return
+    audioEngineRef.current?.play('resume')
     void runAction(() => client.resume(), 'Unable to resume simulation.')
   }, [client, runAction])
 
@@ -709,17 +908,222 @@ export function ArenaWorkspace({
     void runAction(() => client.setSpeed(speed), 'Unable to change simulation speed.')
   }, [client, runAction])
 
+  const handleToggleAudio = useCallback(() => {
+    const store = useAudioPreferences.getState()
+    const nextEnabled = !store.enabled
+    store.setEnabled(nextEnabled)
+    if (nextEnabled) {
+      audioEngineRef.current?.unlock()
+      audioEngineRef.current?.play('uiClick', { bypassCooldown: true })
+    }
+  }, [])
+
+  const handleTestAudio = useCallback(() => {
+    audioEngineRef.current?.unlock()
+    audioEngineRef.current?.play('goalCrossed', { bypassCooldown: true })
+  }, [])
+
+  const handleDirectorModeChange = useCallback((nextMode: CameraDirectorMode) => {
+    setDirectorMode(nextMode)
+    if (nextMode === 'overview') {
+      rendererRef.current?.fitToWorld()
+    }
+  }, [])
+
+  const handleManualCameraAction = useCallback(() => {
+    setDirectorMode((prev) => (prev === 'free' ? prev : 'free'))
+  }, [])
+
+  const handleDismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((item) => item.id !== id))
+  }, [])
+
+  const handleTogglePaths = useCallback(() => setShowPaths((prev) => !prev), [])
+  const handleToggleConflicts = useCallback(() => setShowConflicts((prev) => !prev), [])
+  const handleToggleRelationships = useCallback(() => setShowRelationships((prev) => !prev), [])
+
+  // Record bounded committed positions for Analysis path visualization.
+  useEffect(() => {
+    recordSnapshotPaths(pathHistory, canvasSnapshot)
+  }, [pathHistory, canvasSnapshot])
+
+  // Drive optional audio cues strictly from recorded events/telemetry deltas.
+  useEffect(() => {
+    if (isShowingReplay || audioSilent) {
+      if (audioCursorRef.current.runId !== null) resetAudioCueCursor(audioCursorRef.current, null)
+      return
+    }
+    const cues = deriveAudioCues(audioCursorRef.current, {
+      runId: state.runId,
+      events: state.events,
+      snapshot: state.snapshot,
+      telemetry,
+      isIncompleteEnd: summary.isIncomplete,
+    })
+    const engine = audioEngineRef.current
+    if (!engine || cues.length === 0) return
+    for (const cue of cues) {
+      engine.play(cue, { speed: state.speed })
+    }
+  }, [audioSilent, isShowingReplay, state.runId, state.events, state.snapshot, telemetry, summary.isIncomplete, state.speed])
+
+  // Extract bounded, deduplicated, knowledge-safe event notifications.
+  useEffect(() => {
+    if (isShowingReplay) return
+    const incoming = extractNewNotifications(notificationTrackerRef.current, {
+      runId: state.runId,
+      tick: state.tick,
+      events: state.events,
+      telemetry,
+      config,
+      viewMode,
+      selectedAgentId,
+      nowMs: Date.now(),
+    })
+    if (incoming.length === 0) return
+    let active = true
+    queueMicrotask(() => {
+      if (active) setNotifications((prev) => mergeNotifications(prev, incoming))
+    })
+    return () => {
+      active = false
+    }
+  }, [isShowingReplay, state.runId, state.tick, state.events, telemetry, config, viewMode, selectedAgentId])
+
+  // Gently expire old toast notifications without leaving lingering timers.
+  useEffect(() => {
+    if (notifications.length === 0) return
+    const timer = window.setInterval(() => {
+      const cutoff = Date.now() - TOAST_AUTO_DISMISS_MS
+      setNotifications((prev) => {
+        const next = prev.filter((item) => item.kind === 'ended' || item.createdAtMs >= cutoff)
+        return next.length === prev.length ? prev : next
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [notifications.length])
+
+  // Global presentation keyboard shortcuts: V switches Game/Analysis, M toggles mute.
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      if (confirmIntent !== null) return
+      if (event.key === 'v' || event.key === 'V') {
+        event.preventDefault()
+        handleArenaModeChange(arenaMode === 'game' ? 'analysis' : 'game')
+      } else if (event.key === 'm' || event.key === 'M') {
+        event.preventDefault()
+        handleToggleAudio()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [arenaMode, confirmIntent, handleArenaModeChange, handleToggleAudio])
+
+  // Pure presentation Camera Director loop (leader, action, broadcast, follow).
+  const latestDirectorDataRef = useRef({
+    snapshot: canvasSnapshot,
+    telemetry: isShowingReplay ? null : telemetry,
+    metadata: activeMetadata,
+    selectedAgentId,
+    viewMode,
+    reducedMotion,
+  })
+  useEffect(() => {
+    latestDirectorDataRef.current = {
+      snapshot: canvasSnapshot,
+      telemetry: isShowingReplay ? null : telemetry,
+      metadata: activeMetadata,
+      selectedAgentId,
+      viewMode,
+      reducedMotion,
+    }
+  }, [canvasSnapshot, isShowingReplay, telemetry, activeMetadata, selectedAgentId, viewMode, reducedMotion])
+
+  useEffect(() => {
+    // Standard follow uses the renderer's interpolated positions directly.
+    if (directorMode === 'free' || directorMode === 'overview' ||
+        (directorMode === 'follow' && layoutId === 'standard')) return
+    let rafId = 0
+    let cancelled = false
+    let lastMs = 0
+    let lastApplyMs = 0
+    let smoothed: { centerX: number; centerY: number; zoom: number } | null = null
+
+    const step = (nowMs: number) => {
+      rafId = 0
+      if (cancelled) return
+      const renderer = rendererRef.current
+      const data = latestDirectorDataRef.current
+      if (renderer && data.snapshot) {
+        const cam = renderer.getCameraState()
+        const bounds = defaultCameraBounds(
+          data.metadata.worldWidth,
+          data.metadata.worldHeight,
+          DEFAULT_WORLD_SCALE,
+          DEFAULT_WORLD_PADDING_PX,
+        )
+        const target = computeDirectorCameraTarget({
+          mode: directorMode,
+          directorState: directorStateRef.current,
+          snapshot: data.snapshot,
+          telemetry: data.telemetry,
+          bounds,
+          viewportWidth: cam.viewportWidth,
+          viewportHeight: cam.viewportHeight,
+          selectedAgentId: data.selectedAgentId,
+          viewMode: data.viewMode,
+          nowMs,
+        })
+        if (target) {
+          const dt = lastMs > 0 ? Math.min(200, Math.max(0, nowMs - lastMs)) : 0
+          lastMs = nowMs
+          smoothed = smoothCameraView(smoothed, target.view, dt, data.reducedMotion)
+          if (nowMs - lastApplyMs >= 48 || data.reducedMotion) {
+            lastApplyMs = nowMs
+            if (Math.abs(smoothed.zoom - cam.zoom) > 0.008) {
+              renderer.setZoom(smoothed.zoom)
+            }
+            if (
+              Math.abs(smoothed.centerX - cam.centerX) > 1.2 ||
+              Math.abs(smoothed.centerY - cam.centerY) > 1.2
+            ) {
+              renderer.centerOnWorld(
+                smoothed.centerX / DEFAULT_WORLD_SCALE,
+                smoothed.centerY / DEFAULT_WORLD_SCALE,
+              )
+            }
+          }
+        }
+      }
+      rafId = requestAnimationFrame(step)
+    }
+
+    rafId = requestAnimationFrame(step)
+    return () => {
+      cancelled = true
+      if (rafId !== 0) cancelAnimationFrame(rafId)
+    }
+  }, [directorMode, layoutId])
+
   const performRestart = useCallback(() => {
     if (!client) return
     setConfirmIntent(null)
     setSelectedAgentId(null)
-    setFollowState(false)
+    setDirectorMode('free')
     setActiveTab('ranking')
     setDismissedResultsRunId(null)
+    setDismissedVictoryRunId(null)
+    setNotifications([])
+    resetAudioCueCursor(audioCursorRef.current, null)
+    clearPathHistory(pathHistory, null)
     void runAction(async () => {
       await client.reset()
     }, 'Unable to restart simulation.')
-  }, [client, runAction, setFollowState])
+  }, [client, runAction, pathHistory])
 
   const handleRequestRestart = useCallback(() => {
     if (availability.hasActiveProgress) {
@@ -753,6 +1157,7 @@ export function ArenaWorkspace({
 
   const handleCenterSelected = useCallback(() => {
     if (!selectedAgentId) return
+    setDirectorMode((mode) => mode === 'follow' ? mode : 'free')
     setAutoFrameNonce((n) => n + 1)
     rendererRef.current?.centerOnAgent(selectedAgentId)
   }, [selectedAgentId])
@@ -769,27 +1174,25 @@ export function ArenaWorkspace({
   const handleToggleSettings = useCallback(() => setSettingsOpen((prev) => !prev), [])
 
   const handleFitCamera = useCallback(() => {
+    setDirectorMode('free')
     setPauseAutoFrameNonce((n) => n + 1)
     rendererRef.current?.fitToWorld()
   }, [])
 
   const handleZoomIn = useCallback(() => {
+    setDirectorMode('free')
     setPauseAutoFrameNonce((n) => n + 1)
     rendererRef.current?.zoomBy(1.2)
   }, [])
 
   const handleZoomOut = useCallback(() => {
+    setDirectorMode('free')
     setPauseAutoFrameNonce((n) => n + 1)
     rendererRef.current?.zoomBy(1 / 1.2)
   }, [])
 
   const handleToggleFollow = useCallback(() => {
-    setFollowSelected((prev) => {
-      const next = !prev
-      lastFollowSelectedRef.current = next
-      return next
-    })
-    setAutoFrameNonce((n) => n + 1)
+    setDirectorMode((mode) => mode === 'follow' ? 'free' : 'follow')
   }, [])
 
   const handleToggleLabels = useCallback(() => setSetting('showLabels', !showLabels), [setSetting, showLabels])
@@ -800,8 +1203,8 @@ export function ArenaWorkspace({
 
   const handleClearSelectedAgent = useCallback(() => {
     setSelectedAgentId(null)
-    setFollowState(false)
-  }, [setFollowState])
+    setDirectorMode((mode) => mode === 'follow' ? 'free' : mode)
+  }, [])
 
   const handleInspectAgentFromFeed = useCallback((agentId: AgentId) => {
     setSelectedAgentId(agentId)
@@ -816,7 +1219,20 @@ export function ArenaWorkspace({
   const latestNonLagError = nonLagErrors.at(-1) ?? null
 
   return (
-    <div data-motion={reducedMotion ? 'reduced' : 'full'} className="game-arena mx-auto flex min-h-screen max-w-[1480px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
+    <div
+      data-motion={reducedMotion ? 'reduced' : 'full'}
+      data-arena-mode={arenaMode}
+      className="game-arena mx-auto flex min-h-screen max-w-[1480px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5"
+    >
+      <EventNotifications
+        notifications={isShowingReplay ? [] : viewMode === 'knowledge'
+          ? notifications.filter(item => item.agentId === null || item.agentId === selectedAgentId)
+          : notifications}
+        reducedMotion={reducedMotion}
+        onDismiss={handleDismissNotification}
+        onInspectAgent={handleInspectAgentFromFeed}
+      />
+
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-300 pb-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-lg font-bold tracking-tight text-stone-900">Traitverse</span>
@@ -829,6 +1245,30 @@ export function ArenaWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="tv-mode-switch" role="group" aria-label="Arena presentation view">
+            <button
+              type="button"
+              aria-pressed={arenaMode === 'game'}
+              aria-keyshortcuts="V"
+              onClick={() => handleArenaModeChange('game')}
+              title="Switch to expressive Game view (V)"
+            >
+              Game
+            </button>
+            <button
+              type="button"
+              aria-pressed={arenaMode === 'analysis'}
+              aria-keyshortcuts="V"
+              onClick={() => handleArenaModeChange('analysis')}
+              title="Switch to technical Analysis view (V)"
+            >
+              Analysis
+            </button>
+          </div>
+          <AudioQuickControl
+            onToggleEnabled={handleToggleAudio}
+            onTestChime={handleTestAudio}
+          />
           <span className="rounded-md border border-stone-200 bg-white px-2.5 py-1 font-mono text-[11px] text-stone-600 tabular-nums">
             Seed {config.seed}
           </span>
@@ -965,11 +1405,28 @@ export function ArenaWorkspace({
         </div>
       )}
 
+      {summary.ended && arenaMode === 'game' && state.runId && dismissedVictoryRunId !== state.runId && (
+        <VictoryOverlay
+          summary={summary}
+          telemetry={finalTelemetry}
+          config={config}
+          reducedMotion={reducedMotion}
+          onSelectAgent={handleInspectAgentFromFeed}
+          onSwitchToAnalysis={() => handleArenaModeChange('analysis')}
+          onSaveReplay={() => void handleSaveReplay()}
+          onRestart={handleRequestRestart}
+          onRematch={onRematchWithSeed ? () => onRematchWithSeed((config.seed + 1) >>> 0) : undefined}
+          onDismiss={() => setDismissedVictoryRunId(state.runId)}
+        />
+      )}
+
       {summary.ended && state.runId && (
         <RunAwards key={state.runId} summary={summary} telemetry={finalTelemetry} />
       )}
 
-      <div className="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
+      <div className={`grid flex-1 grid-cols-1 gap-4 ${
+        arenaMode === 'analysis' ? 'xl:grid-cols-[minmax(0,1fr)_440px]' : 'xl:grid-cols-[minmax(0,1fr)_370px]'
+      }`}>
         <section
           aria-label="Obstacle course arena"
           className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-xs"
@@ -984,12 +1441,18 @@ export function ArenaWorkspace({
             showTrails={showTrails}
             showFov={showFov}
             showGrid={showGrid}
+            showPaths={showPaths}
+            showConflicts={showConflicts}
+            showRelationships={showRelationships}
+            arenaMode={arenaMode}
+            directorMode={directorMode}
             viewMode={viewMode}
             layoutId={layoutId}
             captureOpen={captureOpen}
             isRecording={capture.isRecording}
             settingsOpen={settingsOpen}
             liveToolsOpen={liveToolsOpen}
+            onDirectorModeChange={handleDirectorModeChange}
             onViewModeChange={setViewMode}
             onLayoutChange={handleLayoutChange}
             onToggleCapture={handleToggleCapture}
@@ -1005,6 +1468,9 @@ export function ArenaWorkspace({
             onToggleTrails={handleToggleTrails}
             onToggleFov={handleToggleFov}
             onToggleGrid={handleToggleGrid}
+            onTogglePaths={handleTogglePaths}
+            onToggleConflicts={handleToggleConflicts}
+            onToggleRelationships={handleToggleRelationships}
           />
 
           {(captureOpen || capture.isBusy) && (
@@ -1042,7 +1508,7 @@ export function ArenaWorkspace({
 
           {settingsOpen && (
             <div id="arena-settings-panel" className="border-b border-stone-200 bg-white p-3">
-              <SettingsPanel compact />
+              <SettingsPanel compact onTestSound={handleTestAudio} />
             </div>
           )}
 
@@ -1064,7 +1530,18 @@ export function ArenaWorkspace({
             </div>
           )}
 
-          {!isShowingReplay && layoutId === 'standard' && (
+          {!isShowingReplay && layoutId === 'standard' && arenaMode === 'game' && (
+            <GameHud
+              progress={runProgress}
+              characters={expressiveStates}
+              objects={worldObjectSummary}
+              selectedAgentId={selectedAgentId}
+              knowledgeMode={viewMode === 'knowledge'}
+              onSelectAgent={handleInspectAgentFromFeed}
+            />
+          )}
+
+          {!isShowingReplay && layoutId === 'standard' && arenaMode === 'analysis' && (
             <ArenaStrip config={config} telemetry={telemetry} selected={selectedAgentId}
               snapshot={state.snapshot} knowledge={viewMode === 'knowledge'} />
           )}
@@ -1082,7 +1559,7 @@ export function ArenaWorkspace({
               selectedAgentId={selectedAgentId}
               followSelected={followSelected}
               showLabels={showLabels}
-              showBubbles={showBubbles && !isShowingReplay}
+              showBubbles={arenaMode === 'analysis' && showBubbles && !isShowingReplay}
               dialogueBubbles={activeBubbles}
               showTrails={showTrails}
               showFov={showFov}
@@ -1090,6 +1567,7 @@ export function ArenaWorkspace({
               viewMode={viewMode}
               layoutId={layoutId}
               autoFrameNonce={autoFrameNonce}
+              directorActive={directorMode !== 'free'}
               pauseAutoFrameNonce={pauseAutoFrameNonce}
               actionOverlay={actionOverlay}
               statusLabel={layoutId === 'standard' ? null : statusLabel}
@@ -1098,6 +1576,29 @@ export function ArenaWorkspace({
               reducedMotion={reducedMotion}
               pickMode={pickMode && !isShowingReplay}
               placementPreview={isShowingReplay ? null : placementPreview}
+              overlaySlot={
+                <ArenaOverlayLayer
+                  renderer={activeRenderer}
+                  arenaMode={arenaMode}
+                  layoutId={layoutId}
+                  viewMode={viewMode}
+                  snapshot={canvasSnapshot}
+                  selectedAgentId={selectedAgentId}
+                  expressiveStates={expressiveStates}
+                  displayBubbles={displayBubbles}
+                  showBubbles={showBubbles}
+                  pathHistory={pathHistory}
+                  showPaths={showPaths}
+                  plannedTargets={plannedTargets}
+                  conflicts={analysisConflicts}
+                  showConflicts={showConflicts}
+                  relationships={directionalRelationships}
+                  showRelationships={showRelationships}
+                  reducedMotion={reducedMotion}
+                  highContrastLabels={highContrastLabels}
+                  isShowingReplay={isShowingReplay}
+                />
+              }
               onSelectAgent={handleSelectAgentFromCanvas}
               onPickWorldPoint={handlePickWorldPoint}
               onHoverWorldPoint={handleHoverWorldPoint}
@@ -1106,6 +1607,7 @@ export function ArenaWorkspace({
               onStatsChange={handleStatsChange}
               onRendererReady={handleRendererReady}
               onTogglePlaybackShortcut={handleTogglePlaybackShortcut}
+              onManualCameraAction={handleManualCameraAction}
             />
           </div>
 
@@ -1126,10 +1628,7 @@ export function ArenaWorkspace({
             <ul className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-label="Course legend">
               {LEGEND_ITEMS.map((item) => (
                 <li key={item.label} className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className={`inline-block size-2.5 border ${item.swatch}`}
-                  />
+                  <WorldObjectIcon kind={item.kind} active size={14} />
                   <span>{item.label}</span>
                 </li>
               ))}
@@ -1137,7 +1636,7 @@ export function ArenaWorkspace({
             <span className="text-[11px] text-stone-500">
               {pickMode
                 ? 'Pick mode: click arena to position · Esc to cancel'
-                : 'Drag to pan · Scroll to zoom · Click circle to inspect'}
+                : 'V: Game/Analysis · M: Mute · Drag to pan · Scroll to zoom'}
             </span>
           </footer>
         </section>
@@ -1150,7 +1649,7 @@ export function ArenaWorkspace({
             role="tablist"
             aria-label="Arena data views"
             onKeyDown={handleTabKeyDown}
-            className="grid grid-cols-5 border-b border-stone-200 bg-stone-50 p-1"
+            className="grid grid-cols-6 border-b border-stone-200 bg-stone-50 p-1"
           >
             {DOCK_TABS.map((tab) => {
               const isSelected = shownTab === tab.id
@@ -1209,9 +1708,28 @@ export function ArenaWorkspace({
                 actionNames={indexes.actionNames}
                 learningSnapshot={selectedLearning}
                 planningDecision={selectedPlanning}
+                directionalEdges={selectedDirectionalEdges}
                 viewMode={viewMode}
                 onClearSelection={handleClearSelectedAgent}
                 onCenterOnAgent={handleCenterSelected}
+              />
+            )}
+
+            {shownTab === 'analysis' && (
+              <AnalysisPanel
+                viewMode={viewMode}
+                conflicts={analysisConflicts}
+                relationships={directionalRelationships}
+                learningOverview={learningOverview}
+                showPaths={showPaths}
+                showConflicts={showConflicts}
+                showRelationships={showRelationships}
+                showFov={showFov}
+                onTogglePaths={handleTogglePaths}
+                onToggleConflicts={handleToggleConflicts}
+                onToggleRelationships={handleToggleRelationships}
+                onToggleFov={handleToggleFov}
+                onSelectAgent={handleInspectAgentFromFeed}
               />
             )}
 

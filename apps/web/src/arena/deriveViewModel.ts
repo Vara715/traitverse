@@ -267,6 +267,11 @@ function getEventIndex(events: readonly Event[]): RunEventIndex {
   return index
 }
 
+/** Share the run summary's event index with the spectator HUD. */
+export function getObjectiveCrossings(events: readonly Event[]) {
+  return getEventIndex(events).crossingTickByAgentObjective
+}
+
 function getCachedSortedAgentDecisions(
   index: RunEventIndex,
   agentId: AgentId,
