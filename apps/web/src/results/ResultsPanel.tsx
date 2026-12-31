@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { RunStory } from './RunStory'
+import { deriveChronicle } from './chronicle'
+import { CasualResults } from './CasualResults'
+import { ChronicleView } from './ChronicleView'
 import type { SimulationTelemetry } from '../worker/index'
-import type { AgentId, Configuration, RunId, Snapshot } from '@traitverse/schema/index'
+import type { AgentId, Configuration, Event, RunId, Snapshot } from '@traitverse/schema/index'
 import type { RunSummary } from '../arena/deriveViewModel'
+import '../styles/results.css'
 
 export interface ResultsPanelProps {
   readonly snapshot: Snapshot | null
@@ -19,6 +24,9 @@ export interface ResultsPanelProps {
   readonly onRequestRestart: () => void
   readonly onRematchNewSeed?: (() => void) | undefined
   readonly onRequestExit: () => void
+  readonly events?: readonly Event[] | undefined
+  readonly initialSnapshot?: Snapshot | null | undefined
+  readonly onSeek?: ((tick: number) => boolean | void) | undefined
 }
 
 function bannerStyle(summary: RunSummary): {
@@ -63,7 +71,11 @@ export function ResultsPanel({
   onRequestRestart,
   onRematchNewSeed,
   onRequestExit,
+  events = [],
+  initialSnapshot = null,
+  onSeek,
 }: ResultsPanelProps) {
+  const [storyOpen, setStoryOpen] = useState(false)
   const banner = bannerStyle(summary)
   const displayTick = summary.terminalTick ?? currentTick
   const displayTime = summary.terminalTime ?? currentTime
@@ -71,9 +83,21 @@ export function ResultsPanel({
     (max, row) => (row.finishTick !== null && row.finishTick > max ? row.finishTick : max),
     1,
   )
+  const chronicle = deriveChronicle({
+    config,
+    events,
+    initialSnapshot,
+    finalSnapshot: snapshot,
+    telemetry,
+    summary,
+    featureEvents: snapshot?.v3?.history ?? null,
+    legacyReason: events.length === 0 && !snapshot?.v3 && !telemetry
+      ? 'Live results carry no recorded event history; highlights use only recorded snapshots and telemetry.'
+      : null,
+  })
 
-  return (
-    <div className="flex flex-col gap-4 text-xs">
+  const technicalReport = (
+    <>
       <section aria-live="polite" className={`rounded-xl border p-3.5 ${banner.container}`}>
         <h3 className="text-sm font-bold">{banner.heading}</h3>
         <p className="mt-1 leading-relaxed">{banner.description}</p>
@@ -247,6 +271,43 @@ export function ResultsPanel({
           Back to Setup
         </button>
       </div>
-    </div>
+    </>
+  )
+
+  return (
+    <>
+      <div className="flex flex-col gap-4 text-xs">
+        {technicalReport}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setStoryOpen(true)}
+            className="rounded-lg border border-teal-800 bg-white px-3 py-2 font-bold text-teal-900 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          >
+            Full-screen story
+          </button>
+        </div>
+        <details className="rounded-xl border border-stone-200 bg-white p-3">
+          <summary className="cursor-pointer font-bold text-stone-900">
+            Chronological story highlights (recorded evidence)
+          </summary>
+          <div className="mt-2">
+            <ChronicleView chronicle={chronicle} compact title="What the record shows" onSeek={onSeek} />
+          </div>
+        </details>
+      </div>
+      {storyOpen && (
+        <CasualResults
+          chronicle={chronicle}
+          summary={summary}
+          telemetry={telemetry}
+          config={config}
+          onClose={() => setStoryOpen(false)}
+          onSeek={onSeek}
+        >
+          {technicalReport}
+        </CasualResults>
+      )}
+    </>
   )
 }

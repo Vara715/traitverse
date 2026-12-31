@@ -1,5 +1,9 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { formatSimTime } from '../app/courseCatalog'
+import { deriveRunSummaryFromParts } from '../arena/deriveViewModel'
+import { CasualResults } from '../results/CasualResults'
+import { ChronicleView } from '../results/ChronicleView'
+import { deriveChronicle } from '../results/chronicle'
 import { SPEED_MULTIPLIERS } from '../worker/index'
 import {
   DEFAULT_REPLAY_EVENT_FILTERS,
@@ -7,7 +11,9 @@ import {
   summarizeReplayEvents,
 } from './events'
 import type { ReplayPlayer } from './player'
+import { registerReplaySeek } from './seekBridge'
 import type { ReplayEventFilters } from './types'
+import '../styles/results.css'
 
 export interface ReplayPlayerPanelProps {
   readonly player: ReplayPlayer
@@ -17,6 +23,23 @@ export interface ReplayPlayerPanelProps {
 export function ReplayPlayerPanel({ player, onClose }: ReplayPlayerPanelProps) {
   const state = useSyncExternalStore(player.subscribe, player.getState, player.getState)
   const [filters, setFilters] = useState<ReplayEventFilters>(DEFAULT_REPLAY_EVENT_FILTERS)
+  const [storyOpen, setStoryOpen] = useState(false)
+  const recording = useMemo(() => player.getFullRecording(), [player])
+
+  useEffect(() => registerReplaySeek(tick => player.seek(tick)), [player])
+
+  const runSummary = useMemo(
+    () => recording?.config
+      ? deriveRunSummaryFromParts(state.runId, recording.throughTick, recording.finalSnapshot, recording.events, recording.config)
+      : null,
+    [recording, state.runId],
+  )
+  const chronicle = useMemo(
+    () => recording
+      ? deriveChronicle({ ...recording, telemetry: null, summary: runSummary, legacyReason: recording.eventsUnavailableReason })
+      : null,
+    [recording, runSummary],
+  )
 
   const summary = useMemo(() => summarizeReplayEvents(state.events), [state.events])
   const filteredEvents = useMemo(
@@ -48,15 +71,26 @@ export function ReplayPlayerPanel({ player, onClose }: ReplayPlayerPanelProps) {
             seed {state.seed ?? '—'} · engine {state.engineVersion ?? 'unknown'}
           </span>
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-50"
-          >
-            Close
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {recording && chronicle && (
+            <button
+              type="button"
+              onClick={() => setStoryOpen(true)}
+              className="rounded-lg border border-teal-800 bg-white px-2.5 py-1 text-xs font-bold text-teal-900 hover:bg-teal-50"
+            >
+              Run story
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Close
+            </button>
+          )}
+        </div>
       </header>
 
       {state.mode === 'snapshot-only' && (
@@ -308,6 +342,33 @@ export function ReplayPlayerPanel({ player, onClose }: ReplayPlayerPanelProps) {
           )}
         </div>
       </div>
+
+      {recording && chronicle && (
+        <details className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs" open>
+          <summary className="cursor-pointer font-semibold text-stone-900">Chronological run story</summary>
+          <div className="mt-2">
+            <ChronicleView
+              chronicle={chronicle}
+              onSeek={tick => player.seek(tick)}
+              seekable={state.mode !== 'unsupported'}
+              compact
+            />
+          </div>
+        </details>
+      )}
+
+      {storyOpen && recording && chronicle && (
+        <CasualResults
+          chronicle={chronicle}
+          summary={runSummary}
+          telemetry={null}
+          config={recording.config}
+          scenarioName={state.scenarioName}
+          onClose={() => setStoryOpen(false)}
+          onSeek={tick => player.seek(tick)}
+          seekable={state.mode !== 'unsupported'}
+        />
+      )}
     </section>
   )
 }

@@ -3,12 +3,13 @@ import {
   ReplayStepper,
   checkReplayCompatibility,
   readRecordedCheckpoints,
+  simulateReplay,
 } from '@traitverse/core/replay/index'
-import type { RecordedCheckpoint, ReplayCompatibility } from '@traitverse/core/replay/index'
+import type { RecordedCheckpoint, ReplayCompatibility, ReplaySimulation } from '@traitverse/core/replay/index'
 import { TICKS_PER_SECOND, parseReplay } from '@traitverse/schema/index'
 import type { Configuration, Event, Replay, RunId, Snapshot } from '@traitverse/schema/index'
 import type { SpeedMultiplier } from '../worker/index'
-import type { ReplayPlaybackMode, ReplayPlayerState } from './types'
+import type { ReplayPlaybackMode, ReplayPlayerState, ReplayRecording } from './types'
 
 export interface ReplayPlayerClock {
   setInterval(handler: () => void, ms: number): ReturnType<typeof setInterval>
@@ -78,6 +79,8 @@ export class ReplayPlayer {
   private error: string | null = null
   private disposed = false
   private cachedState: ReplayPlayerState
+  private cachedRecording: ReplayRecording | null = null
+  private recordingResolved = false
 
   constructor(input: unknown, options?: ReplayPlayerOptions) {
     this.speed = options?.speed ?? 1
@@ -134,6 +137,59 @@ export class ReplayPlayer {
 
   getState = (): ReplayPlayerState => {
     return this.cachedState
+  }
+
+  /** Full deterministic recording for chronological storytelling; cached on first request. */
+  getFullRecording(): ReplayRecording | null {
+    if (this.disposed) return null
+    if (this.recordingResolved) return this.cachedRecording
+    this.recordingResolved = true
+    if (this.mode === 'exact' && this.replay) {
+      let simulation: ReplaySimulation | null = null
+      try {
+        simulation = simulateReplay(this.replay)
+      } catch (err) {
+        this.error = err instanceof Error ? err.message : 'Unable to reconstruct full replay history.'
+        this.emit()
+      }
+      if (simulation) {
+        this.cachedRecording = {
+          mode: 'exact',
+          config: this.replay.initialConfig,
+          events: simulation.events,
+          initialSnapshot: simulation.frames[0]?.snapshot ?? null,
+          finalSnapshot: simulation.snapshot,
+          throughTick: this.replay.throughTick,
+          eventsUnavailableReason: null,
+        }
+        return this.cachedRecording
+      }
+      if (this.checkpoints.length > 0) {
+        this.cachedRecording = {
+          mode: 'snapshot-only',
+          config: null,
+          events: [],
+          initialSnapshot: this.checkpoints[0]!.snapshot,
+          finalSnapshot: this.checkpoints.at(-1)!.snapshot,
+          throughTick: this.cachedState.throughTick,
+          eventsUnavailableReason: this.error ?? EVENTS_UNAVAILABLE_REASON,
+        }
+        return this.cachedRecording
+      }
+    }
+    if (this.mode === 'snapshot-only' && this.checkpoints.length > 0) {
+      this.cachedRecording = {
+        mode: 'snapshot-only',
+        config: null,
+        events: [],
+        initialSnapshot: this.checkpoints[0]!.snapshot,
+        finalSnapshot: this.checkpoints.at(-1)!.snapshot,
+        throughTick: this.cachedState.throughTick,
+        eventsUnavailableReason: EVENTS_UNAVAILABLE_REASON,
+      }
+      return this.cachedRecording
+    }
+    return null
   }
 
   play(): void {
