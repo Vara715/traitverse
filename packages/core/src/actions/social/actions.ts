@@ -9,7 +9,7 @@ import { byLexicalId, clonePoint } from '../../perception/authoritative'
 import { clamp } from '../../physics/movement'
 import {
   acceptAllianceProposal,
-  computeEffectiveCooperationPropensity,
+  getExtendedRelationshipProfile,
   departAlliance,
   evaluateAllianceProposal,
   getActiveAlliancesForAgent,
@@ -26,6 +26,7 @@ import {
 import type {
   AllianceProposalRecord,
   CommitmentId,
+  MessageId,
   MessageWorldView,
   SocialMessageType,
   SocialRuntimeState,
@@ -299,6 +300,7 @@ export function buildSocialBeliefInputs(
   tick: number,
   maxObservations?: number,
 ): SocialBeliefInputs {
+  if (beliefState.agentId !== agentId) throw new RangeError('Social beliefs must belong to the acting agent')
   const observations = getDecisionObservations(beliefState, tick, maxObservations)
   const sharedView = getBeliefInputsForAgent(runtime.sharedMemory, agentId, tick)
   const peerIds = new Set<AgentId>()
@@ -362,6 +364,10 @@ function messageRangeForSocialKind(runtime: SocialRuntimeState, kind: SocialActi
   if (type) return effectiveRangeForType(runtime, type)
   if (kind === 'acceptProposal') return effectiveRangeForType(runtime, 'acknowledgment')
   return runtime.messaging.config.maxRange
+}
+
+function isSocialMessageId(value: string): value is MessageId {
+  return value.startsWith('msg:')
 }
 
 function findShareableClueSubject(
@@ -432,6 +438,10 @@ export function evaluateSocialActionCandidates(
   const cooperationGain = clamp(context.expectedCooperationGain ?? 0.65, 0, 1)
   const expectedCost = clamp(context.expectedCost ?? 0.12, 0, 1)
   const candidates: SocialActionCandidateEvaluation[] = []
+  const profileFor = (partner: AgentId) => getExtendedRelationshipProfile(
+    runtime.relationships, runtime.reliability, context.agentId, partner,
+    { dimensions: context.dimensions, cooperationAllowed: inputs.cooperationAllowed },
+  )
 
   const sortedEntries = [...socialEntries.values()].sort((a, b) => byLexicalId(a.definition.id, b.definition.id))
   for (const entry of sortedEntries) {
@@ -510,13 +520,7 @@ export function evaluateSocialActionCandidates(
           }
           const partner = alliance.memberIds.find(m => m !== context.agentId) ?? null
           targetAgentId = partner
-          const rel = partner ? getRelationshipSnapshot(runtime.relationships, context.agentId, partner) : null
-          const propensity = rel
-            ? computeEffectiveCooperationPropensity(rel, {
-                dimensions: context.dimensions,
-                cooperationAllowed: inputs.cooperationAllowed,
-              })
-            : 0.5
+          const propensity = partner ? profileFor(partner).willingnessToCooperate : 0.5
           // Depart only becomes attractive when trust/propensity collapses or cooperation is disabled.
           progress = !inputs.cooperationAllowed || propensity < 0.3 ? 0.72 : 0.12
           socialSignal = propensity < 0.3 ? 0.1 : -0.25
@@ -578,11 +582,7 @@ export function evaluateSocialActionCandidates(
             reason = 'precondition'
             break
           }
-          const rel = getRelationshipSnapshot(runtime.relationships, context.agentId, targetAgentId)
-          const propensity = computeEffectiveCooperationPropensity(rel, {
-            dimensions: context.dimensions,
-            cooperationAllowed: inputs.cooperationAllowed,
-          })
+          const propensity = profileFor(targetAgentId).willingnessToCooperate
           confidence = clue.confidence
           progress = 0.35 + 0.3 * propensity
           information = 0.45
@@ -620,11 +620,8 @@ export function evaluateSocialActionCandidates(
             reason = 'cooldown'
             break
           }
-          const rel = getRelationshipSnapshot(runtime.relationships, context.agentId, targetAgentId)
-          const propensity = computeEffectiveCooperationPropensity(rel, {
-            dimensions: context.dimensions,
-            cooperationAllowed: inputs.cooperationAllowed,
-          })
+          const rel = profileFor(targetAgentId)
+          const propensity = rel.willingnessToCooperate
           progress = clamp(0.45 * cooperationGain + 0.45 * propensity, 0, 1)
           socialSignal = clamp(0.6 * (propensity - 0.45) - 0.25 * rel.rivalry, -1, 1)
           break
@@ -638,11 +635,7 @@ export function evaluateSocialActionCandidates(
             reason = 'noTarget'
             break
           }
-          const rel = getRelationshipSnapshot(runtime.relationships, context.agentId, targetAgentId)
-          const propensity = computeEffectiveCooperationPropensity(rel, {
-            dimensions: context.dimensions,
-            cooperationAllowed: inputs.cooperationAllowed,
-          })
+          const propensity = profileFor(targetAgentId).willingnessToCooperate
           progress = clamp(0.35 + 0.4 * propensity * cooperationGain, 0, 1)
           information = kind === 'request' ? 0.25 : 0.1
           socialSignal = clamp(0.45 * (propensity - 0.4), -1, 1)
@@ -834,11 +827,17 @@ export function executeSocialAction(
       }
     }
     case 'shareClue': {
-      const clue = buildCluePayloadFromBelief(payload.senderBeliefs, payload.subject, tick, {
-        priorProvenance: payload.priorProvenance,
+      if (payload.senderBeliefs.agentId !== payload.actorId) return reject('noBeliefForClue')
+      const observed = buildCluePayloadFromBelief(payload.senderBeliefs, payload.subject, tick, {
         maxClueHops: runtime.messaging.config.maxClueHops,
       })
-      if (!clue) return reject('noBeliefForClue')
+      if (!observed) return reject('noBeliefForClue')
+      const prior = observed.source === 'report'
+        ? payload.priorProvenance ?? runtime.sharedMemory.provenanceByAgent.get(payload.actorId)?.slice().reverse().find(entry =>
+            entry.applied && entry.subject === observed.subject && entry.directFrom === observed.originAgentId &&
+            entry.observedTick === observed.observedTick && entry.deliveredTick <= tick)
+        : undefined
+      const clue = prior ? { ...observed, originAgentId: prior.originAgentId, hops: prior.hops + 1 } : observed
       const beliefStates = payload.recipientBeliefs
         ? new Map<AgentId, BeliefState>([[payload.targetAgentId, payload.recipientBeliefs]])
         : undefined
@@ -849,7 +848,7 @@ export function executeSocialAction(
           from: payload.actorId,
           to: payload.targetAgentId,
           clue,
-          forwardedFromMessageId: payload.forwardedFromMessageId,
+          forwardedFromMessageId: payload.forwardedFromMessageId ?? (prior && isSocialMessageId(prior.messageId) ? prior.messageId : null),
           ttlTicks: payload.ttlTicks,
           sourceActionId: actionId,
         },

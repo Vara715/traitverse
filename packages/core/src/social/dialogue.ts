@@ -75,6 +75,7 @@ export function formatDialogueText(
     readonly label?: string | null | undefined
     readonly reason?: string | null | undefined
     readonly position?: Point | null | undefined
+    readonly originAgentId?: AgentId | null | undefined
   },
   maxLength = 140,
 ): string {
@@ -91,7 +92,8 @@ export function formatDialogueText(
       break
     case 'clue':
       if (subject && detail.position) {
-        text = `${target}, saw ${subject} near (${Math.round(detail.position.x)}, ${Math.round(detail.position.y)}).`
+        const source = detail.originAgentId ? `${shortAgentLabel(detail.originAgentId)} reported` : 'saw'
+        text = `${target}, ${source} ${subject} near (${Math.round(detail.position.x)}, ${Math.round(detail.position.y)}).`
       } else if (subject) {
         text = `${target}, clue about ${subject}.`
       } else {
@@ -196,6 +198,7 @@ export function emitDialogueEvent(state: DialogueState, input: EmitDialogueInput
         label: input.label,
         reason: input.reason,
         position: input.subjectPosition,
+        originAgentId: input.hops ? input.originAgentId : null,
       },
       state.config.maxTextLength,
     ),

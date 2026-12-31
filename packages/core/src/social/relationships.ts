@@ -147,9 +147,9 @@ function isAtBaseline(rel: DirectionalRelationship, config: RelationshipConfig):
   )
 }
 
-function pruneEdges(state: RelationshipState): void {
+function pruneEdges(state: RelationshipState, retainedKey?: string): void {
   if (state.edges.size <= state.config.maxEdges) return
-  const entries = [...state.edges.entries()].sort((a, b) => {
+  const entries = [...state.edges.entries()].filter(([key]) => key !== retainedKey).sort((a, b) => {
     const aBase = isAtBaseline(a[1], state.config) ? 0 : 1
     const bBase = isAtBaseline(b[1], state.config) ? 0 : 1
     return (
@@ -194,7 +194,7 @@ export function getOrCreateRelationship(
       history: [],
     }
     state.edges.set(key, rel)
-    pruneEdges(state)
+    pruneEdges(state, key)
   }
   return rel
 }
@@ -395,6 +395,10 @@ export const OUTCOME_DELTAS: Readonly<Record<RelationshipOutcome, {
     deltas: { familiarity: 0.04, cooperationPropensity: 0.01 },
     sentiment: 'neutral',
   },
+  clueIntegrated: {
+    deltas: { trust: 0.045, respect: 0.03, familiarity: 0.02, cooperationPropensity: 0.03, rivalry: -0.01 },
+    sentiment: 'positive',
+  },
   clueVerified: {
     deltas: { trust: 0.09, respect: 0.06, familiarity: 0.04, cooperationPropensity: 0.06, rivalry: -0.02 },
     sentiment: 'positive',
@@ -504,6 +508,7 @@ export function computeEffectiveCooperationPropensity(
   options?: {
     readonly dimensions?: DimensionVector | undefined
     readonly cooperationAllowed?: boolean | undefined
+    readonly reliability?: number | undefined
   },
 ): number {
   if (options?.cooperationAllowed === false) return 0
@@ -513,7 +518,11 @@ export function computeEffectiveCooperationPropensity(
     0.15 * relationship.respect +
     0.10 * relationship.familiarity -
     0.30 * relationship.rivalry
-  const normalizedRel = clamp(relSignal + 0.15, 0, 1)
+  const reliabilityShift =
+    options?.reliability !== undefined && Number.isFinite(options.reliability)
+      ? 0.25 * (clamp(options.reliability, 0, 1) - 0.5)
+      : 0
+  const normalizedRel = clamp(relSignal + 0.15 + reliabilityShift, 0, 1)
   const dims = options?.dimensions
   if (!dims) return normalizedRel
   // Personality dimensions live in [-1, 1]; map into a bounded shift in [-0.35, +0.35].
@@ -573,11 +582,13 @@ export function restoreRelationshipState(data: {
   const config = defaultRelationshipConfig(data.config)
   const edges = new Map<string, DirectionalRelationship>()
   for (const edge of data.edges) {
-    edges.set(relationshipKey(edge.from, edge.to), cloneRelationship(edge))
+    const restored = cloneRelationship(edge)
+    if (restored.history.length > config.maxHistoryPerEdge) {
+      restored.history.splice(0, restored.history.length - config.maxHistoryPerEdge)
+    }
+    edges.set(relationshipKey(edge.from, edge.to), restored)
   }
-  return {
-    config,
-    edges,
-    lastDecayTick: data.lastDecayTick,
-  }
+  const state = { config, edges, lastDecayTick: data.lastDecayTick }
+  pruneEdges(state)
+  return state
 }
