@@ -36,6 +36,7 @@ export {
   drainEpisodicEvents,
   getEpisodeById,
   queryEpisodes,
+  queryRelatedEpisodes,
   recordEpisode,
   resolveEpisodeCapacity,
   restoreEpisodicMemory,

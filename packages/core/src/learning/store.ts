@@ -1,5 +1,7 @@
 import { AgentIdSchema, LIMITS, RunIdSchema } from '@traitverse/schema/index'
-import type { AgentId, RunId } from '@traitverse/schema/index'
+import type { AgentId, ObjectId, RunId } from '@traitverse/schema/index'
+import { getEvolutionPacingProfile } from '../evolution/pacing'
+import type { EvolutionPacingConfig, EvolutionPacingProfile } from '../evolution/pacing'
 import {
   clearEpisodicMemory,
   createEpisodicMemory,
@@ -25,6 +27,7 @@ import type {
 import {
   clearActionStats,
   createActionStatsState,
+  getContextualActionValueEstimate,
   restoreActionStats,
   serializeActionStats,
   snapshotActionStats,
@@ -43,6 +46,15 @@ import {
   serializeEmergenceRuntimeState,
   snapshotEmergence,
 } from './emergence-runtime'
+import {
+  clearEvidenceIngestion,
+  createEvidenceIngestionState,
+  ingestEvidence,
+  restoreEvidenceIngestion,
+  serializeEvidenceIngestion,
+  snapshotEvidenceIngestion,
+} from './evidence-ingestion'
+import type { EvidenceIngestionResult, ObservedEvidenceInput } from './evidence-ingestion'
 import {
   applyPracticeGain,
   clearAllianceState,
@@ -63,11 +75,29 @@ import {
   snapshotTraitDrift,
   updateAllianceRelation,
 } from './practice-and-drift'
+import {
+  buildStrategyKey,
+  clearStrategyMemory,
+  createStrategyMemoryState,
+  evaluateReconsideration,
+  extractProblemSignature,
+  invalidateFailedStrategiesForEvidence,
+  recordStrategyOutcome,
+  restoreStrategyMemory,
+  serializeStrategyMemory,
+  snapshotStrategyMemory,
+  suggestTransferredStrategies,
+} from './strategy-memory'
+import type {
+  StrategyReconsiderationDecision,
+  StrategyTransferSuggestions,
+} from './strategy-memory'
 import { LEARNING_LIMITS } from './types'
 import type {
   AgentLearningSnapshot,
   AgentLearningState,
   AllianceUpdateResult,
+  ContextualActionValueEstimate,
   EmergenceProvenanceRecord,
   EmergenceRegistry,
   LearningConfig,
@@ -149,6 +179,9 @@ export function createAgentLearningState(
     ...config.actionCapabilityMap,
   })
   const memoryCapacity = assertUnit(baseConfig.capabilities.values.memoryCapacity, 'capabilities.memoryCapacity')
+  const evolutionPacing: EvolutionPacingProfile | null = config.evolutionPacing !== undefined
+    ? getEvolutionPacingProfile(config.evolutionPacing)
+    : null
 
   return {
     runId: parsedRunId,
@@ -156,6 +189,7 @@ export function createAgentLearningState(
     baseConfig,
     runtimeConfig,
     emergenceRegistry,
+    evolutionPacing,
     config,
     actionCapabilityMap,
     maxEventBuffer,
@@ -164,10 +198,12 @@ export function createAgentLearningState(
       memoryCapacity,
     }),
     actionStats: createActionStatsState(config.actionStats),
-    practice: createPracticeState(config.practice),
-    traitDrift: createTraitDriftState(config.traitDrift),
+    strategyMemory: createStrategyMemoryState(config.strategyMemory),
+    evidenceIngestion: createEvidenceIngestionState(config.evidenceIngestion),
+    practice: createPracticeState(config.practice, evolutionPacing),
+    traitDrift: createTraitDriftState(config.traitDrift, evolutionPacing),
     alliances: createAllianceState(config.alliances),
-    emergence: createEmergenceRuntimeState(emergenceRegistry),
+    emergence: createEmergenceRuntimeState(emergenceRegistry, { pacing: evolutionPacing }),
     traitChanges: createEmptyRuntimeTraitChanges(),
     nextEventSeq: 1,
     lastUpdateTick: 0,
@@ -263,6 +299,32 @@ export function recordLearningEpisode(
       alphaApplied: actionUpdate.alphaApplied,
       uncertainty: actionUpdate.nextUncertainty,
       count: actionUpdate.stats.count,
+      episodeId: episode.id,
+    })
+
+    const strategyRes = recordStrategyOutcome(state.strategyMemory, {
+      tick: episode.tick,
+      actionId: episode.actionId,
+      contextKey: episode.contextKey,
+      outcome: episode.outcome,
+      reward: episode.reward,
+      episodeId: episode.id,
+      subjectId: episode.subjectId,
+      domain: input.problemDomain,
+      failureReason: input.failureReason,
+      tags: episode.tags,
+    })
+    pushEvent(state, {
+      type: 'strategyUpdated',
+      runId: state.runId,
+      agentId: state.agentId,
+      tick: episode.tick,
+      sequence: nextSeq(state),
+      strategyKey: strategyRes.record.strategyKey,
+      actionId: strategyRes.record.actionId,
+      outcomeClass: strategyRes.record.outcomeClass,
+      smoothedValue: strategyRes.record.smoothedValue,
+      reconsiderationStatus: strategyRes.reconsiderationStatus,
       episodeId: episode.id,
     })
   }
@@ -427,9 +489,180 @@ export function evaluateLearningEmergence(
   return result.transitions
 }
 
+export interface IngestObservedEvidenceOptions extends Omit<ObservedEvidenceInput, 'selfAgentId'> {
+  readonly recordEpisode?: boolean | undefined
+  readonly problemDomain?: string | undefined
+}
+
+export interface IngestObservedEvidenceOutcome {
+  readonly ingestion: EvidenceIngestionResult
+  readonly invalidatedStrategyKeys: readonly string[]
+  readonly episodeResult: RecordLearningEpisodeResult | null
+}
+
+/**
+ * Ingest validated, observation-only evidence into an agent's learning state,
+ * deduplicating repeat reports, invalidating stale failed strategies when new
+ * evidence changes the context, and optionally recording a weighted episode.
+ */
+export function ingestObservedEvidence(
+  state: AgentLearningState,
+  input: IngestObservedEvidenceOptions,
+): IngestObservedEvidenceOutcome {
+  const ingestion = ingestEvidence(state.evidenceIngestion, {
+    ...input,
+    selfAgentId: state.agentId,
+  })
+  pushEvent(state, {
+    type: 'evidenceIngested',
+    runId: state.runId,
+    agentId: state.agentId,
+    tick: input.tick,
+    sequence: nextSeq(state),
+    source: input.source,
+    eventType: input.eventType,
+    effectiveConfidence: ingestion.record?.effectiveConfidence ?? 0,
+    accepted: ingestion.accepted,
+    subjectId: input.subjectId ?? null,
+  })
+
+  let invalidatedStrategyKeys: readonly string[] = Object.freeze([])
+  let episodeResult: RecordLearningEpisodeResult | null = null
+
+  if (ingestion.accepted && ingestion.record !== null) {
+    const rec = ingestion.record
+    if (rec.shouldInvalidateFailures && rec.invalidationReason !== null) {
+      const hasTarget =
+        rec.actionId !== null ||
+        rec.subjectId !== null ||
+        rec.targetKind !== null ||
+        (input.contextKey !== undefined && input.contextKey !== null) ||
+        (input.tags !== undefined && input.tags.length > 0)
+      if (hasTarget) {
+        invalidatedStrategyKeys = invalidateFailedStrategiesForEvidence(state.strategyMemory, {
+          tick: rec.tick,
+          reason: rec.invalidationReason,
+          ...(rec.actionId !== null ? { actionId: rec.actionId } : {}),
+          ...(rec.subjectId !== null ? { subjectId: rec.subjectId } : {}),
+          ...(rec.targetKind !== null ? { targetKind: rec.targetKind } : {}),
+          ...(input.contextKey ? { contextKey: input.contextKey } : {}),
+          ...(input.tags ? { tags: input.tags } : {}),
+        })
+        if (invalidatedStrategyKeys.length > 0) {
+          state.evidenceIngestion.invalidatedStrategyCount += invalidatedStrategyKeys.length
+          pushEvent(state, {
+            type: 'strategyInvalidated',
+            runId: state.runId,
+            agentId: state.agentId,
+            tick: rec.tick,
+            sequence: nextSeq(state),
+            reason: rec.invalidationReason,
+            invalidatedKeys: invalidatedStrategyKeys,
+          })
+        }
+      }
+    }
+
+    if (input.recordEpisode) {
+      const epKind = rec.eventType === 'discovery'
+        ? 'discovery'
+        : rec.eventType === 'actionOutcome'
+          ? 'actionOutcome'
+          : 'observation'
+      const epSource = rec.source === 'contact' ? 'self' : rec.source
+      const isObjectSubject = rec.subjectId !== null && rec.subjectId.startsWith('object:')
+      const isAgentSubject = rec.subjectId !== null && rec.subjectId.startsWith('agent:')
+      const subjectId = isObjectSubject || isAgentSubject
+        ? (rec.subjectId as ObjectId | AgentId)
+        : null
+      const counterpartAgentId = rec.reporterId !== null && rec.reporterId.startsWith('agent:')
+        ? (rec.reporterId as AgentId)
+        : null
+      episodeResult = recordLearningEpisode(state, {
+        tick: rec.tick,
+        kind: epKind,
+        contextKey: input.contextKey ?? undefined,
+        actionId: rec.actionId,
+        subjectId,
+        counterpartAgentId,
+        outcome: (input.rewardHint ?? 0) > 0 ? 'success' : (input.rewardHint ?? 0) < 0 ? 'failure' : 'neutral',
+        reward: input.rewardHint ?? 0,
+        salience: input.salience ?? 0.5,
+        confidence: rec.effectiveConfidence,
+        tags: input.tags,
+        source: epSource,
+        problemDomain: input.problemDomain,
+        evidenceRef: {
+          decisionTick: rec.observedTick,
+          detail: rec.detail || null,
+        },
+        detail: rec.detail,
+      })
+    }
+  }
+
+  return Object.freeze({
+    ingestion,
+    invalidatedStrategyKeys,
+    episodeResult,
+  })
+}
+
+export interface ActionRecommendation {
+  readonly actionId: string
+  readonly contextKey: string
+  readonly estimate: ContextualActionValueEstimate
+  readonly reconsideration: StrategyReconsiderationDecision
+  readonly transfer: StrategyTransferSuggestions
+}
+
+/**
+ * Pure, read-only, zero-RNG recommendation combining contextual value estimation,
+ * cross-problem strategy transfer, and failure reconsideration status.
+ */
+export function getActionRecommendation(
+  state: AgentLearningState,
+  input: {
+    readonly actionId: string
+    readonly contextKey: string
+    readonly tick?: number | undefined
+    readonly targetKind?: string | null | undefined
+    readonly domain?: string | undefined
+    readonly tags?: readonly string[] | undefined
+  },
+): ActionRecommendation {
+  const safeTick = assertTick(input.tick ?? state.lastUpdateTick, 'recommendation.tick')
+  const estimate = getContextualActionValueEstimate(
+    state.actionStats,
+    input.actionId,
+    input.contextKey,
+    safeTick,
+  )
+  const signature = extractProblemSignature({
+    actionId: input.actionId,
+    contextKey: input.contextKey,
+    targetKind: input.targetKind,
+    domain: input.domain,
+    tags: input.tags,
+  })
+  const strategyKey = buildStrategyKey(input.actionId, input.contextKey)
+  const reconsideration = evaluateReconsideration(state.strategyMemory, strategyKey, safeTick, signature)
+  const transfer = suggestTransferredStrategies(state.strategyMemory, signature, safeTick, {
+    excludeContextKey: input.contextKey,
+  })
+  return Object.freeze({
+    actionId: input.actionId,
+    contextKey: input.contextKey,
+    estimate,
+    reconsideration,
+    transfer,
+  })
+}
+
 /**
  * Return a deeply frozen, detached snapshot exposing original template identity,
- * episodic memory, contextual action stats, bounded practice gains, runtime trait changes,
+ * temporary state, episodic memory, contextual action stats, strategy memory,
+ * evidence ingestion summary, bounded practice gains, runtime trait changes,
  * drift progress, alliances, emergence progress/provenance, and derived dimensions.
  */
 export function snapshotAgentLearning(
@@ -448,9 +681,13 @@ export function snapshotAgentLearning(
     runId: state.runId,
     agentId: state.agentId,
     tick: safeTick,
+    evolutionPacing: state.evolutionPacing?.mode ?? 'legacy',
     originalTemplate: state.baseConfig.template,
+    temporaryState,
     episodicMemory: snapshotEpisodicMemory(state.memory),
     actionStats: snapshotActionStats(state.actionStats, safeTick),
+    strategyMemory: snapshotStrategyMemory(state.strategyMemory, safeTick),
+    evidenceIngestion: snapshotEvidenceIngestion(state.evidenceIngestion, safeTick),
     practice: snapshotPractice(state.practice, state.baseConfig.capabilities, safeTick),
     traitChanges: state.traitChanges,
     traitDrift: snapshotTraitDrift(state.traitDrift, safeTick),
@@ -474,6 +711,12 @@ export function drainLearningEvents(state: AgentLearningState): readonly Learnin
       return Object.freeze({
         ...event,
         evidenceEpisodeIds: Object.freeze([...event.evidenceEpisodeIds]),
+      })
+    }
+    if (event.type === 'strategyInvalidated') {
+      return Object.freeze({
+        ...event,
+        invalidatedKeys: Object.freeze([...event.invalidatedKeys]),
       })
     }
     return Object.freeze({ ...event })
@@ -517,6 +760,8 @@ export function restartAgentLearning(
 export function clearAgentLearningInPlace(state: AgentLearningState): void {
   clearEpisodicMemory(state.memory)
   clearActionStats(state.actionStats)
+  clearStrategyMemory(state.strategyMemory)
+  clearEvidenceIngestion(state.evidenceIngestion)
   clearPracticeState(state.practice)
   state.traitDrift.traits.clear()
   state.traitDrift.totalAbsDelta = 0
@@ -530,6 +775,17 @@ export function clearAgentLearningInPlace(state: AgentLearningState): void {
   state.events = []
 }
 
+function serializeEvolutionPacing(
+  profile: EvolutionPacingProfile | null,
+  config: LearningConfig,
+): EvolutionPacingConfig | null {
+  if (profile === null) return null
+  if (config.evolutionPacing && typeof config.evolutionPacing === 'object') {
+    return Object.freeze({ ...config.evolutionPacing })
+  }
+  return Object.freeze({ mode: profile.mode })
+}
+
 export function serializeAgentLearning(state: AgentLearningState): SerializedAgentLearningState {
   return Object.freeze({
     kind: 'agentLearningState',
@@ -539,8 +795,11 @@ export function serializeAgentLearning(state: AgentLearningState): SerializedAge
     characterId: state.baseConfig.characterId,
     nextEventSeq: state.nextEventSeq,
     lastUpdateTick: state.lastUpdateTick,
+    evolutionPacing: serializeEvolutionPacing(state.evolutionPacing, state.config),
     memory: serializeEpisodicMemory(state.memory),
     actionStats: serializeActionStats(state.actionStats),
+    strategyMemory: serializeStrategyMemory(state.strategyMemory),
+    evidenceIngestion: serializeEvidenceIngestion(state.evidenceIngestion),
     practice: serializePracticeState(state.practice),
     traitChanges: state.traitChanges,
     traitDrift: serializeTraitDriftState(state.traitDrift),
@@ -560,16 +819,30 @@ export function restoreAgentLearning(
   if (data.characterId !== baseConfig.characterId) {
     throw new Error(`Serialized learning state belongs to ${data.characterId}, expected ${baseConfig.characterId}`)
   }
-  const state = createAgentLearningState(baseConfig, data.runId, options)
+  const mergedConfig: LearningConfig = data.evolutionPacing !== undefined && data.evolutionPacing !== null
+    ? { ...options?.config, evolutionPacing: data.evolutionPacing }
+    : { ...options?.config }
+  const state = createAgentLearningState(baseConfig, data.runId, {
+    ...options,
+    config: mergedConfig,
+  })
   const memory = restoreEpisodicMemory(data.memory)
   if (memory.runId !== state.runId || memory.agentId !== state.agentId) {
     throw new Error('Serialized episodic memory identity mismatch')
   }
   const actionStats = restoreActionStats(data.actionStats)
-  const practice = restorePracticeState(data.practice)
-  const traitDrift = restoreTraitDriftState(data.traitDrift)
+  const strategyMemory = data.strategyMemory !== undefined
+    ? restoreStrategyMemory(data.strategyMemory)
+    : createStrategyMemoryState(state.config.strategyMemory)
+  const evidenceIngestion = data.evidenceIngestion !== undefined
+    ? restoreEvidenceIngestion(data.evidenceIngestion)
+    : createEvidenceIngestionState(state.config.evidenceIngestion)
+  const practice = restorePracticeState(data.practice, state.evolutionPacing)
+  const traitDrift = restoreTraitDriftState(data.traitDrift, state.evolutionPacing)
   const alliances = restoreAllianceState(data.alliances, state.agentId)
-  const emergence = restoreEmergenceRuntimeState(data.emergence, state.emergenceRegistry)
+  const emergence = restoreEmergenceRuntimeState(data.emergence, state.emergenceRegistry, {
+    pacing: state.evolutionPacing,
+  })
 
   // Validate traitChanges against unified runtimeConfig and freeze.
   if (data.traitChanges.kind !== 'runtimeTraitChanges') {
@@ -598,6 +871,8 @@ export function restoreAgentLearning(
     ...state,
     memory,
     actionStats,
+    strategyMemory,
+    evidenceIngestion,
     practice,
     traitDrift,
     alliances,

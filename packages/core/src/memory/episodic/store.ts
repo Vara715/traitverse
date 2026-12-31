@@ -545,6 +545,74 @@ export function queryEpisodes(
   return Object.freeze(filtered.slice(0, limit).map((episode) => cloneEpisode(episode)))
 }
 
+/**
+ * Retrieve episodes related to a target problem (action, context tokens, tags, or outcomes),
+ * ranked deterministically by structural overlap weighted by confidence and recency.
+ */
+export function queryRelatedEpisodes(
+  state: EpisodicMemoryState,
+  target: {
+    readonly actionId?: string | undefined
+    readonly contextKey?: string | undefined
+    readonly anyTags?: readonly string[] | undefined
+    readonly outcomes?: readonly EpisodeOutcome[] | undefined
+    readonly minConfidence?: number | undefined
+    readonly limit?: number | undefined
+  },
+): readonly Episode[] {
+  const limit = target.limit === undefined
+    ? 16
+    : assertPositiveInt(target.limit, 'queryRelated.limit', EPISODIC_MEMORY_LIMITS.hardMaxEpisodes)
+  const minConfidence = target.minConfidence === undefined
+    ? 0
+    : assertUnit(target.minConfidence, 'queryRelated.minConfidence')
+  const outcomeFilter = target.outcomes ? new Set(target.outcomes) : null
+  const tagFilter = target.anyTags && target.anyTags.length > 0
+    ? new Set(target.anyTags.map((t) => t.trim().toLowerCase()).filter(Boolean))
+    : null
+  const targetTokens = target.contextKey
+    ? new Set(target.contextKey.toLowerCase().split('|').filter(Boolean))
+    : null
+
+  const scored: { episode: Episode; score: number }[] = []
+  for (const episode of state.entries) {
+    if (episode.confidence < minConfidence) continue
+    if (outcomeFilter && !outcomeFilter.has(episode.outcome)) continue
+    let overlap = 0
+    if (target.actionId !== undefined && episode.actionId === target.actionId) {
+      overlap += 2
+    }
+    if (targetTokens && targetTokens.size > 0) {
+      const epTokens = episode.contextKey.toLowerCase().split('|').filter(Boolean)
+      let hits = 0
+      for (const tok of epTokens) {
+        if (targetTokens.has(tok)) hits += 1
+      }
+      if (hits > 0) overlap += hits / Math.max(targetTokens.size, epTokens.length)
+    }
+    if (tagFilter && tagFilter.size > 0) {
+      let hits = 0
+      for (const tag of episode.tags) {
+        if (tagFilter.has(tag)) hits += 1
+      }
+      if (hits > 0) overlap += hits / tagFilter.size
+    }
+    if (overlap <= 0) continue
+    scored.push({
+      episode,
+      score: overlap * (0.5 + 0.5 * episode.salience) * episode.confidence,
+    })
+  }
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.episode.tick - a.episode.tick ||
+      b.episode.sequence - a.episode.sequence ||
+      byLexical(a.episode.id, b.episode.id),
+  )
+  return Object.freeze(scored.slice(0, limit).map((item) => cloneEpisode(item.episode)))
+}
+
 export function summarizeEpisodicMemory(state: EpisodicMemoryState): EpisodicMemorySummary {
   const countsByKind = {} as Record<EpisodeKind, number>
   for (const kind of EPISODE_KINDS) countsByKind[kind] = 0
@@ -697,6 +765,16 @@ export function restoreEpisodicMemory(data: SerializedEpisodicMemory): EpisodicM
   const seenSeqs = new Set<number>()
   const entries: Episode[] = []
   for (const raw of data.entries) {
+    if (
+      !raw ||
+      typeof raw !== 'object' ||
+      Object.hasOwn(raw, '__proto__') ||
+      typeof raw.id !== 'string' ||
+      raw.id.length === 0 ||
+      raw.id.length > 128
+    ) {
+      throw new RangeError('Invalid serialized episode record or identifier')
+    }
     if (raw.runId !== runId || raw.agentId !== agentId) {
       throw new Error(`Episode ${raw.id} belongs to a different run or agent`)
     }

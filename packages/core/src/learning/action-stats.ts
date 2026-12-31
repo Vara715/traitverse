@@ -9,6 +9,11 @@ import {
   clampUnit,
   normalizeZero,
 } from '../personality/state'
+import {
+  compareProblemSignatures,
+  extractProblemSignature,
+  inferStrategyActionFamily,
+} from './strategy-memory'
 import { LEARNING_LIMITS } from './types'
 import type {
   ActionAggregateStats,
@@ -21,6 +26,9 @@ import type {
   ActionUpdateResult,
   ActionValueEstimate,
   AlphaSchedule,
+  ContextFailurePressure,
+  ContextualActionValueEstimate,
+  ContextualEstimateOptions,
 } from './types'
 
 const ALPHA_SCHEDULES = new Set<string>(['hybrid', 'constant', 'sampleAverage'])
@@ -431,6 +439,266 @@ export function getActionValueEstimate(
     confidence: 0,
     count: 0,
     source: 'prior',
+  })
+}
+
+/**
+ * Compute structural similarity in `[0, 1]` between two contextual action keys
+ * so opposite contexts (e.g. `clear` vs `blocked`) do not bleed together while
+ * related contexts (e.g. `target:puzzle|energy:high` vs `target:puzzle|energy:medium`)
+ * can share experience cleanly.
+ */
+export function computeContextSimilarity(
+  actionIdA: string,
+  contextKeyA: string,
+  actionIdB: string,
+  contextKeyB: string,
+): number {
+  const sigA = extractProblemSignature({ actionId: actionIdA, contextKey: contextKeyA })
+  const sigB = extractProblemSignature({ actionId: actionIdB, contextKey: contextKeyB })
+  return compareProblemSignatures(sigA, sigB).similarity
+}
+
+/**
+ * Enhanced contextual action value lookup supporting:
+ * 1. Exact `(actionId, contextKey)` match (blended with related contexts when count < `blendThreshold`).
+ * 2. Similarity-weighted transfer from related contexts of the same action (`source: 'similarContext'`).
+ * 3. Attenuated cross-action transfer within the same action family (`source: 'familyTransfer'`).
+ * 4. Count-weighted action aggregate (`source: 'actionAggregate'`).
+ * 5. Unseen prior (`source: 'prior'`).
+ */
+export function getContextualActionValueEstimate(
+  state: ActionStatsState,
+  actionId: string,
+  contextKey?: string,
+  currentTick = state.lastUpdateTick,
+  options?: ContextualEstimateOptions,
+): ContextualActionValueEstimate {
+  const safeTick = assertTick(currentTick, 'currentTick')
+  const normalizedContext = contextKey !== undefined ? canonicalizeContextKey(contextKey) : null
+  const actionFamily = inferStrategyActionFamily(actionId)
+  const minSimilarity = clampUnit(options?.minSimilarity ?? 0.4, 'contextualEstimate.minSimilarity')
+  const transferDiscount = clampUnit(options?.transferDiscount ?? 0.65, 'contextualEstimate.transferDiscount')
+  const familyTransferDiscount = clampUnit(
+    options?.familyTransferDiscount ?? 0.45,
+    'contextualEstimate.familyTransferDiscount',
+  )
+  const blendThreshold = Math.max(1, Math.floor(options?.blendThreshold ?? 3))
+  const maxCandidates = Math.max(1, Math.min(64, Math.floor(options?.maxCandidates ?? 8)))
+
+  const targetSig = normalizedContext !== null
+    ? extractProblemSignature({ actionId, contextKey: normalizedContext })
+    : null
+  const exact = normalizedContext !== null
+    ? state.contexts.get(compositeKey(actionId, normalizedContext))
+    : undefined
+
+  // Gather related contexts for transfer/blending without mutating state.
+  const sameActionMatches: { entry: ActionContextStats; similarity: number; confidence: number; weight: number }[] = []
+  const familyMatches: { entry: ActionContextStats; similarity: number; confidence: number; weight: number }[] = []
+
+  if (targetSig !== null) {
+    const entries = [...state.contexts.entries()].sort(([a], [b]) => byLexical(a, b))
+    for (const [, entry] of entries) {
+      if (entry.actionId === actionId && entry.contextKey === normalizedContext) continue
+      const entrySig = extractProblemSignature({ actionId: entry.actionId, contextKey: entry.contextKey })
+      const { similarity } = compareProblemSignatures(targetSig, entrySig)
+      if (similarity < minSimilarity) continue
+      const uncertainty = computeActionUncertainty(
+        entry.count,
+        entry.variance,
+        Math.max(0, safeTick - entry.lastTick),
+        state.config,
+      )
+      const confidence = normalizeZero(1 - uncertainty)
+      const weight = similarity * confidence * Math.sqrt(entry.count)
+      if (weight <= 0) continue
+      if (entry.actionId === actionId) {
+        sameActionMatches.push({ entry, similarity, confidence, weight })
+      } else if (entrySig.actionFamily === actionFamily) {
+        familyMatches.push({ entry, similarity, confidence, weight })
+      }
+    }
+    sameActionMatches.sort((a, b) => b.weight - a.weight || byLexical(a.entry.contextKey, b.entry.contextKey))
+    familyMatches.sort((a, b) => b.weight - a.weight || byLexical(a.entry.actionId, b.entry.actionId))
+  }
+
+  const aggregateMatches = (
+    matches: readonly { entry: ActionContextStats; similarity: number; confidence: number; weight: number }[],
+    discount: number,
+  ) => {
+    const slice = matches.slice(0, maxCandidates)
+    let weightSum = 0
+    let weightedValue = 0
+    let weightedUncertainty = 0
+    let totalCount = 0
+    for (const item of slice) {
+      const entryUnc = computeActionUncertainty(
+        item.entry.count,
+        item.entry.variance,
+        Math.max(0, safeTick - item.entry.lastTick),
+        state.config,
+      )
+      weightSum += item.weight
+      weightedValue += item.weight * item.entry.estimatedValue
+      weightedUncertainty += item.weight * entryUnc
+      totalCount += item.entry.count
+    }
+    const top = slice[0]!
+    const value = clamp(
+      normalizeZero((weightedValue / weightSum) * discount * top.similarity),
+      state.config.rewardMin,
+      state.config.rewardMax,
+      'contextualEstimate.value',
+    )
+    const rawUnc = weightedUncertainty / weightSum
+    const uncertainty = clamp(
+      Math.max(rawUnc, 1 - (1 - rawUnc) * discount * top.similarity),
+      state.config.minUncertainty,
+      1,
+      'contextualEstimate.uncertainty',
+    )
+    return { value, uncertainty, totalCount, top }
+  }
+
+  if (exact) {
+    const exactUnc = computeActionUncertainty(
+      exact.count,
+      exact.variance,
+      Math.max(0, safeTick - exact.lastTick),
+      state.config,
+    )
+    let value = exact.estimatedValue
+    let uncertainty = exactUnc
+    if (exact.count < blendThreshold && sameActionMatches.length > 0) {
+      const related = aggregateMatches(sameActionMatches, transferDiscount)
+      const exactWeight = exact.count / blendThreshold
+      value = clamp(
+        normalizeZero(exactWeight * exact.estimatedValue + (1 - exactWeight) * related.value),
+        state.config.rewardMin,
+        state.config.rewardMax,
+        'contextualEstimate.blendedValue',
+      )
+      uncertainty = clamp(
+        normalizeZero(exactWeight * exactUnc + (1 - exactWeight) * related.uncertainty),
+        state.config.minUncertainty,
+        1,
+        'contextualEstimate.blendedUncertainty',
+      )
+    }
+    return Object.freeze({
+      actionId,
+      contextKey: normalizedContext,
+      matchedActionId: exact.actionId,
+      matchedContextKey: exact.contextKey,
+      actionFamily,
+      value,
+      uncertainty,
+      confidence: normalizeZero(1 - uncertainty),
+      count: exact.count,
+      similarity: 1,
+      transferDiscountApplied: 1,
+      source: 'context',
+    })
+  }
+
+  if (sameActionMatches.length > 0) {
+    const agg = aggregateMatches(sameActionMatches, transferDiscount)
+    return Object.freeze({
+      actionId,
+      contextKey: normalizedContext,
+      matchedActionId: agg.top.entry.actionId,
+      matchedContextKey: agg.top.entry.contextKey,
+      actionFamily,
+      value: agg.value,
+      uncertainty: agg.uncertainty,
+      confidence: normalizeZero(1 - agg.uncertainty),
+      count: agg.totalCount,
+      similarity: agg.top.similarity,
+      transferDiscountApplied: transferDiscount,
+      source: 'similarContext',
+    })
+  }
+
+  if (familyMatches.length > 0) {
+    const agg = aggregateMatches(familyMatches, familyTransferDiscount)
+    return Object.freeze({
+      actionId,
+      contextKey: normalizedContext,
+      matchedActionId: agg.top.entry.actionId,
+      matchedContextKey: agg.top.entry.contextKey,
+      actionFamily,
+      value: agg.value,
+      uncertainty: agg.uncertainty,
+      confidence: normalizeZero(1 - agg.uncertainty),
+      count: agg.totalCount,
+      similarity: agg.top.similarity,
+      transferDiscountApplied: familyTransferDiscount,
+      source: 'familyTransfer',
+    })
+  }
+
+  const aggregate = getActionAggregateStats(state, actionId, safeTick)
+  if (aggregate) {
+    return Object.freeze({
+      actionId,
+      contextKey: normalizedContext,
+      matchedActionId: actionId,
+      matchedContextKey: null,
+      actionFamily,
+      value: aggregate.estimatedValue,
+      uncertainty: aggregate.uncertainty,
+      confidence: normalizeZero(1 - aggregate.uncertainty),
+      count: aggregate.totalCount,
+      similarity: 0,
+      transferDiscountApplied: 1,
+      source: 'actionAggregate',
+    })
+  }
+
+  return Object.freeze({
+    actionId,
+    contextKey: normalizedContext,
+    matchedActionId: null,
+    matchedContextKey: null,
+    actionFamily,
+    value: state.config.priorValue,
+    uncertainty: 1,
+    confidence: 0,
+    count: 0,
+    similarity: 0,
+    transferDiscountApplied: 1,
+    source: 'prior',
+  })
+}
+
+export function computeContextFailurePressure(
+  state: ActionStatsState,
+  actionId: string,
+  contextKey: string,
+  currentTick = state.lastUpdateTick,
+): ContextFailurePressure {
+  const safeTick = assertTick(currentTick, 'failurePressure.tick')
+  const normalizedContext = canonicalizeContextKey(contextKey)
+  const entry = state.contexts.get(compositeKey(actionId, normalizedContext))
+  if (!entry) {
+    return Object.freeze({
+      count: 0,
+      failureCount: 0,
+      successCount: 0,
+      failureRatio: 0,
+      lastTick: null,
+      stale: false,
+    })
+  }
+  const stale = Math.max(0, safeTick - entry.lastTick) >= state.config.stalenessHalfLifeTicks
+  return Object.freeze({
+    count: entry.count,
+    failureCount: entry.failureCount,
+    successCount: entry.successCount,
+    failureRatio: normalizeZero(entry.failureCount / entry.count),
+    lastTick: entry.lastTick,
+    stale,
   })
 }
 

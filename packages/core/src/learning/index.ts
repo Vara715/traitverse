@@ -1,3 +1,29 @@
+export {
+  DEFAULT_EVOLUTION_PACING,
+  EVOLUTION_PACING_LIMITS,
+  EVOLUTION_PACING_MODES,
+  EVOLUTION_PACING_PROFILES,
+  applyPacingToEmergenceRule,
+  applyPacingToPracticeConfig,
+  applyPacingToTraitDriftConfig,
+  computePacingRelativeRateSummary,
+  getEvolutionPacingProfile,
+  isEpisodeMeaningfulForPacing,
+  isEvolutionPacingMode,
+  resolveEvolutionPacingConfig,
+} from '../evolution/index'
+export type {
+  EffectiveEmergenceRuleParams,
+  EffectivePracticeParams,
+  EffectiveTraitDriftParams,
+  EvolutionPacingConfig,
+  EvolutionPacingMode,
+  EvolutionPacingProfile,
+  MeaningfulnessResult,
+  PacingEpisodeLike,
+  PacingRateSummaryEntry,
+} from '../evolution/index'
+
 export { LEARNING_LIMITS } from './types'
 export type {
   ActionAggregateStats,
@@ -19,6 +45,9 @@ export type {
   AllianceUpdateResult,
   AlphaSchedule,
   CapabilityPracticeRecord,
+  ContextFailurePressure,
+  ContextualActionValueEstimate,
+  ContextualEstimateOptions,
   EmergenceBlockReason,
   EmergenceLimits,
   EmergenceMatchCriteria,
@@ -57,16 +86,86 @@ export {
   buildActionContextKey,
   clearActionStats,
   computeActionUncertainty,
+  computeContextFailurePressure,
+  computeContextSimilarity,
   computeEffectiveAlpha,
   createActionStatsState,
   defaultActionStatsConfig,
   getActionAggregateStats,
   getActionValueEstimate,
+  getContextualActionValueEstimate,
   restoreActionStats,
   serializeActionStats,
   snapshotActionStats,
   updateActionContextStats,
 } from './action-stats'
+
+export {
+  STRATEGY_MEMORY_LIMITS,
+  buildStrategyKey,
+  clearStrategyMemory,
+  compareProblemSignatures,
+  createStrategyMemoryState,
+  defaultStrategyMemoryConfig,
+  evaluateReconsideration,
+  extractProblemSignature,
+  inferStrategyActionFamily,
+  invalidateFailedStrategiesForEvidence,
+  queryStrategiesByClass,
+  querySuccessfulStrategies,
+  queryUnsuccessfulStrategies,
+  recordStrategyOutcome,
+  restoreStrategyMemory,
+  serializeStrategyMemory,
+  snapshotStrategyMemory,
+  suggestTransferredStrategies,
+} from './strategy-memory'
+export type {
+  ProblemSignature,
+  SerializedStrategyMemory,
+  StrategyActionFamily,
+  StrategyFailureReasonEntry,
+  StrategyInvalidationInput,
+  StrategyInvalidationReason,
+  StrategyMemoryConfig,
+  StrategyMemorySnapshot,
+  StrategyMemoryState,
+  StrategyOutcome,
+  StrategyOutcomeClass,
+  StrategyOutcomeInput,
+  StrategyOutcomeResult,
+  StrategyReconsiderationDecision,
+  StrategyReconsiderationState,
+  StrategyReconsiderationStatus,
+  StrategyRecord,
+  StrategyTransferCandidate,
+  StrategyTransferSuggestions,
+} from './strategy-memory'
+
+export {
+  EVIDENCE_INGESTION_LIMITS,
+  buildEvidenceDedupKey,
+  clearEvidenceIngestion,
+  computeEffectiveEvidenceConfidence,
+  createEvidenceIngestionState,
+  defaultEvidenceIngestionConfig,
+  ingestEvidence,
+  restoreEvidenceIngestion,
+  serializeEvidenceIngestion,
+  snapshotEvidenceIngestion,
+} from './evidence-ingestion'
+export type {
+  EvidenceEventType,
+  EvidenceIngestionConfig,
+  EvidenceIngestionResult,
+  EvidenceIngestionSnapshot,
+  EvidenceIngestionState,
+  EvidenceRejectionReason,
+  EvidenceSourceKind,
+  IngestedEvidenceRecord,
+  ObservedEvidenceInput,
+  SerializedEvidenceIngestion,
+} from './evidence-ingestion'
 
 export {
   applyPracticeGain,
@@ -79,6 +178,7 @@ export {
   defaultAllianceConfig,
   defaultPracticeConfig,
   defaultTraitDriftConfig,
+  getCapabilityPracticeSummary,
   getEffectiveCapabilities,
   recordTraitEvidence,
   restoreAllianceState,
@@ -109,12 +209,15 @@ export {
   serializeEmergenceRuntimeState,
   snapshotEmergence,
 } from './emergence-runtime'
+export type { CreateEmergenceRuntimeOptions } from './emergence-runtime'
 
 export {
   clearAgentLearningInPlace,
   createAgentLearningState,
   drainLearningEvents,
   evaluateLearningEmergence,
+  getActionRecommendation,
+  ingestObservedEvidence,
   recordLearningEpisode,
   restartAgentLearning,
   restoreAgentLearning,
@@ -122,4 +225,9 @@ export {
   snapshotAgentLearning,
   stepLearningDecay,
 } from './store'
-export type { CreateAgentLearningOptions } from './store'
+export type {
+  ActionRecommendation,
+  CreateAgentLearningOptions,
+  IngestObservedEvidenceOptions,
+  IngestObservedEvidenceOutcome,
+} from './store'

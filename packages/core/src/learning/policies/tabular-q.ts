@@ -372,6 +372,19 @@ export function parsePolicyArtifact(input: unknown): TabularQPolicyArtifact {
     rewardHistory,
   }
 
+  const statesDiscovered = readNonNegativeInt(rawTraining, 'statesDiscovered', hyperparameters.maxStates)
+  const stateUpdatesDropped = readNonNegativeInt(rawTraining, 'stateUpdatesDropped')
+  const rawEvicted = rawTraining['statesEvicted']
+  const statesEvicted = rawEvicted === undefined ? undefined : readNonNegativeInt(rawTraining, 'statesEvicted')
+  const rawEvictionPolicy = rawTraining['evictionPolicy']
+  if (
+    rawEvictionPolicy !== undefined &&
+    rawEvictionPolicy !== 'dropNew' &&
+    rawEvictionPolicy !== 'leastVisitedOldest'
+  ) {
+    throw new Error(`Invalid field "training.evictionPolicy": ${String(rawEvictionPolicy)}`)
+  }
+
   const training: TabularQTrainingRecord = {
     trainingSeeds,
     trainingSeedHash,
@@ -385,8 +398,10 @@ export function parsePolicyArtifact(input: unknown): TabularQPolicyArtifact {
     maxTicksPerEpisode: readNonNegativeInt(rawTraining, 'maxTicksPerEpisode', POLICY_LIMITS.maxTicksPerEpisode),
     maxDecisionUpdates: readNonNegativeInt(rawTraining, 'maxDecisionUpdates', POLICY_LIMITS.maxTotalDecisionUpdates),
     decisionUpdatesApplied: readNonNegativeInt(rawTraining, 'decisionUpdatesApplied', POLICY_LIMITS.maxTotalDecisionUpdates),
-    statesDiscovered: readNonNegativeInt(rawTraining, 'statesDiscovered', hyperparameters.maxStates),
-    stateUpdatesDropped: readNonNegativeInt(rawTraining, 'stateUpdatesDropped'),
+    statesDiscovered,
+    stateUpdatesDropped,
+    ...(statesEvicted !== undefined ? { statesEvicted } : {}),
+    ...(rawEvictionPolicy !== undefined ? { evictionPolicy: rawEvictionPolicy } : {}),
     budgetSummary,
     convergence,
   }
@@ -623,11 +638,19 @@ export function createTabularQLearningHook(
 ): {
   readonly index: TabularQIndex
   readonly stats: PolicyInferenceStats
-  readonly hook: (record: Readonly<DecisionRecord>, evidence: Readonly<DecisionEvidence>) => string | null
+  readonly hook: (
+    record: Readonly<DecisionRecord>,
+    evidence: Readonly<DecisionEvidence>,
+    onSelection?: ((selection: PolicySelectionResult) => void) | undefined,
+  ) => string | null
 } {
   const index = buildTabularQIndex(artifact)
   const stats = createPolicyInferenceStats()
-  const hook = (record: Readonly<DecisionRecord>, evidence: Readonly<DecisionEvidence>): string | null => {
+  const hook = (
+    record: Readonly<DecisionRecord>,
+    evidence: Readonly<DecisionEvidence>,
+    onSelection?: ((selection: PolicySelectionResult) => void) | undefined,
+  ): string | null => {
     const selection = selectTabularQAction(index, record, evidence, options)
     stats.decisions += 1
     if (selection.stateSeen) stats.seenStateDecisions += 1
@@ -638,6 +661,7 @@ export function createTabularQLearningHook(
     if (selection.selectedActionClass !== null) {
       stats.actionClassCounts[selection.selectedActionClass] += 1
     }
+    onSelection?.(selection)
     return selection.selectedActionId
   }
   return { index, stats, hook }

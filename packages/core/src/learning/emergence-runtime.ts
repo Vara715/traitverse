@@ -1,8 +1,14 @@
 import { LIMITS } from '@traitverse/schema/index'
+import {
+  applyPacingToEmergenceRule,
+  isEpisodeMeaningfulForPacing,
+} from '../evolution/pacing'
+import type { EvolutionPacingProfile } from '../evolution/pacing'
 import type { Episode, EpisodicMemoryState } from '../memory/episodic/types'
 import { recordRuntimeTraitChange } from '../personality/config'
 import { assertFinite, clampUnit, normalizeZero } from '../personality/state'
 import type { CharacterPersonalityConfig, RuntimeTraitChanges } from '../personality/types'
+import { LEARNING_LIMITS } from './types'
 import type {
   EmergenceBlockReason,
   EmergenceMatchCriteria,
@@ -13,9 +19,11 @@ import type {
   EmergenceRuleRuntimeState,
   EmergenceRuntimeState,
   EmergenceSnapshot,
+  SerializedAgentLearningState,
 } from './types'
 
 const EPSILON = 1e-12
+const DEFAULT_MAX_CONSUMED_IDS = 512
 
 function byLexical(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
@@ -28,11 +36,19 @@ function assertTick(value: number, label: string): number {
   return value
 }
 
-function createEmptyProgress(rule: EmergenceRule): EmergenceRuleProgress {
-  const blockedReasons: EmergenceBlockReason[] = rule.enabled
+function createEmptyProgress(
+  rule: EmergenceRule,
+  pacing: EvolutionPacingProfile | null = null,
+  maxEvidenceRefs = 32,
+): EmergenceRuleProgress {
+  const effective = applyPacingToEmergenceRule(rule, pacing, maxEvidenceRefs)
+  const blockedReasons: EmergenceBlockReason[] = effective.enabled
     ? ['insufficientCount', 'insufficientDistinctTicks', 'insufficientSpan', 'belowThreshold']
     : ['disabled']
-  if (rule.enabled && rule.minDistinctCounterparts > 0) {
+  if (effective.enabled && effective.minElapsedTick > 0) {
+    blockedReasons.unshift('beforeMinElapsedTick')
+  }
+  if (effective.enabled && rule.minDistinctCounterparts > 0) {
     blockedReasons.push('insufficientCounterparts')
   }
   return Object.freeze({
@@ -41,37 +57,52 @@ function createEmptyProgress(rule: EmergenceRule): EmergenceRuleProgress {
     status: 'inactive',
     episodeCount: 0,
     freshEpisodeCount: 0,
-    minEpisodeCount: rule.minEpisodeCount,
+    minEpisodeCount: effective.minEpisodeCount,
     countProgress: 0,
     distinctTickCount: 0,
-    minDistinctTicks: rule.minDistinctTicks,
+    minDistinctTicks: effective.minDistinctTicks,
     tickProgress: 0,
     spanTicks: 0,
-    minSpanTicks: rule.minSpanTicks,
+    minSpanTicks: effective.minSpanTicks,
     spanProgress: 0,
     distinctCounterparts: 0,
-    minDistinctCounterparts: rule.minDistinctCounterparts,
-    counterpartProgress: rule.minDistinctCounterparts === 0 ? 1 : 0,
+    minDistinctCounterparts: effective.minDistinctCounterparts,
+    counterpartProgress: effective.minDistinctCounterparts === 0 ? 1 : 0,
     score: 0,
     rawWindowScore: 0,
-    activationThreshold: rule.activationThreshold,
-    deactivationThreshold: rule.deactivationThreshold,
+    activationThreshold: effective.activationThreshold,
+    deactivationThreshold: effective.deactivationThreshold,
     scoreProgress: 0,
     overall: 0,
     inHysteresisBand: false,
     cooldownRemainingTicks: 0,
     activeIntensity: 0,
-    maxIntensity: rule.maxIntensity,
+    maxIntensity: effective.maxIntensity,
     activations: 0,
     maxActivationsPerRun: rule.maxActivationsPerRun,
     deactivations: 0,
     maxDeactivationsPerRun: rule.maxDeactivationsPerRun,
     qualifyingEpisodeIds: Object.freeze([]),
     blockedReasons: Object.freeze(blockedReasons),
+    filteredRoutineCount: 0,
+    effectiveMinElapsedTick: effective.minElapsedTick,
   })
 }
 
-export function createEmergenceRuntimeState(registry: EmergenceRegistry): EmergenceRuntimeState {
+export interface CreateEmergenceRuntimeOptions {
+  readonly pacing?: EvolutionPacingProfile | null | undefined
+  readonly maxConsumedEpisodeIds?: number | undefined
+}
+
+export function createEmergenceRuntimeState(
+  registry: EmergenceRegistry,
+  options?: CreateEmergenceRuntimeOptions,
+): EmergenceRuntimeState {
+  const pacing = options?.pacing ?? null
+  const maxConsumedEpisodeIds = options?.maxConsumedEpisodeIds ?? DEFAULT_MAX_CONSUMED_IDS
+  if (!Number.isInteger(maxConsumedEpisodeIds) || maxConsumedEpisodeIds < 1 || maxConsumedEpisodeIds > LEARNING_LIMITS.hardMaxConsumedIds) {
+    throw new RangeError(`emergence.maxConsumedEpisodeIds must be within [1, ${LEARNING_LIMITS.hardMaxConsumedIds}]`)
+  }
   const rules = new Map<string, EmergenceRuleRuntimeState>()
   for (const rule of [...registry.rules].sort((a, b) => byLexical(a.id, b.id))) {
     rules.set(rule.id, {
@@ -86,11 +117,13 @@ export function createEmergenceRuntimeState(registry: EmergenceRegistry): Emerge
       deactivations: 0,
       consumedEpisodeIds: new Set(),
       provenance: [],
-      latestProgress: createEmptyProgress(rule),
+      latestProgress: createEmptyProgress(rule, pacing, registry.limits.maxEvidenceRefsPerRule),
     })
   }
   return {
     registry,
+    pacing,
+    maxConsumedEpisodeIds,
     rules,
     everActivatedTraits: new Set(),
     totalActivations: 0,
@@ -125,6 +158,7 @@ function measureEpisodes(
   episodes: readonly Episode[],
   rule: EmergenceRule,
   tick: number,
+  decayPerTick: number,
 ): {
   distinctTicks: number
   spanTicks: number
@@ -149,7 +183,7 @@ function measureEpisodes(
     const contrib = episodeContribution(episode, rule.match)
     rawScore += contrib
     const age = Math.max(0, tick - episode.tick)
-    decayedScore += Math.max(0, contrib - age * rule.decayPerTick)
+    decayedScore += Math.max(0, contrib - age * decayPerTick)
   }
   return {
     distinctTicks: tickSet.size,
@@ -157,6 +191,26 @@ function measureEpisodes(
     distinctCounterparts: counterparts.size,
     rawScore: normalizeZero(rawScore),
     decayedScore: normalizeZero(decayedScore),
+  }
+}
+
+function boundConsumedEpisodeIds(
+  consumed: Set<string>,
+  liveWindowIds: ReadonlySet<string>,
+  maxSize: number,
+): void {
+  if (consumed.size <= maxSize) return
+  // Evict expired IDs not in the current evidence window first, then oldest in lexical order for determinism.
+  const expired = [...consumed].filter((id) => !liveWindowIds.has(id)).sort(byLexical)
+  for (const id of expired) {
+    if (consumed.size <= maxSize) return
+    consumed.delete(id)
+  }
+  if (consumed.size <= maxSize) return
+  const remaining = [...consumed].sort(byLexical)
+  for (const id of remaining) {
+    if (consumed.size <= maxSize) return
+    consumed.delete(id)
   }
 }
 
@@ -185,41 +239,71 @@ export function evaluateEmergence(
   const transitions: EmergenceProvenanceRecord[] = []
 
   const sortedRules = [...registry.rules].sort((a, b) => byLexical(a.id, b.id))
+  const pacing = state.pacing ?? null
+  const maxConsumedIds = state.maxConsumedEpisodeIds ?? DEFAULT_MAX_CONSUMED_IDS
   for (const rule of sortedRules) {
     const ruleState = state.rules.get(rule.id)!
-    const matching = memory.entries
+    const effective = applyPacingToEmergenceRule(rule, pacing, limits.maxEvidenceRefsPerRule)
+
+    const rawMatching = memory.entries
       .filter(
         (episode) =>
           episode.tick <= safeTick &&
-          safeTick - episode.tick <= rule.evidenceWindowTicks &&
+          safeTick - episode.tick <= effective.evidenceWindowTicks &&
           episodeMatchesRule(episode, rule.match),
       )
       .sort((a, b) => a.tick - b.tick || a.sequence - b.sequence || byLexical(a.id, b.id))
 
-    const windowMetrics = measureEpisodes(matching, rule, safeTick)
+    const matching: Episode[] = []
+    let filteredRoutineCount = 0
+    for (const episode of rawMatching) {
+      if (isEpisodeMeaningfulForPacing(episode, pacing).meaningful) {
+        matching.push(episode)
+      } else {
+        filteredRoutineCount += 1
+      }
+    }
+
+    const liveWindowIds = new Set(matching.map((e) => e.id))
+    const windowMetrics = measureEpisodes(matching, rule, safeTick, effective.decayPerTick)
     const fresh = matching.filter((episode) => !ruleState.consumedEpisodeIds.has(episode.id))
-    const freshMetrics = measureEpisodes(fresh, rule, safeTick)
+    const freshMetrics = measureEpisodes(fresh, rule, safeTick, effective.decayPerTick)
     const cooldownRemainingTicks = ruleState.lastTransitionTick === null
       ? 0
-      : Math.max(0, rule.cooldownTicks - (safeTick - ruleState.lastTransitionTick))
+      : Math.max(0, effective.cooldownTicks - (safeTick - ruleState.lastTransitionTick))
 
-    const gateEpisodes = ruleState.status === 'active' ? fresh : matching
-    const gateMetrics = ruleState.status === 'active' ? freshMetrics : windowMetrics
+    // Already-consumed episodes can never trigger reinforcement or re-activation after deactivation.
+    const requireFresh = ruleState.status === 'active' || (effective.requireFreshForReactivation && ruleState.activations > 0)
+    const gateEpisodes = requireFresh ? fresh : matching
+    const gateMetrics = requireFresh ? freshMetrics : windowMetrics
     const inHysteresisBand = ruleState.status === 'active' &&
-      windowMetrics.decayedScore >= rule.deactivationThreshold &&
-      windowMetrics.decayedScore < rule.activationThreshold
+      windowMetrics.decayedScore >= effective.deactivationThreshold &&
+      windowMetrics.decayedScore < effective.activationThreshold
 
     const blockedReasons: EmergenceBlockReason[] = []
-    if (!rule.enabled) blockedReasons.push('disabled')
-    if (ruleState.status === 'active' && fresh.length === 0) blockedReasons.push('noFreshEvidence')
-    if (gateEpisodes.length < rule.minEpisodeCount) blockedReasons.push('insufficientCount')
-    if (gateMetrics.distinctTicks < rule.minDistinctTicks) blockedReasons.push('insufficientDistinctTicks')
-    if (gateMetrics.spanTicks < rule.minSpanTicks) blockedReasons.push('insufficientSpan')
-    if (gateMetrics.distinctCounterparts < rule.minDistinctCounterparts) blockedReasons.push('insufficientCounterparts')
-    if (windowMetrics.decayedScore < rule.activationThreshold) blockedReasons.push('belowThreshold')
+    if (!effective.enabled) blockedReasons.push('disabled')
+    if (effective.enabled && safeTick < effective.minElapsedTick) {
+      blockedReasons.push('beforeMinElapsedTick')
+    }
+    if (effective.enabled && filteredRoutineCount > 0 && matching.length < effective.minEpisodeCount) {
+      blockedReasons.push('insufficientMeaningfulEvidence')
+    }
+    if (requireFresh && fresh.length === 0) blockedReasons.push('noFreshEvidence')
+    if (gateEpisodes.length < effective.minEpisodeCount) blockedReasons.push('insufficientCount')
+    if (gateMetrics.distinctTicks < effective.minDistinctTicks) blockedReasons.push('insufficientDistinctTicks')
+    if (gateMetrics.spanTicks < effective.minSpanTicks) blockedReasons.push('insufficientSpan')
+    if (gateMetrics.distinctCounterparts < effective.minDistinctCounterparts) blockedReasons.push('insufficientCounterparts')
+    if (windowMetrics.decayedScore < effective.activationThreshold) blockedReasons.push('belowThreshold')
+    if (
+      ruleState.status === 'active' &&
+      effective.freshReinforcementScoreRatio > 0 &&
+      freshMetrics.decayedScore < effective.activationThreshold * effective.freshReinforcementScoreRatio
+    ) {
+      blockedReasons.push('insufficientFreshScore')
+    }
     if (inHysteresisBand) blockedReasons.push('inHysteresisBand')
     if (cooldownRemainingTicks > 0) blockedReasons.push('cooldown')
-    if (ruleState.activeIntensity >= rule.maxIntensity - EPSILON) blockedReasons.push('traitCapReached')
+    if (ruleState.activeIntensity >= effective.maxIntensity - EPSILON) blockedReasons.push('traitCapReached')
     if (
       !state.everActivatedTraits.has(rule.traitId) &&
       state.everActivatedTraits.size >= limits.maxEmergentTraitsPerRun
@@ -238,9 +322,9 @@ export function evaluateEmergence(
 
     // Attempt activation or reinforcement if all gates pass.
     if (blockedReasons.length === 0) {
-      const remainingTrait = Math.max(0, rule.maxIntensity - ruleState.activeIntensity)
+      const remainingTrait = Math.max(0, effective.maxIntensity - ruleState.activeIntensity)
       const remainingRun = Math.max(0, limits.maxTotalIntensityDeltaPerRun - state.totalIntensityDelta)
-      const delta = normalizeZero(Math.min(rule.stepDelta, remainingTrait, remainingRun))
+      const delta = normalizeZero(Math.min(effective.stepDelta, remainingTrait, remainingRun))
       if (delta > EPSILON) {
         const evidenceSlice = gateEpisodes.slice(-limits.maxEvidenceRefsPerRule)
         const episodeIds = Object.freeze(evidenceSlice.map((e) => e.id))
@@ -266,6 +350,7 @@ export function evaluateEmergence(
         state.totalActivations += 1
         state.totalIntensityDelta = normalizeZero(state.totalIntensityDelta + delta)
         for (const ep of gateEpisodes) ruleState.consumedEpisodeIds.add(ep.id)
+        boundConsumedEpisodeIds(ruleState.consumedEpisodeIds, liveWindowIds, maxConsumedIds)
 
         const prov: EmergenceProvenanceRecord = Object.freeze({
           ruleId: rule.id,
@@ -279,7 +364,7 @@ export function evaluateEmergence(
           distinctTicks: gateMetrics.distinctTicks,
           spanTicks: gateMetrics.spanTicks,
           score: windowMetrics.decayedScore,
-          threshold: rule.activationThreshold,
+          threshold: effective.activationThreshold,
         })
         ruleState.provenance.push(prov)
         if (ruleState.provenance.length > limits.maxEvidenceRefsPerRule) {
@@ -288,14 +373,15 @@ export function evaluateEmergence(
         transitions.push(prov)
       }
     } else if (
+      effective.enabled &&
       ruleState.status === 'active' &&
-      rule.deactivationStepDelta > 0 &&
-      windowMetrics.decayedScore < rule.deactivationThreshold &&
+      effective.deactivationStepDelta > 0 &&
+      windowMetrics.decayedScore < effective.deactivationThreshold &&
       cooldownRemainingTicks === 0 &&
       ruleState.deactivations < rule.maxDeactivationsPerRun
     ) {
       // Hysteresis exit: score dropped strictly below deactivationThreshold after cooldown.
-      const reduction = normalizeZero(Math.min(ruleState.activeIntensity, rule.deactivationStepDelta))
+      const reduction = normalizeZero(Math.min(ruleState.activeIntensity, effective.deactivationStepDelta))
       if (reduction > EPSILON) {
         const nextIntensity = normalizeZero(Math.max(0, ruleState.activeIntensity - reduction))
         const transition: EmergenceProvenanceRecord['transition'] = nextIntensity <= EPSILON
@@ -304,7 +390,7 @@ export function evaluateEmergence(
         const lastProv = ruleState.provenance.at(-1)
         const episodeIds = lastProv ? Object.freeze([...lastProv.episodeIds]) : Object.freeze([])
         const eventSequences = lastProv ? Object.freeze([...lastProv.eventSequences]) : Object.freeze([])
-        const reason = `${transition}(${rule.id},score=${windowMetrics.decayedScore.toFixed(2)}<${rule.deactivationThreshold})`
+        const reason = `${transition}(${rule.id},score=${windowMetrics.decayedScore.toFixed(2)}<${effective.deactivationThreshold})`
           .slice(0, 240)
         nextTraitChanges = recordRuntimeTraitChange(
           nextTraitChanges,
@@ -329,7 +415,7 @@ export function evaluateEmergence(
           distinctTicks: windowMetrics.distinctTicks,
           spanTicks: windowMetrics.spanTicks,
           score: windowMetrics.decayedScore,
-          threshold: rule.deactivationThreshold,
+          threshold: effective.deactivationThreshold,
         })
         ruleState.provenance.push(prov)
         if (ruleState.provenance.length > limits.maxEvidenceRefsPerRule) {
@@ -339,20 +425,25 @@ export function evaluateEmergence(
       }
     }
 
+    boundConsumedEpisodeIds(ruleState.consumedEpisodeIds, liveWindowIds, maxConsumedIds)
     ruleState.decayedScore = windowMetrics.decayedScore
     ruleState.lastUpdateTick = safeTick
 
-    const countProgress = clampUnit(matching.length / rule.minEpisodeCount)
-    const tickProgress = clampUnit(windowMetrics.distinctTicks / rule.minDistinctTicks)
-    const spanProgress = clampUnit(windowMetrics.spanTicks / rule.minSpanTicks)
-    const counterpartProgress = rule.minDistinctCounterparts === 0
-      ? 1
-      : clampUnit(windowMetrics.distinctCounterparts / rule.minDistinctCounterparts)
-    const scoreProgress = clampUnit(windowMetrics.decayedScore / rule.activationThreshold)
-    const overall = Math.min(countProgress, tickProgress, spanProgress, counterpartProgress, scoreProgress)
+    const countProgress = effective.enabled ? clampUnit(matching.length / effective.minEpisodeCount) : 0
+    const tickProgress = effective.enabled ? clampUnit(windowMetrics.distinctTicks / effective.minDistinctTicks) : 0
+    const spanProgress = effective.enabled ? clampUnit(windowMetrics.spanTicks / effective.minSpanTicks) : 0
+    const counterpartProgress = !effective.enabled
+      ? 0
+      : effective.minDistinctCounterparts === 0
+        ? 1
+        : clampUnit(windowMetrics.distinctCounterparts / effective.minDistinctCounterparts)
+    const scoreProgress = effective.enabled ? clampUnit(windowMetrics.decayedScore / effective.activationThreshold) : 0
+    const overall = effective.enabled
+      ? Math.min(countProgress, tickProgress, spanProgress, counterpartProgress, scoreProgress)
+      : 0
     const nextCooldownRemaining = ruleState.lastTransitionTick === null
       ? 0
-      : Math.max(0, rule.cooldownTicks - (safeTick - ruleState.lastTransitionTick))
+      : Math.max(0, effective.cooldownTicks - (safeTick - ruleState.lastTransitionTick))
 
     ruleState.latestProgress = Object.freeze({
       ruleId: rule.id,
@@ -360,35 +451,37 @@ export function evaluateEmergence(
       status: ruleState.status,
       episodeCount: matching.length,
       freshEpisodeCount: fresh.length,
-      minEpisodeCount: rule.minEpisodeCount,
+      minEpisodeCount: effective.minEpisodeCount,
       countProgress,
       distinctTickCount: windowMetrics.distinctTicks,
-      minDistinctTicks: rule.minDistinctTicks,
+      minDistinctTicks: effective.minDistinctTicks,
       tickProgress,
       spanTicks: windowMetrics.spanTicks,
-      minSpanTicks: rule.minSpanTicks,
+      minSpanTicks: effective.minSpanTicks,
       spanProgress,
       distinctCounterparts: windowMetrics.distinctCounterparts,
-      minDistinctCounterparts: rule.minDistinctCounterparts,
+      minDistinctCounterparts: effective.minDistinctCounterparts,
       counterpartProgress,
       score: windowMetrics.decayedScore,
       rawWindowScore: windowMetrics.rawScore,
-      activationThreshold: rule.activationThreshold,
-      deactivationThreshold: rule.deactivationThreshold,
+      activationThreshold: effective.activationThreshold,
+      deactivationThreshold: effective.deactivationThreshold,
       scoreProgress,
       overall,
       inHysteresisBand: ruleState.status === 'active' &&
-        windowMetrics.decayedScore >= rule.deactivationThreshold &&
-        windowMetrics.decayedScore < rule.activationThreshold,
+        windowMetrics.decayedScore >= effective.deactivationThreshold &&
+        windowMetrics.decayedScore < effective.activationThreshold,
       cooldownRemainingTicks: nextCooldownRemaining,
       activeIntensity: ruleState.activeIntensity,
-      maxIntensity: rule.maxIntensity,
+      maxIntensity: effective.maxIntensity,
       activations: ruleState.activations,
       maxActivationsPerRun: rule.maxActivationsPerRun,
       deactivations: ruleState.deactivations,
       maxDeactivationsPerRun: rule.maxDeactivationsPerRun,
       qualifyingEpisodeIds: Object.freeze(matching.slice(-limits.maxEvidenceRefsPerRule).map((e) => e.id)),
       blockedReasons: Object.freeze(blockedReasons),
+      filteredRoutineCount,
+      effectiveMinElapsedTick: effective.minElapsedTick,
     })
   }
 
@@ -443,6 +536,7 @@ export function snapshotEmergence(
 
 export function clearEmergenceRuntimeState(state: EmergenceRuntimeState): void {
   const byId = new Map(state.registry.rules.map((r) => [r.id, r]))
+  const pacing = state.pacing ?? null
   for (const [id, ruleState] of state.rules.entries()) {
     const rule = byId.get(id)!
     ruleState.status = 'inactive'
@@ -454,7 +548,7 @@ export function clearEmergenceRuntimeState(state: EmergenceRuntimeState): void {
     ruleState.deactivations = 0
     ruleState.consumedEpisodeIds.clear()
     ruleState.provenance.splice(0, ruleState.provenance.length)
-    ruleState.latestProgress = createEmptyProgress(rule)
+    ruleState.latestProgress = createEmptyProgress(rule, pacing, state.registry.limits.maxEvidenceRefsPerRule)
   }
   state.everActivatedTraits.clear()
   state.totalActivations = 0
@@ -492,6 +586,7 @@ export function serializeEmergenceRuntimeState(state: EmergenceRuntimeState) {
     )
   return Object.freeze({
     registryVersion: state.registry.registryVersion,
+    pacingMode: state.pacing?.mode ?? null,
     everActivatedTraits: Object.freeze([...state.everActivatedTraits].sort(byLexical)),
     totalActivations: state.totalActivations,
     totalDeactivations: state.totalDeactivations,
@@ -502,13 +597,15 @@ export function serializeEmergenceRuntimeState(state: EmergenceRuntimeState) {
 }
 
 export function restoreEmergenceRuntimeState(
-  data: ReturnType<typeof serializeEmergenceRuntimeState>,
+  data: SerializedAgentLearningState['emergence'],
   registry: EmergenceRegistry,
+  options?: CreateEmergenceRuntimeOptions,
 ): EmergenceRuntimeState {
   if (data.registryVersion !== registry.registryVersion) {
     throw new Error('Serialized emergence registryVersion mismatch')
   }
-  const state = createEmergenceRuntimeState(registry)
+  const state = createEmergenceRuntimeState(registry, options)
+  const maxConsumedIds = state.maxConsumedEpisodeIds ?? DEFAULT_MAX_CONSUMED_IDS
   const rulesById = new Map(registry.rules.map((r) => [r.id, r]))
   for (const raw of data.rules) {
     const rule = rulesById.get(raw.ruleId)
@@ -536,6 +633,9 @@ export function restoreEmergenceRuntimeState(
     if (!Array.isArray(raw.provenance) || raw.provenance.length > registry.limits.maxEvidenceRefsPerRule) {
       throw new RangeError(`Serialized emergence provenance exceeds limit: ${raw.ruleId}`)
     }
+    if (!Array.isArray(raw.consumedEpisodeIds) || raw.consumedEpisodeIds.length > LEARNING_LIMITS.hardMaxConsumedIds) {
+      throw new RangeError(`Serialized emergence consumedEpisodeIds exceeds limit: ${raw.ruleId}`)
+    }
     target.status = raw.status
     target.activeIntensity = clampUnit(activeIntensity, `emergence.${raw.ruleId}.activeIntensity`)
     target.decayedScore = decayedScore
@@ -546,7 +646,7 @@ export function restoreEmergenceRuntimeState(
     target.activations = assertTick(raw.activations, `emergence.${raw.ruleId}.activations`)
     target.deactivations = assertTick(raw.deactivations, `emergence.${raw.ruleId}.deactivations`)
     target.consumedEpisodeIds.clear()
-    for (const id of raw.consumedEpisodeIds) target.consumedEpisodeIds.add(id)
+    for (const id of raw.consumedEpisodeIds.slice(-maxConsumedIds)) target.consumedEpisodeIds.add(id)
     target.provenance.splice(
       0,
       target.provenance.length,
