@@ -280,7 +280,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.32,
     actionKinds: Object.freeze(['navigate', 'collect', 'inspect'] as const),
     representativePairs: Object.freeze(['discipline+hard-work', 'ambition+patience'] as const),
-    contextGate: (ctx) => clampUnit(0.4 + 0.6 * Math.max(ctx.goalProximity, ctx.energyDeficit, 1 - ctx.novelty)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.4 + 0.6 * Math.max(ctx.goalProximity, ctx.energyDeficit, 1 - ctx.novelty)),
   }),
   Object.freeze({
     id: 'calm-deliberation',
@@ -292,7 +292,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.3,
     actionKinds: Object.freeze(['inspect', 'wait', 'rest'] as const),
     representativePairs: Object.freeze(['patience+wisdom', 'caution+wisdom'] as const),
-    contextGate: (ctx) => clampUnit(0.35 + 0.65 * Math.max(ctx.uncertainty, ctx.risk)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.35 + 0.65 * Math.max(ctx.uncertainty, ctx.risk)),
   }),
   Object.freeze({
     id: 'exploratory-agility',
@@ -304,7 +304,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.34,
     actionKinds: Object.freeze(['explore', 'replan'] as const),
     representativePairs: Object.freeze(['curiosity+adaptability', 'talent+motivation'] as const),
-    contextGate: (ctx) => clampUnit(0.3 + 0.7 * Math.max(ctx.novelty, ctx.uncertainty)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.3 + 0.7 * Math.max(ctx.novelty, ctx.uncertainty)),
   }),
   Object.freeze({
     id: 'composed-recovery',
@@ -316,7 +316,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.3,
     actionKinds: Object.freeze(['navigate', 'collect', 'replan'] as const),
     representativePairs: Object.freeze(['resilience+hard-work', 'patience+resilience'] as const),
-    contextGate: (ctx) => clampUnit(0.3 + 0.7 * Math.max(ctx.setbackPressure, ctx.energyDeficit)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.3 + 0.7 * Math.max(ctx.setbackPressure, ctx.energyDeficit)),
   }),
   Object.freeze({
     id: 'persuasive-alignment',
@@ -328,7 +328,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.3,
     actionKinds: 'all',
     representativePairs: Object.freeze(['charisma+motivation', 'charisma+resilience'] as const),
-    contextGate: (ctx) => clampUnit(
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(
       ctx.socialRole === 'cooperate'
         ? 0.5 + 0.5 * ctx.socialOpportunity
         : 0.25 * ctx.socialOpportunity,
@@ -344,7 +344,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: 0.26,
     actionKinds: Object.freeze(['inspect', 'replan'] as const),
     representativePairs: Object.freeze(['talent+discipline', 'curiosity+wisdom'] as const),
-    contextGate: (ctx) => clampUnit(0.4 + 0.6 * Math.max(ctx.novelty, ctx.uncertainty)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.4 + 0.6 * Math.max(ctx.novelty, ctx.uncertainty)),
   }),
   Object.freeze({
     id: 'ambition-caution-tension',
@@ -356,7 +356,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.28,
     actionKinds: Object.freeze(['explore', 'navigate', 'collect'] as const),
     representativePairs: Object.freeze(['ambition+caution', 'ego+discipline'] as const),
-    contextGate: (ctx) => clampUnit(0.25 + 0.75 * Math.max(ctx.risk, ctx.uncertainty)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.25 + 0.75 * Math.max(ctx.risk, ctx.uncertainty)),
   }),
   Object.freeze({
     id: 'driven-restraint-friction',
@@ -368,7 +368,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.24,
     actionKinds: Object.freeze(['explore', 'wait'] as const),
     representativePairs: Object.freeze(['ego+patience', 'ambition+patience'] as const),
-    contextGate: (ctx) => clampUnit(0.35 + 0.65 * Math.max(ctx.urgency, ctx.risk)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.35 + 0.65 * Math.max(ctx.urgency, ctx.risk)),
   }),
   Object.freeze({
     id: 'stubborn-tunnel-vision',
@@ -380,7 +380,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.3,
     actionKinds: Object.freeze(['replan', 'rest', 'wait'] as const),
     representativePairs: Object.freeze(['obsession', 'obsession+ego'] as const),
-    contextGate: (ctx) => clampUnit(0.25 + 0.75 * Math.max(ctx.setbackPressure, ctx.energyDeficit)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.25 + 0.75 * Math.max(ctx.setbackPressure, ctx.energyDeficit)),
   }),
   Object.freeze({
     id: 'impulsive-overreach',
@@ -392,7 +392,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.32,
     actionKinds: Object.freeze(['explore', 'navigate', 'collect'] as const),
     representativePairs: Object.freeze(['impatience', 'ego+talent'] as const),
-    contextGate: (ctx) => clampUnit(0.2 + 0.8 * (0.5 * ctx.risk + 0.5 * Math.max(ctx.uncertainty, ctx.urgency))),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.2 + 0.8 * (0.5 * ctx.risk + 0.5 * Math.max(ctx.uncertainty, ctx.urgency))),
   }),
   Object.freeze({
     id: 'pivot-vs-stick-tension',
@@ -404,7 +404,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.22,
     actionKinds: Object.freeze(['wait', 'navigate', 'explore'] as const),
     representativePairs: Object.freeze(['obsession+adaptability', 'hard-work+adaptability'] as const),
-    contextGate: (ctx) => clampUnit(0.3 + 0.7 * Math.max(ctx.setbackPressure, ctx.novelty)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.3 + 0.7 * Math.max(ctx.setbackPressure, ctx.novelty)),
   }),
   Object.freeze({
     id: 'complacent-inertia',
@@ -416,7 +416,7 @@ export const COMPOSITIONAL_INTERACTION_RULES: readonly CompositionalInteractionR
     weight: -0.26,
     actionKinds: Object.freeze(['explore', 'replan'] as const),
     representativePairs: Object.freeze(['complacency', 'caution+complacency'] as const),
-    contextGate: (ctx) => clampUnit(0.4 + 0.6 * (1 - ctx.urgency)),
+    contextGate: (ctx: NormalizedContextSignals) => clampUnit(0.4 + 0.6 * (1 - ctx.urgency)),
   }),
 ])
 

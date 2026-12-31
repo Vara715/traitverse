@@ -8,6 +8,8 @@ import { occupiesTeamSwitch, teamSwitchPrefix } from '../interactions/puzzle'
 import { getActionValueEstimate } from '../learning/action-stats'
 import type { AgentLearningState } from '../learning/types'
 import { believedTruth } from './precondition'
+import { adjustOffer } from './intelligence'
+import type { DecisionModifiers } from './intelligence'
 import { scoreAction, selectAction } from './utility'
 import type { RejectionReason, UtilityInputs } from './utility'
 import type { DecisionEvidence } from './evidence'
@@ -45,11 +47,13 @@ export interface SocialIntentSpec {
 }
 
 export interface DecisionContext {
+  readonly modifiers?: DecisionModifiers | undefined
   readonly socialRuntime?: SocialRuntimeState | undefined
   readonly socialEntries?: ReadonlyMap<string, SocialActionEntry> | undefined
   readonly worldView?: MessageWorldView | undefined
   readonly planningGoals?: readonly PlanningGoal[] | undefined
   readonly learning?: AgentLearningState | undefined
+  readonly contextualLearning?: boolean | undefined
   readonly adaptive?: boolean | undefined
   readonly abilities?: Actor['abilities'] | undefined
 }
@@ -246,8 +250,10 @@ export function decide(
     proposed: null, lastFailure: actor.lastFailure, knownObjects: objects, options: [] }
   const socialRuntime = context?.socialRuntime
   const adaptive = context?.adaptive === true
+  const contextualLearning = adaptive || context?.contextualLearning === true
+  const restricted = adaptive || Boolean(context?.modifiers)
   const { registry, socialEntries } = tuneActions(baseRegistry, context?.socialEntries, context?.abilities, objects)
-  const worldView = adaptive && context?.worldView
+  const worldView = restricted && context?.worldView
     ? observedPeers(actor.id, context.worldView, neighbors, tick)
     : context?.worldView
   const useExtendedSubsystems = Boolean((socialEntries && socialEntries.size > 0 && socialRuntime && worldView) || context?.planningGoals?.length)
@@ -255,12 +261,12 @@ export function decide(
   const activeGateCommit = socialRuntime && closedTeamGate
     ? [...socialRuntime.coordination.commitments.values()].find(
         c => (c.status === 'active' || c.status === 'synchronized') &&
-          (!adaptive || c.participantIds.includes(actor.id)) &&
+          (!restricted || c.participantIds.includes(actor.id)) &&
           (c.objectiveId === closedTeamGate.gateId || c.objectiveId === null),
       ) ?? null
     : null
   const sightPeers = neighbors
-    .filter(n => n.source.type === 'sight' && n.subject !== actor.id && (!adaptive || n.tick === tick))
+    .filter(n => n.source.type === 'sight' && n.subject !== actor.id && (!restricted || n.tick === tick))
     .map(n => ({ position: n.position, radius: actor.radius }))
 
   // Evaluate social candidates once when social actions are registered in this configuration.
@@ -284,7 +290,7 @@ export function decide(
         const db = pb ? Math.hypot(pb.x - actor.position.x, pb.y - actor.position.y) : Infinity
         return da - db || (a < b ? -1 : a > b ? 1 : 0)
       })[0] ?? null
-    const clueSubject = peerForClue ? pickClueToShare(actor, objects, peerForClue, socialRuntime, adaptive) : null
+    const clueSubject = peerForClue ? pickClueToShare(actor, objects, peerForClue, socialRuntime, restricted) : null
     const socialSummary = evaluateSocialActionCandidates(
       socialRuntime,
       {
@@ -337,6 +343,8 @@ export function decide(
 
       if ((actor.remaining > 0 && !actor.lastAction?.interruptible) || (actor.cooldown.get(action.id) ?? 0) > tick) {
         blockedReason = 'cooldown'
+      } else if (context?.modifiers && believedTruth(action.precondition, actor.stats, known, touches) !== true) {
+        blockedReason = 'precondition'
       } else if (socialEntry.socialKind === 'proposeAlliance') {
         if (!closedTeamGate || activeGateCommit || !candidate.targetAgentId) {
           blockedReason = 'noTarget'
@@ -383,7 +391,7 @@ export function decide(
           }
         }
       } else if (socialEntry.socialKind === 'acceptProposal' || socialEntry.socialKind === 'refuseProposal') {
-        const proposal = adaptive
+        const proposal = restricted
           ? candidate.proposalEvaluation && socialRuntime.coordination.proposals.get(candidate.proposalEvaluation.proposalId)
           : [...socialRuntime.coordination.proposals.values()]
               .find(p => p.recipientId === actor.id && p.status === 'pending' && tick < p.expiresAtTick)
@@ -422,7 +430,7 @@ export function decide(
         }
       } else if (socialEntry.socialKind === 'shareClue') {
         const clueSubject = candidate.targetAgentId
-          ? pickClueToShare(actor, objects, candidate.targetAgentId, socialRuntime, adaptive)
+          ? pickClueToShare(actor, objects, candidate.targetAgentId, socialRuntime, restricted)
           : null
         const costPenalty = action.energyCost * 2 + Math.min(0.4, action.durationTicks / 45)
         if (!clueSubject || !candidate.targetAgentId) {
@@ -462,7 +470,7 @@ export function decide(
         alternatives.push({ feasible: false, actionId: action.id, reason: blockedReason })
         continue
       }
-      if (adaptive) {
+      if (contextualLearning) {
         // Preserve the social candidate's declared factors, including affinity
         // and trust. Record urgency for ready coordination as a contribution
         // instead of overriding the final score with a hidden priority floor.
@@ -479,7 +487,11 @@ export function decide(
         }
         adjustedAlt = { ...original, factors, utility: clamp(Object.values(factors).reduce((sum, value) => sum + value, 0), 0, 1) }
       }
-      alternatives.push(adjustedAlt)
+      const competitive = socialEntry.socialKind === 'refuseProposal' || socialEntry.socialKind === 'departAlliance'
+      alternatives.push(adjustOffer(adjustedAlt, context?.modifiers, {
+        kind: entry.kind, dimensions: actor.dimensions, confidence: 1, congestion: 0,
+        failures: actor.failures.get(action.id) ?? 0, progress: 0, information: 0,
+      }, 'agent', false, competitive ? 'compete' : 'cooperate'))
       intentions.set(action.id, { entry, target: null, route, continuing: false, social: socialSpec })
       continue
     }
@@ -575,11 +587,11 @@ export function decide(
     const subject = target
     const crowded = subject && neighbors.some(n => distanceToRect(n.position, subject) < actor.radius * 3)
     let experienceValue = actor.experience.get(action.id) ?? 0
-    if ((useExtendedSubsystems || adaptive) && context?.learning) {
-      const key = adaptive ? buildActionContextKey(action.id, actor.stats.energy, target?.kind) : undefined
-      const learned = getActionValueEstimate(context.learning.actionStats, action.id, key, adaptive ? tick : undefined)
+    if ((useExtendedSubsystems || contextualLearning) && context?.learning) {
+      const key = contextualLearning ? buildActionContextKey(action.id, actor.stats.energy, target?.kind) : undefined
+      const learned = getActionValueEstimate(context.learning.actionStats, action.id, key, contextualLearning ? tick : undefined)
       if (learned.count > 0) {
-        const weight = adaptive ? (learned.source === 'context' ? 0.75 : 0.35) * learned.confidence : 0.5
+        const weight = contextualLearning ? (learned.source === 'context' ? 0.75 : 0.35) * learned.confidence : 0.5
         experienceValue = clamp((1 - weight) * experienceValue + weight * learned.value, -1, 1)
       }
     }
@@ -590,7 +602,7 @@ export function decide(
       energyCost: continuing ? 0 : action.energyCost, durationTicks: continuing ? actor.remaining : action.durationTicks,
       draw: actor.random.next() }
     details.inputs = inputs
-    alternatives.push(scoreAction(action.id, inputs))
+    alternatives.push(adjustOffer(scoreAction(action.id, inputs), context?.modifiers, inputs, target?.kind ?? null, continuing))
     intentions.set(action.id, { entry, target, route, continuing })
   }
   let selected = selectAction(alternatives, actor.lastAction?.id ?? null)

@@ -54,6 +54,8 @@ export const snapshot = (simulation: CoreSimulation) => simulation.snapshot()
 export const events = (simulation: CoreSimulation) => simulation.events()
 export const serialize = (simulation: CoreSimulation) => simulation.serialize()
 export const restore = (simulation: CoreSimulation, record: SimulationSave) => simulation.restore(record)
+export { createUncertaintySimulation } from './uncertainty'
+export type { UncertaintyEvent } from './uncertainty'
 export { NamedStreams } from './random/named'
 export { explainDecision } from './simulation/features'
 export type { FeatureContext, FeaturePorts } from './simulation/features'

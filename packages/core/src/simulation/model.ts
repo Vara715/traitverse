@@ -27,6 +27,7 @@ export interface Actor extends Body {
   abilities: CapabilityValues
   personalityConfig: CharacterPersonalityConfig
   learning: AgentLearningState
+  sightScale: number
   random: RandomStream
   streams: NamedStreams
   memory: BeliefState
@@ -92,6 +93,8 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
   const actors: Actor[] = []
   const emergenceRegistry = runRegistry(config)
   const bounds = config.runtime?.extensions?.longDuration
+  const v3 = config.runtime?.v3
+  const learningOptions = v3?.experiments?.learning && v3.learning?.rate ? v3.learning : null
   for (const character of [...config.characters].sort(byId)) {
     const { position } = starts.find(s => s.templateId === character.id)!
     if (position.x < radius || position.y < radius || position.x > width - radius || position.y > height - radius ||
@@ -109,13 +112,20 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
     })
     const learning = createAgentLearningState(personalityConfig, runId, {
       emergenceRegistry,
-      config: bounds?.enabled ? {
-        episodic: {
-          maxCapacity: bounds.maxEpisodesPerAgent,
-          maxEventBuffer: Math.min(256, bounds.maxHistoryEntries),
-        },
-        maxEventBuffer: Math.min(512, bounds.maxHistoryEntries),
-      } : undefined,
+      config: {
+        ...(learningOptions ? {
+          actionStats: { baseAlpha: learningOptions.rate, alphaMin: Math.min(0.02, learningOptions.rate),
+            alphaMax: Math.max(0.35, learningOptions.rate), retention: learningOptions.retention },
+          evolutionPacing: learningOptions.pacing,
+        } : {}),
+        ...(bounds?.enabled ? {
+          episodic: {
+            maxCapacity: bounds.maxEpisodesPerAgent,
+            maxEventBuffer: Math.min(256, bounds.maxHistoryEntries),
+          },
+          maxEventBuffer: Math.min(512, bounds.maxHistoryEntries),
+        } : {}),
+      },
     })
     const dimensions = computeEffectiveDimensionsFromTraits({ assignments: character.traits, catalog: config.traits }).values
     const retention = 0.5 + personalityConfig.capabilities.values.memoryCapacity
@@ -124,7 +134,7 @@ export function spawn(config: Configuration, runId: RunId = 'run:local'): Actor[
     actors.push({ id, position: { ...position }, radius, velocity: { x: 0, y: 0 },
       stats: { energy: 1, morale: 0.5, focus: 0.5, confidence: 0.5 }, dimensions,
       personalityConfig, learning, abilities: personalityConfig.capabilities.values,
-      streams, random: streams.get('decision'),
+      sightScale: 1, streams, random: streams.get('decision'),
       memory: createBeliefState(id, width, height, {
         ...memory,
         objectHalfLifeTicks: Math.round(memory.objectHalfLifeTicks * retention),

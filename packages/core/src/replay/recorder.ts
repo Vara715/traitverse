@@ -1,6 +1,6 @@
 import {
   CommandEnvelopeSchema,
-  ENGINE_VERSION,
+  engineVersionFor,
   LIMITS,
   REPLAY_VERSION,
   RunIdSchema,
@@ -186,7 +186,7 @@ export class ReplayRecorder {
     return parseReplay({
       kind: 'replay',
       replayVersion: REPLAY_VERSION,
-      engineVersion: ENGINE_VERSION,
+      engineVersion: engineVersionFor(this.config),
       runId: this.runId,
       throughTick: end,
       initialConfig: this.config,

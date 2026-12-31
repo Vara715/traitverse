@@ -1,5 +1,9 @@
 # Handoff
 
+## Phase B integration · 2026-12-31
+
+Verify the [Phase B candidate](docs/v3/milestones/phase-b.md) using the protocol below. The worker and direct simulation now share all four feature paths. Run the intelligence, contracts, static and baseline profiles on the same immutable candidate. Confirm same-name development tracking before any push.
+
 ## V3 contracts · 2026-12-30
 
 Hold parallel feature work. On the provisioned candidate run `node scripts/v3/verify.mjs contracts` and `node scripts/v3/verify.mjs static`, then follow the existing integration gate. The dependency-free contract, native and component profiles passed 4, 20 and 27 cases respectively. The editor lacked Zod and did not install packages. Check the [architecture and ownership table](docs/V3_ARCHITECTURE.md#write-ownership-after-the-gate) before splitting work. The lead owns all shared schemas, orchestration, worker transport and replay integration. This candidate defines feature inputs and projections. It does not enable new scoring, stochastic effects or application of tournament priors.
