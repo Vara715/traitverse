@@ -1,9 +1,11 @@
 import { useId } from 'react'
+import { AudioSettingsSection } from './AudioSettingsSection'
 import { useUiSettings } from './settingsStore'
 import type { UiSettings } from './settingsStore'
 
 export interface SettingsPanelProps {
   readonly compact?: boolean
+  readonly onTestSound?: (() => void) | undefined
 }
 
 const TOGGLES: readonly {
@@ -38,7 +40,7 @@ const TOGGLES: readonly {
   },
 ] as const
 
-export function SettingsPanel({ compact = false }: SettingsPanelProps) {
+export function SettingsPanel({ compact = false, onTestSound }: SettingsPanelProps) {
   const headingId = useId()
   const settings = useUiSettings()
 
@@ -89,6 +91,8 @@ export function SettingsPanel({ compact = false }: SettingsPanelProps) {
           </li>
         ))}
       </ul>
+
+      <AudioSettingsSection compact={compact} onTestSound={onTestSound} />
     </section>
   )
 }

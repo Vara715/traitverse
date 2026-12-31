@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import {
   DEFAULT_WORLD_PADDING_PX,
   DEFAULT_WORLD_SCALE,
@@ -57,6 +57,7 @@ export interface ArenaCanvasProps {
   readonly reducedMotion: boolean
   readonly pickMode: boolean
   readonly placementPreview: PlacementPreview | null
+  readonly overlaySlot?: ReactNode | undefined
   readonly onSelectAgent: (agentId: AgentId | null) => void
   readonly onPickWorldPoint?: ((point: WorldPoint) => void) | undefined
   readonly onHoverWorldPoint?: ((point: WorldPoint | null) => void) | undefined
@@ -65,6 +66,7 @@ export interface ArenaCanvasProps {
   readonly onStatsChange: (stats: RenderStats) => void
   readonly onRendererReady: (renderer: ArenaRenderer | null) => void
   readonly onTogglePlaybackShortcut?: (() => void) | undefined
+  readonly onManualCameraAction?: (() => void) | undefined
 }
 
 const PAN_STEP_PX = 56
@@ -135,6 +137,7 @@ export const ArenaCanvas = memo(function ArenaCanvas({
   reducedMotion,
   pickMode,
   placementPreview,
+  overlaySlot,
   onSelectAgent,
   onPickWorldPoint,
   onHoverWorldPoint,
@@ -143,6 +146,7 @@ export const ArenaCanvas = memo(function ArenaCanvas({
   onStatsChange,
   onRendererReady,
   onTogglePlaybackShortcut,
+  onManualCameraAction,
 }: ArenaCanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const rendererRef = useRef<ArenaRenderer | null>(null)
@@ -686,6 +690,7 @@ export const ArenaCanvas = memo(function ArenaCanvas({
   const pauseAutoFrame = () => {
     autoFrameActiveRef.current = false
     autoFrameControlRef.current?.pause()
+    onManualCameraAction?.()
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -780,6 +785,8 @@ export const ArenaCanvas = memo(function ArenaCanvas({
             pickMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
           }`}
         />
+
+        {overlaySlot}
 
         {layoutId === 'cinematic' && (
           <>

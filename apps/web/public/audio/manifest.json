@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "original": true,
+  "license": "CC0-1.0 / generated in-repo from math synthesis",
+  "sampleRate": 16000,
+  "channels": 1,
+  "bitsPerSample": 16,
+  "files": {
+    "goal.wav": {
+      "cueId": "goalCrossed",
+      "bytes": 15246,
+      "durationMs": 475
+    },
+    "victory.wav": {
+      "cueId": "victory",
+      "bytes": 27726,
+      "durationMs": 865
+    },
+    "incomplete.wav": {
+      "cueId": "incompleteEnd",
+      "bytes": 21004,
+      "durationMs": 655
+    },
+    "evolution.wav": {
+      "cueId": "evolution",
+      "bytes": 18126,
+      "durationMs": 565
+    },
+    "alliance.wav": {
+      "cueId": "alliance",
+      "bytes": 14924,
+      "durationMs": 465
+    },
+    "conflict.wav": {
+      "cueId": "conflict",
+      "bytes": 10764,
+      "durationMs": 335
+    },
+    "discovery.wav": {
+      "cueId": "discovery",
+      "bytes": 10126,
+      "durationMs": 315
+    },
+    "dialogue.wav": {
+      "cueId": "dialogue",
+      "bytes": 5164,
+      "durationMs": 160
+    },
+    "ui-click.wav": {
+      "cueId": "uiClick",
+      "bytes": 2604,
+      "durationMs": 80
+    }
+  }
+}
