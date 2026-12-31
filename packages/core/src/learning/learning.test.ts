@@ -602,7 +602,8 @@ describe('unified AgentLearningState lifecycle, snapshots, serialization, and re
     const originalTemplateCopy = cloneJson(baseConfig.template)
     const originalCapabilitiesCopy = cloneJson(baseConfig.capabilities)
 
-    const learning = createAgentLearningState(baseConfig, run1)
+    // Exercise the full lifecycle in this short (220 tick) fixture.
+    const learning = createAgentLearningState(baseConfig, run1, { config: { evolutionPacing: 'accelerated' } })
     const ticks = [10, 35, 65, 95, 125]
     for (let i = 0; i < ticks.length; i += 1) {
       recordLearningEpisode(learning, {

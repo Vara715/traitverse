@@ -18,12 +18,16 @@ export {
 } from './types'
 export type {
   AgentPendingTransition,
+  BoundedPolicyHistory,
   EnergyBucket,
   FeasibleActionCandidate,
   GoalRelation,
   IncumbentKind,
   PolicyActionId,
+  PolicyDecisionHistoryEntry,
   PolicyEvidenceOption,
+  PolicyEvictionPolicy,
+  PolicyHistorySnapshot,
   PolicyInferenceStats,
   PolicyKind,
   PolicyMetadataRef,
@@ -95,3 +99,12 @@ export type { CreatePolicyRunMetadataOptions } from './metadata'
 
 export { trainTabularQPolicy } from './trainer'
 export type { TrainTabularQPolicyOptions } from './trainer'
+
+export {
+  createBoundedPolicyHistory,
+  createHeuristicPolicy,
+  createLearnedPolicy,
+  createPolicyRegistry,
+  policyKeyOf,
+} from './interface'
+export type { DecisionPolicy, PolicyRegistry } from './interface'

@@ -7,6 +7,7 @@ import type {
   AgentPendingTransition,
   FeasibleActionCandidate,
   PolicyActionId,
+  PolicyEvictionPolicy,
   QActionEntry,
   QStateEntry,
   RewardConfig,
@@ -50,6 +51,7 @@ export interface TrainTabularQPolicyOptions {
   readonly maxEpisodes?: number | undefined
   readonly maxTicksPerEpisode?: number | undefined
   readonly maxDecisionUpdates?: number | undefined
+  readonly evictionPolicy?: PolicyEvictionPolicy | undefined
   readonly hyperparameters?: Partial<TabularQHyperparameters> | undefined
   readonly rewardConfig?: Partial<Omit<RewardConfig, 'schemaVersion'>> | undefined
   readonly createSimulationFn?:
@@ -69,6 +71,7 @@ interface MutableQAction {
 interface MutableQState {
   readonly actions: Map<PolicyActionId, MutableQAction>
   totalVisits: number
+  lastUpdatedEpisode: number
 }
 
 const MAX_SEED = 0xffff_ffff
@@ -243,23 +246,55 @@ export function trainTabularQPolicy(options: TrainTabularQPolicyOptions): Tabula
   let totalTicks = 0
   let decisionUpdatesApplied = 0
   let stateUpdatesDropped = 0
+  let statesEvicted = 0
   let finalAbsTdErrorSum = 0
   let finalAbsTdErrorCount = 0
+  const evictionPolicy: PolicyEvictionPolicy = options.evictionPolicy ?? 'dropNew'
+
+  const selectEvictionKey = (): string | null => {
+    let victimKey: string | null = null
+    let victimVisits = Infinity
+    let victimEpisode = Infinity
+    for (const [key, entry] of qTable.entries()) {
+      if (
+        entry.totalVisits < victimVisits ||
+        (entry.totalVisits === victimVisits && entry.lastUpdatedEpisode < victimEpisode) ||
+        (entry.totalVisits === victimVisits && entry.lastUpdatedEpisode === victimEpisode && lexicalCompare(key, victimKey!) < 0)
+      ) {
+        victimKey = key
+        victimVisits = entry.totalVisits
+        victimEpisode = entry.lastUpdatedEpisode
+      }
+    }
+    return victimKey
+  }
 
   const applyUpdate = (
     pending: AgentPendingTransition,
     nextRewardState: RewardObservationState,
     nextMaxQ: number,
     isFinalEpisode: boolean,
+    currentEpisodeIndex: number,
   ): number | null => {
     if (decisionUpdatesApplied >= maxDecisionUpdates) return null
     let state = qTable.get(pending.stateKey)
     if (!state) {
       if (qTable.size >= hyperparameters.maxStates) {
-        stateUpdatesDropped += 1
-        return null
+        if (evictionPolicy === 'leastVisitedOldest') {
+          const victimKey = selectEvictionKey()
+          if (victimKey !== null) {
+            qTable.delete(victimKey)
+            statesEvicted += 1
+          } else {
+            stateUpdatesDropped += 1
+            return null
+          }
+        } else {
+          stateUpdatesDropped += 1
+          return null
+        }
       }
-      state = { actions: new Map<PolicyActionId, MutableQAction>(), totalVisits: 0 }
+      state = { actions: new Map<PolicyActionId, MutableQAction>(), totalVisits: 0, lastUpdatedEpisode: currentEpisodeIndex }
       qTable.set(pending.stateKey, state)
     }
     let actionEntry = state.actions.get(pending.actionClass)
@@ -275,6 +310,7 @@ export function trainTabularQPolicy(options: TrainTabularQPolicyOptions): Tabula
     actionEntry.value = clampValue(actionEntry.value + delta, hyperparameters.qMin, hyperparameters.qMax)
     actionEntry.visits += 1
     state.totalVisits += 1
+    state.lastUpdatedEpisode = currentEpisodeIndex
     decisionUpdatesApplied += 1
     if (isFinalEpisode) {
       finalAbsTdErrorSum += Math.abs(tdError)
@@ -326,7 +362,7 @@ export function trainTabularQPolicy(options: TrainTabularQPolicyOptions): Tabula
         const prev = pendingByAgent.get(evidence.agentId)
         if (prev) {
           const nextMaxQ = maxQValue(qTable.get(stateKey), candidates)
-          const r = applyUpdate(prev, rewardState, nextMaxQ, isFinalEpisode)
+          const r = applyUpdate(prev, rewardState, nextMaxQ, isFinalEpisode, episodeIndex)
           if (r !== null) {
             episodeRewardSum += r
             episodeRewardCount += 1
@@ -371,7 +407,7 @@ export function trainTabularQPolicy(options: TrainTabularQPolicyOptions): Tabula
           lastFailureTick: pending.rewardState.lastFailureTick,
           status: finalAgent.result.status,
         }
-        const r = applyUpdate(pending, terminalRewardState, 0, isFinalEpisode)
+        const r = applyUpdate(pending, terminalRewardState, 0, isFinalEpisode, episodeIndex)
         if (r !== null) {
           episodeRewardSum += r
           episodeRewardCount += 1
@@ -423,6 +459,7 @@ export function trainTabularQPolicy(options: TrainTabularQPolicyOptions): Tabula
       decisionUpdatesApplied,
       statesDiscovered: qTable.size,
       stateUpdatesDropped,
+      ...(evictionPolicy !== 'dropNew' || statesEvicted > 0 ? { statesEvicted, evictionPolicy } : {}),
       budgetSummary: {
         maxEpisodes,
         maxTicksPerEpisode,
