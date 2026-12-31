@@ -74,7 +74,20 @@ const agent = z.object({
   learning: ActionKnowledgeSchema.optional(), knowledge: z.array(SocialKnowledgeSchema).max(V3_LIMITS.knowledge).optional(),
 }).strict()
 export type FeatureAgentView = z.infer<typeof agent>
+const environment = z.object({
+  checksum: z.string().regex(/^[0-9a-f]{8}$/),
+  agents: z.array(z.object({
+    agentId: AgentIdSchema, plan: z.array(z.object({ actionId: id, target: id.nullable() }).strict()).max(16),
+    strategy: id.nullable(), role: z.enum(['coordinator', 'anchor']).nullable(), partner: AgentIdSchema.nullable(),
+    phase: z.enum(['proposed', 'accepted', 'fulfilled', 'fallback']).nullable(),
+    replans: TickSchema, nodes: integer(512), invalidation: id.nullable(),
+    inventory: z.array(z.object({ itemId: id, quantity: TickSchema }).strict()).max(32),
+    clues: z.array(id).max(64),
+    relationships: z.array(z.object({ peer: AgentIdSchema, trust: UnitSchema, reliability: UnitSchema }).strict()).max(LIMITS.agents),
+  }).strict()).max(LIMITS.agents),
+}).strict()
 const view = z.object({
+  environment: environment.optional(),
   version: z.literal(V3_VERSION), agents: z.array(agent).min(2).max(LIMITS.agents),
   uncertainty: z.object({ lifecycleChecksum: z.string().regex(/^[0-9a-f]{8}$/),
     active: disturbance.extend({ agentId: AgentIdSchema }).nullable() }).strict().optional(),
@@ -82,6 +95,15 @@ const view = z.object({
 }).strict().superRefine((value, ctx) => {
   uniqueIds(value.agents.map(a => a.agentId), ctx, ['agents'], 'agentId')
   const roster = new Set<string>(value.agents.map(a => a.agentId))
+  if (value.environment) {
+    const rows = value.environment.agents
+    uniqueIds(rows.map(a => a.agentId), ctx, ['environment', 'agents'], 'agentId')
+    if (rows.length !== roster.size || rows.some(a => !roster.has(a.agentId) ||
+        (a.partner && (a.partner === a.agentId || !roster.has(a.partner))) ||
+        a.relationships.some(r => r.peer === a.agentId || !roster.has(r.peer)))) {
+      issue(ctx, ['environment'], 'Invalid environment participants')
+    }
+  }
   const active = value.uncertainty?.active
   if (active && (!roster.has(active.agentId) || active.recipients.some(id => !roster.has(id)))) {
     issue(ctx, ['uncertainty', 'active'], 'Unknown uncertainty participant')

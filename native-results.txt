@@ -1,0 +1,77 @@
+> /usr/bin/node --experimental-strip-types --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs
+Social lifecycle {
+  seed: 20261220,
+  delivered: 1287,
+  rejected: 759,
+  digest: 'd5854411a6cfb8fcd6eafe723421a1b7afeed1c25660f55fc838c257c15ee422'
+}
+Straight lanes {
+  headStart: 0,
+  slotWins: [ 100, 100, 100, 100, 100 ],
+  identityWins: [ 100, 100, 100, 100, 100 ]
+}
+Straight lanes {
+  headStart: 4,
+  slotWins: [ 100, 0, 0, 0, 0 ],
+  identityWins: [ 20, 20, 20, 20, 20 ]
+}
+{
+  node: 'v26.14.0',
+  platform: 'linux',
+  arch: 'x64',
+  cpu: '13th Gen Intel(R) Core(TM) i7-13620H',
+  parallelism: 16,
+  memoryGiB: 15.307785034179688,
+  first: {
+    ticks: 1800,
+    ms: 435.60435599999994,
+    iterationsPerSecond: 4132.190083057848,
+    observationHash: '38e37fb9e2cff5bbea08ce8105dc72742fae6e0317c55ce7ac0e9e6faf1c840e'
+  },
+  second: {
+    ticks: 1800,
+    ms: 410.9434130000001,
+    iterationsPerSecond: 4380.165110469844,
+    observationHash: '38e37fb9e2cff5bbea08ce8105dc72742fae6e0317c55ce7ac0e9e6faf1c840e'
+  }
+}
+Physics only {
+  pairs: 100,
+  changed: 995,
+  maxDelta: 9.887401006847917,
+  meanDistanceBySlot: [
+    12.739, 9.777, 6.792,
+      3.99, 3.277, 4.355,
+       3.5, 5.338, 7.997,
+    10.612
+  ]
+}
+✔ seeded search budgets (12.441942ms)
+✔ bounded search matches exhaustive walks (1.765457ms)
+✔ range, occlusion and field-of-view boundaries (3.114084ms)
+✔ production scanner positive and negative controls (1.166398ms)
+✔ production asset inventory and redaction (1.18644ms)
+✔ production directory scan rejects dotfiles, key files and nested findings (1.100912ms)
+✔ clue delivery and range loss (6.812178ms)
+✔ bounded social event replay (133.888025ms)
+✔ stale report across restore (1.034906ms)
+✔ alliance departure across restore (4.015142ms)
+✔ slot analytics distinguish ties from physical head starts across paired lanes (87.283031ms)
+✔ 100 jobs balance ten starts and seeds (0.906819ms)
+✔ ten moving bodies, bounded perception memory and two interpolation samples per iteration (898.132951ms)
+✔ paired ten-body contention across 100 rotated starts (318.752257ms)
+✔ the course puzzle requires contact, an active puzzle and sufficient focus together (0.7045ms)
+✔ the V1 stream keeps the same uint32 sequence across save formats (0.190843ms)
+✔ saving a stream after uint32 wrap reproduces every remaining draw (0.129209ms)
+✔ agent streams resume independently when decision order changes (0.066884ms)
+✔ navigation expands equal-cost frontier nodes in stable ID order (0.119664ms)
+✔ circle contact includes an exact corner tangent and excludes a near miss (0.054098ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1563.677073
+/usr/bin/node --experimental-strip-types --test --test-isolation=none --test-reporter=spec tests/core/primitives.spec.mjs tests/acceptance/native.mjs finished in 1.6 s, exit 0

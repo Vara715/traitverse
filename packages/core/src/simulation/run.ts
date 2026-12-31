@@ -13,6 +13,8 @@ import { defaultSensorConfig, perceiveWorld, headingFromVelocity } from '../perc
 import { integratePerception } from '../memory/beliefs/store'
 import type { BeliefState } from '../memory/beliefs/types'
 import { createSocialRuntime, registerSocialAgent, stepSocialRuntime } from '../social'
+import { EnvironmentDirector } from './environment'
+import { learnFromSocialPerception } from '../social/learning-bridge'
 import { RunFeatures, transientState } from './features'
 import { execute, steer } from './execution'
 import { resolveRunPolicy, runtimeReferences } from './options'
@@ -54,6 +56,7 @@ export const EVENT_CAPACITY = LIMITS.frameEvents
 export class Run {
   readonly actors
   readonly features
+  readonly environment: EnvironmentDirector | null
   readonly worldLifecycle: WorldLifecycle | null
   readonly registry
   readonly socialEntries
@@ -119,9 +122,11 @@ export class Run {
     for (const actor of this.actors) registerSocialAgent(this.social, actor.id)
     this.objectives = new ScenarioObjectives(config, id, this.actors)
     this.objects = new Map(config.scenario.objects.map(obj => [obj.id, obj]))
+    this.environment = config.environment && this.features
+      ? new EnvironmentDirector({ ...config.environment, seed: config.seed }, this.actors, this.features) : null
     this.features?.initialize(this.actors)
     const options = this.features?.options
-    this.worldLifecycle = options?.experiments.uncertainty && options.uncertainty.environmentVariability &&
+    this.worldLifecycle = !this.environment && options?.experiments.uncertainty && options.uncertainty.environmentVariability &&
       options.uncertainty.world?.mode !== 'disabled' ? new WorldLifecycle(this) : null
   }
 
@@ -159,6 +164,7 @@ export class Run {
     else if (this.ended) reason = 'Run has ended'
     else if (envelope.tick !== this.tick + 1) reason = 'Expected a command for the next tick'
     else if (envelope.sequence <= this.commandSequence) reason = 'Sequence must increase'
+    else if (this.environment && envelope.command.type !== 'stop') reason = 'Environment geometry is scenario-owned'
     else if (this.pending.length >= LIMITS.commands) reason = 'Command queue is full'
     if (reason) this.reject(envelope.sequence, reason)
     else {
@@ -439,6 +445,19 @@ export class Run {
       this.end('stopped')
       return
     }
+    if (this.environment) {
+      const { changed, crossings } = this.environment.advance(this.social, this.objects)
+      if (changed) this.mapRevision++
+      for (const actor of this.actors) {
+        if (actor.lastDecision?.tick !== this.tick) continue
+        this.features?.decision(actor.lastDecision)
+        this.emit({ type: 'decision', decision: actor.lastDecision })
+      }
+      for (const crossing of crossings) this.emit({ type: 'goalCrossed', ...crossing })
+      if (this.actors.every(a => a.result.status === 'finished')) this.end('completed')
+      else if (this.tick === (this.config.scenario.tickLimit ?? LIMITS.tick)) this.end('tickLimit')
+      return
+    }
     this.updateTimedResources()
     const decisionTick = (this.tick - 1) % DECISION_INTERVAL === 0
     if (decisionTick && this.features?.options.experiments.uncertainty) {
@@ -534,8 +553,12 @@ export class Run {
             })
           }
         }
+        if (this.features?.options.experiments.socialKnowledge && this.features.learningEnabled) {
+          learnFromSocialPerception(this.social, actor.learning, frame, this.tick)
+        }
         integratePerception(actor.memory, frame, actor.radius)
-        const ctx = { ...decisionContext, modifiers, learning: actor.learning, adaptive, contextualLearning, abilities: actor.abilities }
+        const worldActions = this.features?.options.experiments.worldActions ? this.features.options.worldActions : undefined
+        const ctx = { ...decisionContext, worldActions, modifiers, learning: actor.learning, adaptive, contextualLearning, abilities: actor.abilities }
         const { record, evidence, intention, planning } = decide(actor, this.registry, this.tick, this.hook, ctx)
         actor.lastDecision = record
         actor.lastEvidence = evidence
@@ -555,9 +578,21 @@ export class Run {
           continue
         }
         const features = this.features
-        const fails = features?.options.experiments.uncertainty && intention
-          ? () => features.fails(actor, this.tick, intention.entry.definition.id) : undefined
+        const override = features?.options.experiments.worldActions && intention?.target
+          ? features.options.worldActions.find(row => row.actionId === intention.entry.definition.id &&
+            row.targetObjectId === intention.target?.id) : undefined
+        const fails = features && intention && (features.options.experiments.uncertainty || override)
+          ? () => features.fails(actor, this.tick, intention.entry.definition.id) ||
+            (!!override && override.successProbability < 1 && actor.streams.get('world').next() >= override.successProbability)
+          : undefined
         if (execute(actor, intention, this.tick, this.objects, this.actors, reserved, summary => {
+          if (override && features) {
+            const failed = summary.reason === 'uncertainty'
+            if (summary.applied || failed) actor.cooldown.set(override.actionId, Math.max(
+              actor.cooldown.get(override.actionId) ?? 0, this.tick + override.cooldownTicks))
+            features.record(this.tick, actor.id, { type: 'worldAction', actionId: override.actionId,
+              target: `object:${override.targetObjectId}`, outcome: summary.applied ? 'applied' : failed ? 'failed' : 'blocked' })
+          }
           if (summary.actionId && summary.actionKind) {
             // Selecting a destination does not prove that movement succeeded.
             if (confirmMovement && summary.applied && (summary.actionKind === 'navigate' || summary.actionKind === 'explore')) return
@@ -667,6 +702,7 @@ export class Run {
     return copy({ runId: this.id, tick: this.tick, status: this.ended ? 'ended' : 'running',
       ...(this.features ? { v3: {
         ...this.features.snapshot(this.tick, this.actors, this.social),
+        ...(this.environment ? { environment: this.environment.snapshot(this.social) } : {}),
         ...(this.worldLifecycle ? { uncertainty: this.worldLifecycle.snapshot() } : {}),
       } } : {}),
       agents: this.actors.map(a => ({ id: a.id, position: a.position, radius: a.radius, energy: a.stats.energy,

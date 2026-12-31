@@ -1,0 +1,22 @@
+vite v7.3.8 building client environment for production...
+(node:4) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+transforming...
+✓ 923 modules transformed.
+[plugin vite:reporter] 
+(!) /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/src/arena/ArenaWorkspace.tsx is dynamically imported by /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/src/editor/EditorWorkspace.tsx but also statically imported by /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/src/App.tsx, /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/src/app/AppShell.tsx, dynamic import will not move module into another chunk.
+
+rendering chunks...
+computing gzip size...
+dist/index.html                                0.40 kB │ gzip:   0.26 kB
+dist/assets/experiment.worker-Cc93wYGu.js    791.96 kB
+dist/assets/simulation.worker-DoPm4rDB.js    798.08 kB
+dist/assets/policy.worker-D3IVihhT.js        891.53 kB
+dist/assets/index-D7JvC90j.css                68.78 kB │ gzip:  14.13 kB
+dist/assets/index-Cmj1EEhh.js              3,628.04 kB │ gzip: 987.99 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 8.10s

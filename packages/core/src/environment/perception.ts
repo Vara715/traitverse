@@ -3,10 +3,10 @@ import type { ItemQuantity, ToolKind } from '@traitverse/schema/environment/inde
 import type { AgentId } from '@traitverse/schema/shared'
 import { getActionsForObject } from '../actions/environment/registry'
 import { overlapsObject } from '../interactions/geometry'
-import { areSupportsActive, getPeriodicWindowStatus, isPeriodicWindowOpen, isRecordOccluding, isRecordSolid, toV1WorldObject } from '../objects/registry'
+import { evaluateCoopSwitchOccupancy, areSupportsActive, getPeriodicWindowStatus, isPeriodicWindowOpen, isRecordOccluding, isRecordSolid, toV1WorldObject } from '../objects/registry'
 import type { WindowStatus } from '../objects/types'
 import { defaultSensorConfig, headingFromVelocity, perceiveWorld } from '../perception/sensor'
-import type { SensorConfig } from '../perception/types'
+import type { PerceptionFrame, SensorConfig } from '../perception/types'
 import { distanceToRect } from '../physics/movement'
 import type {
   EnvironmentPerceptionFact,
@@ -15,6 +15,7 @@ import type {
 } from './types'
 
 export interface PerceiveEnvironmentOptions {
+  readonly onSight?: (frame: PerceptionFrame) => void
   readonly sensor?: Partial<SensorConfig>
   readonly maxFacts?: number
 }
@@ -65,6 +66,7 @@ export function perceiveEnvironment(
     sensor,
   )
 
+  options.onSight?.(frame)
   const maxFacts = Math.min(ENVIRONMENT_LIMITS.perceptionFacts, options.maxFacts ?? ENVIRONMENT_LIMITS.perceptionFacts)
   const facts: EnvironmentPerceptionFact[] = []
 
@@ -76,7 +78,7 @@ export function perceiveEnvironment(
     const obj = rec.object
     const m = obj.mechanic
     const dist = distanceToRect(observer.position, { id: obj.id, kind: obj.v1Kind, position: obj.position, width: obj.width, height: obj.height, active: obj.active, actionIds: [] })
-    const inContact = overlapsObject(observer.position, observer.radius, obj)
+    const inContact = overlapsObject(observer.position, observer.radius + 1e-9, obj)
 
     let window: WindowStatus | null = null
     if (m?.kind === 'temporaryPassage' && m.window) {
@@ -102,6 +104,7 @@ export function perceiveEnvironment(
       }
     }
 
+    const occupancy = rec.coop ? evaluateCoopSwitchOccupancy(rec, state.objects, [...state.agents.values()]) : null
     const availableActionIds = getActionsForObject(state.actions, obj.id, obj.actionIds).map(a => a.id)
     facts.push({
       objectId: obj.id,
@@ -148,11 +151,12 @@ export function perceiveEnvironment(
             solved: rec.puzzle.solved,
           }
         : null,
-      coop: m?.kind === 'coopSwitch' && rec.coop
+      coop: m?.kind === 'coopSwitch' && rec.coop && occupancy
         ? {
             requiredAgents: m.requiredAgents,
-            occupiedPlates: [...rec.coop.occupiedPlates],
-            satisfied: rec.coop.occupiedPlates.length >= m.requiredAgents,
+            occupiedPlates: occupancy.occupiedPlates,
+            holders: occupancy.activeHolderIds,
+            satisfied: occupancy.satisfied,
             active: rec.coop.active,
             teamMode: m.teamMode,
           }
@@ -211,6 +215,7 @@ export function perceiveEnvironment(
 
   const nearbyPeers = frame.agents.map(a => ({
     agentId: a.observation.subject as AgentId,
+    teamId: state.agents.get(a.observation.subject as AgentId)!.teamId,
     position: { ...a.observation.position },
     distance: a.distance,
   }))

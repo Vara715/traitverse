@@ -58,6 +58,7 @@ export interface SelectEnvironmentOptions {
   readonly learnedValues?: ReadonlyMap<string, number>
   readonly switchMargin?: number
   readonly inspectedObjectIds?: ReadonlySet<string>
+  readonly cooperation?: number
   readonly desiredBarrierIds?: readonly string[]
 }
 
@@ -174,6 +175,12 @@ export function evaluateEnvironmentCandidates(
       reject('noTarget', `Target '${targetId}' is not in contact`)
       continue
     }
+    if (frame.stats.confidence < action.prerequisites.minConfidence ||
+        action.prerequisites.requiredPuzzleSteps.some(req =>
+          !factsById.get(req.puzzleObjectId)?.puzzle?.completedSteps.includes(req.stepId))) {
+      reject('precondition', 'Missing confidence or puzzle evidence')
+      continue
+    }
     // Check item requirements.
     const missingItem = [...action.prerequisites.requiredItems, ...action.cost.consumeItems].find(
       req => (ownQty.get(req.itemId) ?? 0) < req.quantity,
@@ -211,7 +218,7 @@ export function evaluateEnvironmentCandidates(
         continue
       }
     }
-    if (fact?.coop && action.kind === 'coopSwitch' && !fact.coop.satisfied) {
+    if (action.kind === 'coopSwitch' && (!fact?.coop?.satisfied || fact.coop.active || !fact.coop.holders.includes(frame.observerId))) {
       reject('missingPartner', 'Cooperative plates not yet occupied by required distinct agents')
       continue
     }
@@ -300,7 +307,7 @@ export function evaluateEnvironmentCandidates(
         break
       case 'assistance':
         progress = action.kind === 'coopSwitch' ? 0.95 : 0.62
-        social = 0.85
+        social = options.cooperation ?? 0.85
         break
       case 'waiting':
         progress = hasWaitingOpportunity ? 0.56 : 0.05

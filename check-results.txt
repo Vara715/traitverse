@@ -1,0 +1,83 @@
+
+ RUN  v3.2.6 /data/traitverse/.hybriddev/worktrees/t_aca59f6acb
+
+stdout | tests/v3/environment/probe.test.ts > multi-solution-vaulttrue
+multi-solution-vaulttrue 
+41 agent:ada 27.4 16.7 walk vault_gate/vault_gate   1 | agent:sol 27.9 22.8 walk vault_gate/vault_gate   1
+42 agent:ada 28.1 16.9 walk vault_gate/vault_gate   1 | agent:sol 28.7 22.8 walk vault_gate/vault_gate   1
+43 agent:ada 28.8 17.1 walk vault_gate/vault_gate   1 | agent:sol 29.4 22.8 walk vault_gate/vault_gate   1
+44 agent:ada 29.5 17.3 walk vault_gate/vault_gate   1 | agent:sol 30.1 22.8 walk vault_gate/vault_gate   1
+45 agent:ada 30.2 17.5 walk vault_gate/vault_gate   1 | agent:sol 30.8 22.8 walk vault_gate/vault_gate   1
+46 agent:ada 30.9 17.7 walk vault_gate/vault_gate   1 | agent:sol 31.5 22.8 walk vault_gate/vault_gate   1
+47 agent:ada 31.5 17.9 walk vault_gate/vault_gate   1 | agent:sol 32.3 22.8 walk vault_gate/vault_gate   1
+48 agent:ada 32.2 18.1 walk vault_gate/vault_gate   1 | agent:sol 33.0 22.8 walk vault_gate/vault_gate   1
+49 agent:ada 32.9 18.3 walk vault_gate/vault_gate   1 | agent:sol 33.7 22.8 walk vault_gate/vault_gate   1 
+ 17:agent:ada:take_keycard:itemTransferred, 17:agent:sol:take_prybar:itemTransferred, 58:agent:sol:breach_vault_tool:actionApplied [ 0, 5 ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > barrier-breach-alternatetrue
+barrier-breach-alternatetrue  
+ 1:agent:ada:request_help:assistanceRequested, 31:agent:ada:coop_open_vault:coopActivated, 31:agent:ada:coop_open_vault:actionApplied [ 0, 2 ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > barrier-breach-alternatefalse
+barrier-breach-alternatefalse  
+ 18:agent:ada:puzzle_step_1:puzzleAdvanced, 18:agent:ada:puzzle_step_1:actionApplied, 20:agent:ada:puzzle_step_2:puzzleAdvanced, 20:agent:ada:puzzle_step_2:actionApplied [ undefined, undefined ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > coop-switch-bridgetrue
+coop-switch-bridgetrue 
+41 agent:ada 18.0 16.6 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 12.0 17.7 walk walk surveyed  4
+42 agent:ada 18.6 16.5 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 12.6 17.8 walk walk surveyed  4
+43 agent:ada 19.3 16.5 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 13.3 18.0 walk walk surveyed  4
+44 agent:ada 20.0 16.4 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 13.9 18.2 walk walk surveyed  4
+45 agent:ada 20.6 16.3 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 14.5 18.4 walk walk surveyed  4
+46 agent:ada 21.3 16.3 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 15.2 18.6 walk walk surveyed  4
+47 agent:ada 21.9 16.2 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 15.8 18.7 walk walk surveyed  4
+48 agent:ada 22.6 16.1 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 15.8 18.7   surveyed  4
+49 agent:ada 23.2 16.0 walk bridge_site/bridge_site/bridge_site   1 | agent:sol 15.9 18.8 walk walk surveyed  5 
+ 9:agent:ada:take_beams:itemTransferred, 27:agent:ada:take_hammer:itemTransferred, 59:agent:ada:build_frame:constructionAdvanced, 59:agent:ada:build_frame:actionApplied, 64:agent:ada:build_deck:objectSpawned, 64:agent:ada:build_deck:constructionCompleted, 64:agent:ada:build_deck:actionApplied [ 0, 1 ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > moving-obstacle-timingtrue
+moving-obstacle-timingtrue 
+41 agent:ada 25.2 19.8 walk bonus_drop/wait/wait/bonus_drop moving  1 | agent:sol 22.6 15.8 walk bonus_drop/wait/wait/bonus_drop moving  1
+42 agent:ada 25.8 19.6 walk bonus_drop/wait/wait/bonus_drop moving  1 | agent:sol 23.2 15.6 walk bonus_drop/wait/wait/bonus_drop moving  1
+43 agent:ada 26.3 19.4 walk bonus_drop/wait/wait/bonus_drop moving  1 | agent:sol 23.7 15.4 walk bonus_drop/wait/wait/bonus_drop moving  1
+44 agent:ada 26.9 19.2 walk bonus_drop/wait/wait/bonus_drop moving  1 | agent:sol 24.3 15.2 walk bonus_drop/wait/wait/bonus_drop moving  1
+45 agent:ada 27.4 19.0 walk walk moving  2 | agent:sol 24.8 15.1 walk walk moving  2
+46 agent:ada 27.9 18.9 walk walk moving  2 | agent:sol 25.3 15.1 walk walk moving  2
+47 agent:ada 28.3 18.9 walk walk moving  2 | agent:sol 25.8 15.1 walk walk moving  2
+48 agent:ada 28.6 18.9 walk walk moving  2 | agent:sol 26.2 15.2 walk walk moving  2
+49 agent:ada 28.9 19.0 walk walk moving  2 | agent:sol 26.5 15.3 walk walk moving  2 
+  [ 0, 1 ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > puzzle-chain-vaulttrue
+puzzle-chain-vaulttrue 
+41 agent:ada 12.0 16.7 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.0 16.0 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+42 agent:ada 12.0 17.2 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.1 15.9 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+43 agent:ada 12.0 17.7 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.2 15.7 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+44 agent:ada 12.0 18.3 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.3 15.4 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+45 agent:ada 12.0 18.9 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.5 15.0 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+46 agent:ada 12.0 19.5 walk scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.7 14.6 walk clue_alpha/clue_alpha/scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+47 agent:ada 12.0 19.5 take_scanner shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.7 14.6 read_alpha_clue scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+48 agent:ada 12.0 19.5 take_scanner shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.7 14.6 read_alpha_clue scanner_pickup/scanner_pickup/shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle blocked  3
+49 agent:ada 12.0 19.6 walk shard_pickup/shard_pickup/seal_puzzle/seal_puzzle/seal_puzzle/seal_puzzle   1 | agent:sol 10.7 14.6  walk depleted  4 
+ 10:agent:ada:read_alpha_clue:clueRevealed, 10:agent:ada:read_alpha_clue:actionApplied, 47:agent:ada:take_scanner:itemTransferred, 47:agent:sol:read_alpha_clue:clueRevealed, 47:agent:sol:read_alpha_clue:actionApplied, 65:agent:ada:take_shard:itemTransferred, 98:agent:ada:step_decode:puzzleAdvanced, 98:agent:ada:step_decode:actionApplied, 100:agent:ada:step_calibrate:puzzleAdvanced, 100:agent:ada:step_calibrate:actionApplied, 104:agent:ada:step_engage:puzzleAdvanced, 104:agent:ada:step_engage:actionApplied [ 2, 1 ] { ok: true, issues: [] }
+
+stdout | tests/v3/environment/probe.test.ts > survival-exchangetrue
+survival-exchangetrue 
+41 agent:ada 12.0 21.5 wait  depleted  3 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+42 agent:ada 12.0 21.5 wait  depleted  3 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+43 agent:ada 12.0 21.5 wait  depleted  3 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+44 agent:ada 12.0 21.5 wait  depleted  3 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+45 agent:ada 12.0 21.5 wait  depleted  3 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+46 agent:ada 12.0 21.5 walk ration_crate depleted  4 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+47 agent:ada 12.0 21.3 walk ration_crate depleted  4 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+48 agent:ada 12.0 21.1 walk ration_crate depleted  4 | agent:sol 25.5 16.5 trade_token_for_prybar    1
+49 agent:ada 12.0 20.8 walk ration_crate depleted  4 | agent:sol 25.5 16.5 trade_token_for_prybar    1 
+ 7:agent:sol:take_ration:itemTransferred, 32:agent:ada:take_cell:itemTransferred, 35:agent:sol:trade_ration_for_token:actionApplied, 38:agent:sol:trade_token_for_prybar:actionApplied, 63:agent:ada:take_ration:itemTransferred, 112:agent:ada:take_ration:itemTransferred [ 0, 2 ] { ok: true, issues: [] }
+
+ ✓ tests/v3/environment/probe.test.ts (7 tests) 752ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  20:11:33
+   Duration  2.61s (transform 1.26s, setup 0ms, collect 1.69s, tests 752ms, environment 0ms, prepare 56ms)
+

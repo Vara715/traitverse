@@ -1,0 +1,473 @@
+
+ RUN  v3.2.6 /data/traitverse/.hybriddev/worktrees/t_aca59f6acb
+
+ ✓ packages/core/src/social/social.test.ts (14 tests) 46ms
+ ✓ packages/core/src/objectives/objectives.test.ts (7 tests) 21ms
+ ✓ tests/v3/social/social.test.ts (13 tests) 44ms
+ ✓ packages/core/src/learning/learning.test.ts (12 tests) 41ms
+ ✓ apps/web/src/offline/offline.test.ts (11 tests) 73ms
+ ✓ apps/web/src/storage/storage.test.ts (10 tests) 249ms
+ ✓ packages/core/src/planning/planning.test.ts (10 tests) 147ms
+ ✓ packages/core/src/interactions/interactions.test.ts (9 tests) 18ms
+ ✓ tests/v3/scheduler/scheduler.test.ts (46 tests) 2757ms
+   ✓ WorkerRuntime determinism, ordering, and telemetry coalescing > matches headless results across all supported speeds and injected stalls with tick-indexed commands  437ms
+   ✓ SimulationClient lag consistency, bounded memory, and lifecycle > skips cloning empty event batches, keeps buffers bounded across restarts, and preserves goalCrossed/ended  663ms
+   ✓ Command continuity with sparse presentation > releases command maps and caps client histories throughout a long blocked course  1171ms
+ ✓ tests/v3/personality/personality.test.ts (8 tests) 30ms
+ ✓ packages/renderer/src/capture/capture.test.ts (10 tests) 11ms
+ ✓ tests/v3/luck/uncertainty.test.ts (25 tests) 521ms
+stdout | tests/acceptance/runs.test.ts > distinguishes tied lanes from physical head starts in 100 paired races per condition
+Straight lanes {
+  headStart: 0,
+  slotWins: [ 100, 100, 100, 100, 100 ],
+  identityWins: [ 100, 100, 100, 100, 100 ]
+}
+Straight lanes {
+  headStart: 4,
+  slotWins: [ 100, 0, 0, 0, 0 ],
+  identityWins: [ 20, 20, 20, 20, 20 ]
+}
+
+stdout | tests/acceptance/runs.test.ts > obstacle-course seed 0 preserves geometry, budgets and the ordered history under roster permutation
+{
+  scenario: 'obstacle-course',
+  seed: 0,
+  tick: 420,
+  digest: '638d7e3c278a8a963f7c6c02933b2ca8dbe6ec44fcca64124f225761d8f5f6db'
+}
+
+stdout | tests/acceptance/runs.test.ts > coop-gate seed 12345 preserves geometry, budgets and the ordered history under roster permutation
+{
+  scenario: 'coop-gate',
+  seed: 12345,
+  tick: 280,
+  digest: 'c30b686c01c1f39a793c22757af7eedf1278ed4d9de314f57e113b791ef13917'
+}
+
+ ✓ tests/v3/scoring/scoring.test.ts (19 tests) 10367ms
+   ✓ V3 scoring, elimination, team and replay regression coverage > preserves canonical obstacle-course digest with runtime omitted  512ms
+   ✓ V3 scoring, elimination, team and replay regression coverage > keeps live run, replay rebuild, and event-derived ranking digests identical across ruleset modes  7771ms
+   ✓ V3 scoring, elimination, team and replay regression coverage > wires longDuration bounds to messaging, dialogue, episodic buffers and evicts periodic checkpoints safely  1481ms
+ ✓ tests/acceptance/full-product.test.ts (10 tests) 7951ms
+   ✓ full-product acceptance · seven modes & regression baseline > preserves canonical obstacle-course MVP digest with runtime omitted  586ms
+   ✓ full-product acceptance · seven modes & regression baseline > runs all seven primary modes deterministically with runtime rules and replay roundtrips  3487ms
+   ✓ full-product acceptance · seven modes & regression baseline > deduplicates repeated emergence rules and preserves non-primary curated scenarios  459ms
+   ✓ full-product acceptance · long runs, bounded storage & migrations > enforces checkpoint caps, event compaction, and replay byte bounds on long runs  2893ms
+ ✓ tests/policy/tabular-q.test.ts (5 tests) 891ms
+   ✓ tabular Q-learning policies > preserves the heuristic default without any training artifact  321ms
+   ✓ tabular Q-learning policies > trains reproducibly under hard bounds, validates round-trip serialization, and rejects tampering  521ms
+ ✓ tests/v3/learning/learning.test.ts (6 tests) 785ms
+   ✓ V3 adaptive learning, pacing, transfer, retention, and policies > exposes heuristic default and optional learned policies through the shared interface with disjoint-seed evaluation  566ms
+ ✓ packages/analytics/src/analytics.test.ts (6 tests) 27ms
+ ✓ packages/core/src/simulation/core.test.ts (18 tests) 507ms
+ ✓ apps/web/src/worker/worker.test.ts (8 tests) 308ms
+ ✓ packages/core/src/navigation/navigation.test.ts (5 tests) 52ms
+ ✓ apps/web/src/ai/workflow.test.ts (10 tests) 493ms
+ ✓ apps/web/src/simulation-client/client.test.ts (4 tests) 301ms
+stdout | tests/acceptance/runs.test.ts > clue-puzzle seed 4294967295 preserves geometry, budgets and the ordered history under roster permutation
+{
+  scenario: 'clue-puzzle',
+  seed: 4294967295,
+  tick: 255,
+  digest: '68a8e54cd5f5e4874ce84249fe2f2a01af366f429f48478c08b2dcd49531d3ba'
+}
+
+stdout | tests/acceptance/runs.test.ts > runs generated lanes through a bounded tick limit and reproduces its event digest
+{
+  template: 'lanes',
+  participantCount: 2,
+  seed: 42,
+  tick: 120,
+  digest: '38e7a348bf1c29f73f0482d53d8007b103ca666e6738aecfffbde2c857cfe31f'
+}
+
+stdout | tests/acceptance/runs.test.ts > runs generated gauntlet through a bounded tick limit and reproduces its event digest
+{
+  template: 'gauntlet',
+  participantCount: 6,
+  seed: 42,
+  tick: 120,
+  digest: '027c49e3d13fe1b982d40147b3856ae45c9757d8602693789c23f8c043b8cc57'
+}
+
+stdout | tests/acceptance/runs.test.ts > runs generated courtyard through a bounded tick limit and reproduces its event digest
+{
+  template: 'courtyard',
+  participantCount: 10,
+  seed: 42,
+  tick: 120,
+  digest: 'a4a9794b731b3e5f404e9c90b9a0d31ce0d6a591456526881def6b635a3645a2'
+}
+
+ ✓ tests/v3/intelligence/integration.test.ts (10 tests) 3878ms
+   ✓ matches worker frames, accepted edits, a restored prefix and termination in all 16 combinations  716ms
+   ✓ continues moving agents after history eviction for seed 0  1084ms
+   ✓ continues moving agents after history eviction for seed 20261220  942ms
+   ✓ keeps all disabled parameters inert over the complete Quick Start run  912ms
+ ✓ apps/web/src/batch-worker/batch-worker.test.ts (6 tests) 1711ms
+   ✓ headless simulation runner > completes the obstacle course deterministically and respects rotated start coordinates  1560ms
+ ✓ tests/v3/environment/agency.test.ts (4 tests) 236ms
+ ✓ tests/v3/environment/mechanics.test.ts (7 tests) 101ms
+ ✓ tests/v3/contracts/roundtrip.test.ts (8 tests) 1120ms
+   ✓ versioned feature contract > keeps the legacy wire shape and default Quick Start event digest with all flags disabled  612ms
+ ✓ apps/web/src/replays/replays.test.ts (5 tests) 993ms
+   ✓ ReplayPlayer playback, live-edit seeking, event inspection and snapshot-only fallback > seeks forwards and backwards across live edits and supports playback controls and event inspection  384ms
+ ✓ packages/core/src/replay/replay.test.ts (6 tests) 374ms
+ ✓ apps/web/src/editor/editor.test.ts (12 tests) 231ms
+stdout | tests/acceptance/runs.test.ts > bounds undrained histories and reports DNF behind a sealed wall after 3,600 ticks
+Sealed course {
+  tick: 3600,
+  published: 3601,
+  retained: 256,
+  sampleInterval: 120,
+  peakReplayBytes: 29881,
+  peakEpisodes: 64
+}
+
+ ✓ apps/web/src/arena/deriveViewModel.test.ts (4 tests) 19ms
+ ✓ packages/schema/src/contracts.test.ts (12 tests) 36ms
+ ✓ tests/v3/learning/simulation.test.ts (13 tests) 3116ms
+   ✓ learning at the simulation boundary > reproduces the 390-tick obstacle course baseline across three seeds  2996ms
+ ✓ apps/web/src/app/ModeStandings.test.ts (3 tests) 11ms
+stdout | tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 14
+[{"seed":14,"scenario":"multi-solution-vault","social":true,"actions":["take_keycard","take_prybar","breach_vault_tool","unlock_vault_key"],"finishes":[59,59],"seen":17,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{"vault_key":1},"checksum":"911947ab"},{"seed":14,"scenario":"barrier-breach-alternate","social":true,"actions":["request_help","coop_open_vault"],"finishes":[31,31],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":1,"consumed":{},"checksum":"7749ea5e"},{"seed":14,"scenario":"coop-switch-bridge","social":true,"actions":["take_beams","take_hammer","build_frame","build_deck"],"finishes":[64,64],"seen":11,"survey":47,"moving":false,"expired":false,"negotiations":0,"consumed":{"beam":2},"checksum":"2290350c"},{"seed":14,"scenario":"moving-obstacle-timing","social":true,"actions":[],"finishes":[],"seen":9,"survey":130,"moving":true,"expired":true,"negotiations":0,"consumed":{},"checksum":"7d59d9a9"},{"seed":14,"scenario":"puzzle-chain-vault","social":true,"actions":["read_alpha_clue","take_scanner","read_alpha_clue","take_shard","step_decode","step_calibrate","step_engage"],"finishes":[104],"seen":10,"survey":55,"moving":false,"expired":false,"negotiations":0,"consumed":{"cipher_shard":1},"checksum":"53856a14"},{"seed":14,"scenario":"survival-exchange","social":true,"actions":["take_ration","take_cell","trade_ration_for_token","trade_token_for_prybar","take_ration","take_ration"],"finishes":[38],"seen":9,"survey":12,"moving":false,"expired":false,"negotiations":0,"consumed":{"ration":2,"token":3},"checksum":"5e07b31c"},{"seed":14,"scenario":"barrier-breach-alternate","social":false,"actions":["puzzle_step_1","puzzle_step_2"],"finishes":[20,20],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"4be2b727"},{"seed":14,"scenario":"coop-switch-bridge","social":false,"actions":["take_beams","take_hammer"],"finishes":[],"seen":11,"survey":154,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"74839268"}]
+
+stdout | tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 42
+[{"seed":42,"scenario":"multi-solution-vault","social":true,"actions":["take_keycard","take_prybar","breach_vault_tool"],"finishes":[58,58],"seen":17,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"40c015ec"},{"seed":42,"scenario":"barrier-breach-alternate","social":true,"actions":["request_help","coop_open_vault"],"finishes":[31,31],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":1,"consumed":{},"checksum":"edcd26d9"},{"seed":42,"scenario":"coop-switch-bridge","social":true,"actions":["take_beams","take_hammer","build_frame","build_deck"],"finishes":[64,64],"seen":11,"survey":47,"moving":false,"expired":false,"negotiations":0,"consumed":{"beam":2},"checksum":"ac3d1239"},{"seed":42,"scenario":"moving-obstacle-timing","social":true,"actions":[],"finishes":[],"seen":9,"survey":130,"moving":true,"expired":true,"negotiations":0,"consumed":{},"checksum":"e4d0c03e"},{"seed":42,"scenario":"puzzle-chain-vault","social":true,"actions":["read_alpha_clue","take_scanner","read_alpha_clue","take_shard","step_decode","step_calibrate","step_engage"],"finishes":[104],"seen":10,"survey":43,"moving":false,"expired":false,"negotiations":0,"consumed":{"cipher_shard":1},"checksum":"b2fdb023"},{"seed":42,"scenario":"survival-exchange","social":true,"actions":["take_ration","take_cell","trade_ration_for_token","trade_token_for_prybar","take_ration","take_ration"],"finishes":[38],"seen":9,"survey":12,"moving":false,"expired":false,"negotiations":0,"consumed":{"ration":2,"token":3},"checksum":"83df4e24"},{"seed":42,"scenario":"barrier-breach-alternate","social":false,"actions":["puzzle_step_1","puzzle_step_2"],"finishes":[20,20],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"6323d5a2"},{"seed":42,"scenario":"coop-switch-bridge","social":false,"actions":["take_beams","take_hammer"],"finishes":[],"seen":11,"survey":165,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"ad2e7250"}]
+
+ ✓ apps/web/src/gallery/gallery.test.ts (5 tests) 43ms
+ ✓ tests/v3/environment/phase-c.test.ts (6 tests) 1538ms
+   ✓ Phase C autonomous strategies > compares executed strategies on matched seed 14  598ms
+   ✓ Phase C autonomous strategies > compares executed strategies on matched seed 42  416ms
+   ✓ Phase C autonomous strategies > rebuilds a live agreement, directional knowledge, inventory and plans from both wire formats  394ms
+ ✓ apps/web/src/setup/setupModel.test.ts (10 tests) 51ms
+ ✓ tests/v3/internal-states/internal-states.test.ts (2 tests) 23ms
+stdout | tests/acceptance/behavior.test.ts > reproduces ordered social events and bounds rolling storage over 2048 ticks
+Social lifecycle {
+  seed: 20261220,
+  delivered: 1287,
+  rejected: 759,
+  digest: 'd5854411a6cfb8fcd6eafe723421a1b7afeed1c25660f55fc838c257c15ee422'
+}
+
+ ✓ packages/content/src/characters/characters.test.ts (7 tests) 17ms
+ ✓ packages/core/src/memory/episodic/episodic.test.ts (5 tests) 9ms
+ ✓ tests/acceptance/behavior.test.ts (11 tests) 399ms
+ ✓ packages/core/src/memory/beliefs/beliefs.test.ts (4 tests) 13ms
+ ✓ tests/v3/environment/validation.test.ts (4 tests) 87ms
+ ✓ apps/web/src/sharing/sharing.test.ts (5 tests) 374ms
+ ✓ tests/v3/persistence/recovery.test.ts (9 tests) 176ms
+ ✓ packages/core/src/perception/perception.test.ts (5 tests) 11ms
+stdout | tests/integration/first-course/course.test.ts > runs the default Quick Start fixture to six recorded finishes and resets to a fresh race
+Default course {
+  seed: 20261220,
+  tick: 390,
+  events: 279,
+  digest: 'd61b1815b472aef60f8d1eade079b44106400e699ceee7f023a90e2c71e92e2b',
+  finishes: [
+    [ 'agent:vex', 190 ],
+    [ 'agent:ada', 235 ],
+    [ 'agent:mira', 244 ],
+    [ 'agent:sol', 250 ],
+    [ 'agent:koda', 309 ],
+    [ 'agent:lin', 390 ]
+  ]
+}
+
+ ✓ packages/content/src/validation/validation.test.ts (8 tests) 250ms
+stdout | tests/integration/first-course/course.test.ts > restores a JSON checkpoint with an applied edit and a pending command
+Restored course {
+  seed: 20261220,
+  checkpoint: 100,
+  tick: 407,
+  digest: 'e8505380af125076daee1f876cbaf2f37f6b89b7006ea3199a5e80416443ddb9'
+}
+
+stdout | tests/policy/evaluation.test.ts > policy evaluation analytics > runs a reproducible paired evaluation with rotated starts, equal budgets, replay metadata, and exports
+# Policy Evaluation Summary: Tri-Lane Obstacle Course (obstacle-course)
+
+> All policies, observations, actions, rewards, Q-values, traits, and evaluation metrics in Traitverse are fictional game mechanics for reproducible sandbox comparisons and make no scientific claims about human or animal personality.
+
+## Policy & Seed Provenance
+
+- **Policy**: `tabular-q-learning@1.0.0-bench` (artifact checksum `20621884`)
+- **Baseline**: `heuristic-utility@1.0.0` (heuristic default, no training artifact)
+- **Training seeds** (2, hash `3335da9e`): 3001, 3002
+- **Evaluation seeds** (2, hash `07c73bac`): 4001, 4002
+- **Seed sets disjoint**: `true` (overlap: 0)
+- **Start rotations**: 0, 3
+- **Budget parity**: `true` (4 matched runs per condition, tickLimit=90)
+- **Training budget used**: 3/4 episodes, 250/250 decision updates, 270 ticks
+
+## Condition Distributions
+
+- **Baseline completion rate**: 0.0% (95% Wilson CI [0.0%, 49.0%], 0/4)
+- **Policy completion rate**: 0.0% (95% Wilson CI [0.0%, 49.0%], 0/4)
+- **Baseline terminal tick (completed)**: n=0
+- **Policy terminal tick (completed)**: n=0
+- **Baseline progress final (mean/run)**: mean 0.381, med 0.373, IQR [0.366, 0.388], range [0.365, 0.414], SD 0.023, CI [0.359, 0.403]
+- **Policy progress final (mean/run)**: mean 0.312, med 0.320, IQR [0.301, 0.331], range [0.258, 0.348], SD 0.038, CI [0.274, 0.349]
+- **Policy inference coverage**: seen 337/360 (93.6%), fallback 27/360 (7.5%), RNG draws=0
+
+## Paired Deltas (policy - baseline)
+
+| Metric | Pairs | Mean Δ | Median Δ | 95% Normal CI | Policy / Baseline / Tie |
+| --- | ---: | ---: | ---: | --- | --- |
+| completedRun | 4 | 0.000 | 0.000 | [0.000, 0.000] | 0 / 0 / 4 |
+| terminalTick | 4 | 0.00 | 0.00 | [0.00, 0.00] | 0 / 0 / 4 |
+| progressFinalMean | 4 | -0.069 | -0.052 | [-0.129, -0.010] | 0 / 4 / 0 |
+| progressAreaMean | 4 | -0.030 | -0.022 | [-0.052, -0.007] | 0 / 4 / 0 |
+| energyFinalMean | 4 | -0.038 | -0.038 | [-0.038, -0.037] | 0 / 4 / 0 |
+| decisionsPerRun | 4 | 0.00 | 0.00 | [0.00, 0.00] | 0 / 0 / 4 |
+| finishRate | 4 | 0.000 | 0.000 | [0.000, 0.000] | 0 / 0 / 4 |
+
+## Limitations
+
+- Evaluation sample size is small (n = 4 matched (seed, rotation) pairs across 2 evaluation seeds); statistical uncertainty is wide.
+- Continuous and paired-difference 95% confidence intervals use a normal (z) approximation rather than Student's t distribution; interpret intervals cautiously when n < 30.
+- The tabular Q-learning policy observes a compact discrete local state (energy bucket, relative goal distance bucket, interactable/rest/blocked/crowded flags, incumbent category) and cannot represent full spatial geometry, multi-step routes, or social history.
+- Training budget was capped at 4 episodes, 90 ticks/episode, 250 decision updates, and 128 states (18 discovered, 0 updates dropped). Unseen states fall back deterministically to the heuristic proposal.
+- Results reflect a single trained policy artifact (tabular-q-learning@1.0.0-bench, checksum 20621884) on scenario "Tri-Lane Obstacle Course" (obstacle-course) with fictional game reward weights; they do not capture variance across multiple training seed sets or hyperparameters.
+- Physical start slots can be asymmetric across lanes; start-slot rotation and paired (seed, rotation) comparisons control for position bias, and slot-level distributions are reported separately.
+- All policies, observations, actions, rewards, Q-values, traits, and evaluation metrics in Traitverse are fictional game mechanics for reproducible sandbox comparisons and make no scientific claims about human or animal personality.
+- During evaluation, 27/360 (7.5%) policy decisions used deterministic fallback, and 23/360 hit unseen states.
+
+ ✓ tests/policy/evaluation.test.ts (3 tests) 5655ms
+   ✓ policy evaluation analytics > runs a reproducible paired evaluation with rotated starts, equal budgets, replay metadata, and exports  5364ms
+stdout | tests/integration/first-course/course.test.ts > preserves every event at 0.5× with a renderer sample every 1 frames
+Scheduled course {
+  seed: 20261220,
+  multiplier: 0.5,
+  stride: 1,
+  interpolatedFrames: 1994,
+  tick: 390,
+  digest: 'b69852fafb57f30aec66ffdf1e955483b9d3635bab9b70ac5ff1837366573c90'
+}
+
+stdout | tests/integration/first-course/course.test.ts > preserves every event at 10× with a renderer sample every 1 frames
+Scheduled course {
+  seed: 20261220,
+  multiplier: 10,
+  stride: 1,
+  interpolatedFrames: 99,
+  tick: 390,
+  digest: 'b69852fafb57f30aec66ffdf1e955483b9d3635bab9b70ac5ff1837366573c90'
+}
+
+stdout | tests/integration/first-course/course.test.ts > preserves every event at 10× with a renderer sample every 4 frames
+Scheduled course {
+  seed: 20261220,
+  multiplier: 10,
+  stride: 4,
+  interpolatedFrames: 25,
+  tick: 390,
+  digest: 'b69852fafb57f30aec66ffdf1e955483b9d3635bab9b70ac5ff1837366573c90'
+}
+
+ ✓ tests/integration/first-course/course.test.ts (7 tests) 13422ms
+   ✓ runs the default Quick Start fixture to six recorded finishes and resets to a fresh race  1877ms
+   ✓ restores a JSON checkpoint with an applied edit and a pending command  1827ms
+   ✓ continues from a recorded finish and discards a queued stop on mid-race reset  1927ms
+   ✓ preserves every event at 0.5× with a renderer sample every 1 frames  2563ms
+   ✓ preserves every event at 10× with a renderer sample every 1 frames  2626ms
+   ✓ preserves every event at 10× with a renderer sample every 4 frames  2578ms
+ ✓ packages/core/src/simulation/decision-kernel.test.ts (5 tests) 1772ms
+   ✓ reproduces six finish crossings and reconstructs every score from the sampled inputs  1703ms
+ ✓ packages/content/src/catalog/catalog.test.ts (5 tests) 52ms
+ ✓ packages/core/src/simulation/subsystems.test.ts (5 tests) 7538ms
+   ✓ wired planning, learning, and social simulation subsystems > keeps adaptive decisions explainable and reproducible on multiple maps and seeds  2274ms
+   ✓ wired planning, learning, and social simulation subsystems > coordinates real messages, alliances, and simultaneous plates on coop-gate  819ms
+   ✓ wired planning, learning, and social simulation subsystems > plans and shares clues through the clue-puzzle multi-step vault  1503ms
+   ✓ wired planning, learning, and social simulation subsystems > shifts observed strategy incentives across the scenario pair without assigning a winner  2509ms
+   ✓ wired planning, learning, and social simulation subsystems > round-trips subsystem serialization cleanly alongside strict V1 replays  430ms
+ ✓ packages/renderer/src/interpolation.test.ts (5 tests) 7ms
+ ✓ apps/web/src/ai/provider.test.ts (6 tests) 142ms
+ ✓ tests/core/course-rules.test.ts (11 tests) 28ms
+ ✓ apps/web/src/setup/workshopBuilds.test.ts (5 tests) 39ms
+ ✓ packages/content/src/catalog/extended.test.ts (3 tests) 819ms
+   ✓ seven playable modes and advanced authoring extensions > provides playable, validated bundles and disk JSON parity for all seven modes  315ms
+   ✓ seven playable modes and advanced authoring extensions > supports participant counts 2, 6, and 10 across all five new scenarios  496ms
+ ✓ packages/content/src/generation/generation.test.ts (5 tests) 727ms
+ ✓ packages/core/src/social/strategies.test.ts (4 tests) 9ms
+ ✓ apps/web/src/capture/actionSummary.test.ts (3 tests) 4ms
+ ✓ apps/web/src/experiments/experiments.test.ts (3 tests) 44ms
+ ✓ apps/web/src/settings/settings.test.ts (5 tests) 5ms
+ ✓ packages/content/src/catalog/curated.test.ts (3 tests) 133ms
+ ❯ tests/smoke/workspace.test.ts (6 tests | 6 failed) 9ms
+   × web resolves the local content package 5ms
+     → Cannot find module '@traitverse/content/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+   × web resolves the local core package 1ms
+     → Cannot find module '@traitverse/core/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+   × web resolves the local renderer package 0ms
+     → Cannot find module '@traitverse/renderer/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+   × web resolves the local schema package 0ms
+     → Cannot find module '@traitverse/schema/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+   × renderer resolves its runtime dependency phaser 0ms
+     → Cannot find module '@traitverse/renderer/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+   × schema resolves its runtime dependency zod 0ms
+     → Cannot find module '@traitverse/schema/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ✓ packages/core/src/personality/personality.test.ts (10 tests) 20ms
+stdout | tests/v3/scheduler/traffic.test.ts > measures browser frame traffic against full delivery at equal authoritative ticks
+Scheduled 10× delivery {
+  frames: [ 241, 81 ],
+  bytes: [ 15285598, 6453045 ],
+  events: 396,
+  skipped: 160
+}
+
+ ✓ tests/v3/scheduler/traffic.test.ts (1 test) 3797ms
+   ✓ measures browser frame traffic against full delivery at equal authoritative ticks  3796ms
+ ✓ tests/smoke/profiles.test.ts (3 tests) 3ms
+stdout | tests/acceptance/runs.test.ts > executes 100 seeded jobs, counts outcomes by physical slot and releases the pool
+Physical start outcomes [
+  { slot: 0, wins: 20, runs: 60 },
+  { slot: 1, wins: 16, runs: 60 },
+  { slot: 2, wins: 3, runs: 60 },
+  { slot: 3, wins: 22, runs: 60 },
+  { slot: 4, wins: 0, runs: 60 }
+]
+
+stdout | tests/acceptance/runs.test.ts > measures ten-agent core capacity including event delivery and snapshot copying
+Core ticks/s {
+  node: 'v26.14.0',
+  platform: 'linux',
+  arch: 'x64',
+  cpu: '13th Gen Intel(R) Core(TM) i7-13620H',
+  parallelism: 16,
+  memoryGiB: 15.307785034179688,
+  seed: 20261220,
+  rates: [ 325.2084161482784, 332.85488448628206, 337.37555971009954 ]
+}
+
+ ✓ tests/acceptance/runs.test.ts (13 tests) 91363ms
+   ✓ obstacle-course seed 0 preserves geometry, budgets and the ordered history under roster permutation  2971ms
+   ✓ coop-gate seed 12345 preserves geometry, budgets and the ordered history under roster permutation  2786ms
+   ✓ clue-puzzle seed 4294967295 preserves geometry, budgets and the ordered history under roster permutation  5337ms
+   ✓ runs generated courtyard through a bounded tick limit and reproduces its event digest  408ms
+   ✓ bounds undrained histories and reports DNF behind a sealed wall after 3,600 ticks  4336ms
+   ✓ shares a configuration and replays edits forward, backward and through a tampered checkpoint  325ms
+   ✓ executes 100 seeded jobs, counts outcomes by physical slot and releases the pool  72342ms
+   ✓ measures ten-agent core capacity including event delivery and snapshot copying  2347ms
+ ✓ tests/acceptance/bundle.test.ts (3 tests) 20ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/v3/web-stability/web-stability.test.ts [ tests/v3/web-stability/web-stability.test.ts ]
+Error: Cannot find module 'react'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/v3/web-stability/web-stability.test.ts:15:27
+     13| 
+     14| const requireWeb = createRequire(new URL('../../../apps/web/package.js…
+     15| const { createElement } = requireWeb('react') as {
+       |                           ^
+     16|   createElement: (type: unknown, props?: Record<string, unknown>) => u…
+     17| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/smoke/workspace.test.ts > web resolves the local content package
+Error: Cannot find module '@traitverse/content/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:8:28
+      6| 
+      7| it.each(['content', 'core', 'renderer', 'schema'])('web resolves the l…
+      8|   const manifest = fromWeb.resolve(`@traitverse/${name}/package.json`)
+       |                            ^
+      9|   expect(manifest).toBe(fileURLToPath(new URL(`../../packages/${name}/…
+     10| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/smoke/workspace.test.ts > web resolves the local core package
+Error: Cannot find module '@traitverse/core/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:8:28
+      6| 
+      7| it.each(['content', 'core', 'renderer', 'schema'])('web resolves the l…
+      8|   const manifest = fromWeb.resolve(`@traitverse/${name}/package.json`)
+       |                            ^
+      9|   expect(manifest).toBe(fileURLToPath(new URL(`../../packages/${name}/…
+     10| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/smoke/workspace.test.ts > web resolves the local renderer package
+Error: Cannot find module '@traitverse/renderer/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:8:28
+      6| 
+      7| it.each(['content', 'core', 'renderer', 'schema'])('web resolves the l…
+      8|   const manifest = fromWeb.resolve(`@traitverse/${name}/package.json`)
+       |                            ^
+      9|   expect(manifest).toBe(fileURLToPath(new URL(`../../packages/${name}/…
+     10| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/smoke/workspace.test.ts > web resolves the local schema package
+Error: Cannot find module '@traitverse/schema/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:8:28
+      6| 
+      7| it.each(['content', 'core', 'renderer', 'schema'])('web resolves the l…
+      8|   const manifest = fromWeb.resolve(`@traitverse/${name}/package.json`)
+       |                            ^
+      9|   expect(manifest).toBe(fileURLToPath(new URL(`../../packages/${name}/…
+     10| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/smoke/workspace.test.ts > renderer resolves its runtime dependency phaser
+Error: Cannot find module '@traitverse/renderer/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:16:43
+     14|   ['schema', 'zod'],
+     15| ])('%s resolves its runtime dependency %s', (owner, dependency) => {
+     16|   const fromOwner = createRequire(fromWeb.resolve(`@traitverse/${owner…
+       |                                           ^
+     17|   expect(fromOwner.resolve(dependency)).toBeTruthy()
+     18| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/smoke/workspace.test.ts > schema resolves its runtime dependency zod
+Error: Cannot find module '@traitverse/schema/package.json'
+Require stack:
+- /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/apps/web/package.json
+ ❯ tests/smoke/workspace.test.ts:16:43
+     14|   ['schema', 'zod'],
+     15| ])('%s resolves its runtime dependency %s', (owner, dependency) => {
+     16|   const fromOwner = createRequire(fromWeb.resolve(`@traitverse/${owner…
+       |                                           ^
+     17|   expect(fromOwner.resolve(dependency)).toBeTruthy()
+     18| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  2 failed | 68 passed (70)
+      Tests  6 failed | 545 passed (551)
+   Start at  20:11:59
+   Duration  97.57s (transform 2.82s, setup 0ms, collect 15.08s, tests 166.07s, environment 10ms, prepare 3.25s)
+
