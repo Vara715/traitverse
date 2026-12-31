@@ -223,8 +223,9 @@ export function recordActionLearningEpisode(
     readonly isCooperative?: boolean
     readonly adaptive?: boolean
     readonly discovery?: boolean
+    readonly penalizeFailures?: boolean
   },
-): void {
+) {
   const tags: string[] = []
   let kind: LearningEpisodeInput['kind'] = 'actionOutcome'
   let reward = params.outcome === 'success' ? 0.35 : params.outcome === 'failure' ? -0.35 : 0.05
@@ -269,11 +270,12 @@ export function recordActionLearningEpisode(
 
   if (params.outcome === 'failure') {
     kind = 'setback'
+    if (params.penalizeFailures && reward >= 0) reward = -0.35
     tags.push('setback')
   }
 
   const subjectId = params.targetId ? (`object:${params.targetId}` as ObjectId) : null
-  recordLearningEpisode(actor.learning, {
+  return recordLearningEpisode(actor.learning, {
     tick: params.tick,
     kind,
     contextKey: buildActionContextKey(params.actionId,
@@ -312,8 +314,8 @@ export function recordSocialLearningEpisode(
     readonly eventSequence: number | null
     readonly detail: string
   },
-): void {
-  recordLearningEpisode(actor.learning, {
+) {
+  return recordLearningEpisode(actor.learning, {
     tick: params.tick,
     kind: 'social',
     contextKey: buildActionContextKey(params.actionId, actor.stats.energy, 'agent'),
@@ -350,8 +352,8 @@ export function recordGoalLearningEpisode(
     readonly eventSequence: number | null
     readonly isFinish: boolean
   },
-): void {
-  recordLearningEpisode(actor.learning, {
+) {
+  return recordLearningEpisode(actor.learning, {
     tick: params.tick,
     kind: 'milestone',
     contextKey: `objective|${params.objectiveId}`,

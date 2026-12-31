@@ -62,6 +62,20 @@ describe('versioned feature contract', () => {
     expect(() => NamedStreams.restore({ ...state, version: 2 })).toThrow()
   })
 
+  it('keeps projection-only features and zero-strength controls transparent to the legacy run', () => {
+    const projected = createSimulation(configure({ version: 1,
+      experiments: { explanations: true, uncertainty: true, transientStates: true, learning: true },
+    }), runId)
+    const old = createSimulation(course, runId)
+    for (let i = 0; i < 13; i++) {
+      projected.step()
+      old.step()
+      expect(projected.events()).toEqual(old.events())
+      expect(legacySnapshot(projected.snapshot())).toEqual(old.snapshot())
+    }
+    expect(projected.snapshot().v3?.history.some(e => e.change.type === 'decisionExplained')).toBe(true)
+  })
+
   it('round-trips scenario storage, share, worker, bounded views, replay and a pending save', () => {
     const config = configure(options)
     const record = { id: 'demo', name: 'Demo', createdAt: 0, updatedAt: 1, config }
@@ -75,8 +89,11 @@ describe('versioned feature contract', () => {
     for (let i = 0; i < 13; i++) { direct.step(); old.step() }
     const snapshot = direct.snapshot()
     const events = direct.events()
-    expect(events).toEqual(old.events())
-    expect(legacySnapshot(snapshot)).toEqual(old.snapshot())
+    expect(events).not.toEqual(old.events())
+    const legacy = legacySnapshot(snapshot)
+    expect(legacy).not.toHaveProperty('v3')
+    expect(legacy.agents.flatMap(a => a.lastDecision?.alternatives ?? []).some(a => 'influences' in a)).toBe(false)
+    expect(snapshot.agents[0]!.lastDecision?.alternatives.some(a => a.feasible && a.influences)).toBe(true)
     expect(snapshot.v3?.agents.map(a => a.agentId)).toEqual(snapshot.agents.map(a => a.id))
     expect(snapshot.v3?.history).toHaveLength(4)
     expect(snapshot.v3?.history[0]!.sequence).toBeGreaterThan(1)
@@ -137,6 +154,9 @@ describe('versioned feature contract', () => {
       { version: 2 }, { version: 1, experiments: { unknown: true } }, { version: 1, script: 'run()' },
       { version: 1, learning: { get rate() { invoked = true; return 1 }, retention: 1 } },
       { version: 1, choice: () => { invoked = true } }, { ...options, uncertainty: { ...options.uncertainty, choiceNoise: Infinity } },
+      { ...options, learning: { ...options.learning, pacing: 'turbo' } },
+      { ...options, uncertainty: { ...options.uncertainty, world: { mode: 'high', eligibleObjectIds: ['unknown'] } } },
+      { ...options, uncertainty: { ...options.uncertainty, world: { mode: 'custom' } } },
       { ...options, explanations: { history: V3_LIMITS.history + 1 } },
       { ...options, worldActions: [{ ...options.worldActions[0], targetObjectId: 'missing' }] },
       { ...options, traits: [...options.traits, ...options.traits] }, { ...options, traits: [{ traitId: 'missing', weight: 1 }] },

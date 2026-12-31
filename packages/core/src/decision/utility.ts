@@ -341,11 +341,11 @@ export function scoreActionNormalized(
   const failures = Math.max(0, assertFinite(inputs.failures, 'inputs.failures'))
   const repeatedFailure = clampUnit(failures / failureScale, 'inputs.repeatedFailure')
   const draw = inputs.draw === undefined ? 0.5 : clampUnit(inputs.draw, 'inputs.draw')
-  const noise = normalizeZero(clamp(MAX_NOISE_MAGNITUDE * (2 * draw - 1), -MAX_NOISE_MAGNITUDE, MAX_NOISE_MAGNITUDE, 'noise'))
+  const noise = normalizeZero(clamp(MAX_NOISE_MAGNITUDE * (2 * draw - 1), -MAX_NOISE_MAGNITUDE, MAX_NOISE_MAGNITUDE))
 
   const baseCtx = inputs.context
   const mergedContext: DecisionContextSignals = {
-    ...(baseCtx ?? {}),
+    ...baseCtx,
     risk: baseCtx?.risk ?? risk,
     novelty: baseCtx?.novelty ?? information,
     congestion: baseCtx?.congestion ?? congestion,

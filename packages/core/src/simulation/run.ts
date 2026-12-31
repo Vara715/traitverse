@@ -4,8 +4,11 @@ import { executeSocialAction } from '../actions/social'
 import type { SocialActionExecutionPayload } from '../actions/social'
 import { computeEffectiveDimensions } from '../personality/formula'
 import { createTemporaryState } from '../personality/state'
-import { getEffectiveCapabilities, stepLearningDecay } from '../learning'
-import { solid } from '../physics/movement'
+import { getEffectiveCapabilities, ingestObservedEvidence, stepLearningDecay } from '../learning'
+import type { RecordLearningEpisodeResult } from '../learning'
+import { WorldLifecycle } from '../uncertainty/lifecycle'
+import { evaluate } from '../world/rules'
+import { distanceToRect, solid } from '../physics/movement'
 import { defaultSensorConfig, perceiveWorld, headingFromVelocity } from '../perception/sensor'
 import { integratePerception } from '../memory/beliefs/store'
 import type { BeliefState } from '../memory/beliefs/types'
@@ -51,6 +54,7 @@ export const EVENT_CAPACITY = LIMITS.frameEvents
 export class Run {
   readonly actors
   readonly features
+  readonly worldLifecycle: WorldLifecycle | null
   readonly registry
   readonly socialEntries
   readonly capabilities
@@ -115,6 +119,10 @@ export class Run {
     for (const actor of this.actors) registerSocialAgent(this.social, actor.id)
     this.objectives = new ScenarioObjectives(config, id, this.actors)
     this.objects = new Map(config.scenario.objects.map(obj => [obj.id, obj]))
+    this.features?.initialize(this.actors)
+    const options = this.features?.options
+    this.worldLifecycle = options?.experiments.uncertainty && options.uncertainty.environmentVariability &&
+      options.uncertainty.world?.mode !== 'disabled' ? new WorldLifecycle(this) : null
   }
 
   private emit(payload: Payload<CoreEvent>) {
@@ -165,6 +173,8 @@ export class Run {
       const command = envelope.command
       const reason = stopped ? 'Run has stopped'
         : command.type === 'stop' && !this.objectives.rules.endConditions.allowManualStop ? 'Manual stop disabled by scenario'
+        : command.type === 'addObject' && this.worldLifecycle?.world.obstructsExit(command.object)
+          ? 'Object obstructs a temporary barrier exit'
         : command.type === 'removeObject' && runtimeReferences(this.config, command.objectId.slice('object:'.length))
           ? 'Object is required by runtime rules' : editError(command, this.config, this.objects, this.actors)
       if (reason) {
@@ -191,6 +201,10 @@ export class Run {
     this.ended = true
     for (const actor of this.actors) if (actor.result.status === 'active') actor.result = { status: 'dnf' }
     this.emit({ type: 'ended', reason })
+  }
+
+  private feedback(actor: Actor, result: RecordLearningEpisodeResult) {
+    this.features?.feedback(actor, result)
   }
 
   private runSocialAction(
@@ -310,15 +324,19 @@ export class Run {
     }
 
     if (!payload) return false
-    const result = executeSocialAction(this.social, payload, this.tick, worldView)
+    const invalid = this.features?.intelligenceEnabled && (actor.stats.energy < action.energyCost ||
+      !evaluate(action.precondition, actor.stats, this.objects, o => distanceToRect(actor.position, o) <= actor.radius))
+    const result = invalid ? { status: 'rejected' as const, reason: 'precondition' }
+      : this.features?.fails(actor, this.tick, action.id) ? { status: 'rejected' as const, reason: 'uncertainty' }
+      : executeSocialAction(this.social, payload, this.tick, worldView)
     if (result.status === 'rejected') {
       actor.lastFailure = { tick: this.tick, actionId: action.id, reason: result.reason ?? 'socialRejected' }
-      if (this.config.runtime?.adaptive) {
+      if (this.config.runtime?.adaptive || this.features?.learningEnabled) {
         const failures = Math.min(3, (actor.failures.get(action.id) ?? 0) + 1)
         actor.failures.set(action.id, failures)
         actor.cooldown.set(action.id, this.tick + DECISION_INTERVAL * (1 + failures))
       }
-      recordSocialLearningEpisode(actor, {
+      this.feedback(actor, recordSocialLearningEpisode(actor, {
         tick: this.tick,
         actionId: action.id,
         counterpartId: spec.targetAgentId,
@@ -327,12 +345,12 @@ export class Run {
         tags: ['solo', 'setback'],
         eventSequence: this.eventSequence,
         detail: `${spec.socialKind} rejected: ${result.reason ?? 'unknown'}`,
-      })
+      }))
       return false
     }
 
     // Apply authored action cost, duration, cooldown, and route (for syncPosition).
-    if (this.config.runtime?.adaptive) actor.failures.delete(action.id)
+    if (this.config.runtime?.adaptive || this.features?.learningEnabled) actor.failures.delete(action.id)
     if (spec.socialKind === 'acknowledge') {
       const inbox = this.social.messaging.inboxByAgent.get(actor.id)
       if (inbox && inbox.length > 0) inbox.shift()
@@ -358,7 +376,7 @@ export class Run {
       : cooperative
         ? ['cooperative', 'alliance']
         : ['solo', 'competitive']
-    recordSocialLearningEpisode(actor, {
+    this.feedback(actor, recordSocialLearningEpisode(actor, {
       tick: this.tick,
       actionId: action.id,
       counterpartId: spec.targetAgentId,
@@ -367,11 +385,11 @@ export class Run {
       tags,
       eventSequence: this.eventSequence,
       detail: result.dialogue?.text ?? `${spec.socialKind} applied`,
-    })
+    }))
     if (spec.socialKind === 'acceptProposal' && spec.targetAgentId) {
       const proposer = actorsById.get(spec.targetAgentId)
       if (proposer) {
-        recordSocialLearningEpisode(proposer, {
+        this.feedback(proposer, recordSocialLearningEpisode(proposer, {
           tick: this.tick,
           actionId: action.id,
           counterpartId: actor.id,
@@ -380,7 +398,7 @@ export class Run {
           tags: ['cooperative', 'alliance'],
           eventSequence: this.eventSequence,
           detail: result.dialogue?.text ?? 'Proposal accepted',
-        })
+        }))
       }
     }
     return false
@@ -391,6 +409,7 @@ export class Run {
     this.staged = []
     try {
       this.advance()
+      this.worldLifecycle?.settle(this)
       this.checkpoint()
       for (const payload of this.staged) this.publish(payload)
     } finally {
@@ -421,6 +440,13 @@ export class Run {
       return
     }
     this.updateTimedResources()
+    const decisionTick = (this.tick - 1) % DECISION_INTERVAL === 0
+    if (decisionTick && this.features?.options.experiments.uncertainty) {
+      for (const actor of this.actors) {
+        if (this.objectives.isActive(actor)) actor.sightScale = this.features.sightScale(actor, this.tick)
+      }
+    }
+    this.worldLifecycle?.advance(this, DECISION_INTERVAL)
     for (const actor of this.actors) actor.remaining = Math.max(0, actor.remaining - 1)
     const objects = [...this.objects.values()].sort(byId)
     let walls = objects.filter(solid)
@@ -445,7 +471,7 @@ export class Run {
           const participant = actorsById.get(agentId)
           if (!participant) continue
           const partnerId = commitment.participantIds.find(id => id !== agentId) ?? null
-          recordSocialLearningEpisode(participant, {
+          this.feedback(participant, recordSocialLearningEpisode(participant, {
             tick: this.tick,
             actionId: 'social_sync_hold',
             counterpartId: partnerId,
@@ -454,19 +480,24 @@ export class Run {
             tags: ['cooperative', 'alliance'],
             eventSequence: this.eventSequence,
             detail: `Synchronized commitment ${commitment.id} fulfilled`,
-          })
+          }))
         }
       }
     }
 
     // 3. Learning decay & emergence hysteresis check
     for (const actor of this.actors) {
-      stepLearningDecay(actor.learning, this.tick)
+      const transitions = stepLearningDecay(actor.learning, this.tick)
+      this.features?.emergence(actor, transitions)
     }
 
+    this.features?.decay(this.tick, tickLimit)
     const adaptive = this.config.runtime?.adaptive === true
+    const contextualLearning = adaptive || this.features?.learningEnabled === true
+    const confirmMovement = contextualLearning || Boolean(this.features?.options.experiments.transientStates &&
+      this.features.options.transientStates.maxChange)
     // 4. Decision cadence: perception -> belief update -> decision/planning/social -> execution
-    if ((this.tick - 1) % DECISION_INTERVAL === 0) {
+    if (decisionTick) {
       const world = { width, height, objects, agents: this.actors }
       const useExtended = this.capabilities.socialEnabled || this.capabilities.planningEnabled
       const decisionContext: DecisionContext | undefined = useExtended
@@ -480,18 +511,31 @@ export class Run {
       const offers = new Map(active.map(actor => {
         // Apply only prior experience at the decision boundary. The resulting
         // profile stays fixed until the next round, including steering ticks.
-        if (adaptive) {
+        if (contextualLearning) {
           const { runtimeConfig, traitChanges, practice } = actor.learning
           actor.abilities = getEffectiveCapabilities(actor.personalityConfig.capabilities, practice).values
-          const state = createTemporaryState(transientState(actor, this.tick))
-          actor.dimensions = computeEffectiveDimensions(runtimeConfig, { traitChanges, context: { state } }).values
+          if (adaptive && !this.features?.options.experiments.traits) {
+            const state = createTemporaryState(transientState(actor, this.tick))
+            actor.dimensions = computeEffectiveDimensions(runtimeConfig, { traitChanges, context: { state } }).values
+          }
         }
+        const modifiers = this.features?.modifiers(actor, this.tick)
         const sensor = defaultSensorConfig(actor.radius)
-        const range = sensor.range * (0.5 + actor.abilities.perceptionRange)
+        const range = sensor.range * (0.5 + actor.abilities.perceptionRange) * actor.sightScale
         const frame = perceiveWorld({ id: actor.id, position: actor.position, radius: actor.radius,
           heading: headingFromVelocity(actor.velocity) }, world, this.tick, { ...sensor, range })
+        if (this.features?.learningEnabled) {
+          for (const { object, observation } of frame.objects) {
+            const prior = actor.memory.objects.get(`object:${object.id}`)
+            if (!prior || prior.object.active === object.active) continue
+            ingestObservedEvidence(actor.learning, {
+              tick: this.tick, observedTick: observation.tick, subjectId: observation.subject,
+              source: 'sight', eventType: 'stateChange', rawConfidence: observation.confidence,
+            })
+          }
+        }
         integratePerception(actor.memory, frame, actor.radius)
-        const ctx = { ...decisionContext, learning: actor.learning, adaptive, abilities: actor.abilities }
+        const ctx = { ...decisionContext, modifiers, learning: actor.learning, adaptive, contextualLearning, abilities: actor.abilities }
         const { record, evidence, intention, planning } = decide(actor, this.registry, this.tick, this.hook, ctx)
         actor.lastDecision = record
         actor.lastEvidence = evidence
@@ -510,12 +554,16 @@ export class Run {
           this.runSocialAction(actor, intention, worldView, beliefStates)
           continue
         }
+        const features = this.features
+        const fails = features?.options.experiments.uncertainty && intention
+          ? () => features.fails(actor, this.tick, intention.entry.definition.id) : undefined
         if (execute(actor, intention, this.tick, this.objects, this.actors, reserved, summary => {
           if (summary.actionId && summary.actionKind) {
             // Selecting a destination does not prove that movement succeeded.
-            if (adaptive && summary.applied && (summary.actionKind === 'navigate' || summary.actionKind === 'explore')) return
-            recordActionLearningEpisode(actor, {
-              adaptive,
+            if (confirmMovement && summary.applied && (summary.actionKind === 'navigate' || summary.actionKind === 'explore')) return
+            this.feedback(actor, recordActionLearningEpisode(actor, {
+              adaptive: contextualLearning,
+              penalizeFailures: this.features?.learningEnabled === true,
               tick: this.tick,
               actionId: summary.actionId,
               actionKind: summary.actionKind,
@@ -527,9 +575,9 @@ export class Run {
                 ? `Applied ${summary.actionId}${summary.targetId ? ` on ${summary.targetId}` : ''}`
                 : `Rejected ${summary.actionId}: ${summary.reason ?? 'unknown'}`,
               isCooperative: summary.actionId.startsWith('team-switch--'),
-            })
+            }))
           }
-        }, (entryActor) => this.objectives.actorView(entryActor))) {
+        }, (entryActor) => this.objectives.actorView(entryActor), fails)) {
           this.mapRevision++
           changed = true
         }
@@ -539,20 +587,20 @@ export class Run {
 
     // 5. Physics & steering
     const paths = new Map(priority.map(a => [a, steer(a, this.tick, walls, this.actors, actionId => {
-      recordActionLearningEpisode(a, {
+      this.feedback(a, recordActionLearningEpisode(a, {
         tick: this.tick,
         actionId,
         actionKind: 'navigate',
-        adaptive,
+        adaptive: contextualLearning,
         targetId: a.lastActionTargetId,
-        targetKind: adaptive ? a.lastEvidence?.knownObjects.find(o => o.id === a.lastActionTargetId)?.kind ?? null : null,
+        targetKind: contextualLearning ? a.lastEvidence?.knownObjects.find(o => o.id === a.lastActionTargetId)?.kind ?? null : null,
         outcome: 'failure',
         eventSequence: this.eventSequence,
         detail: `Stuck while executing ${actionId}`,
-      })
+      }))
     })]))
 
-    if (adaptive) {
+    if (confirmMovement) {
       for (const actor of active) {
         if (actor.lastDecision?.tick !== this.tick || actor.lastAction?.handler !== 'move' ||
             actor.lastDecision.selected !== actor.lastAction.id || actor.lastFailure?.tick === this.tick) continue
@@ -562,13 +610,13 @@ export class Run {
         const targetId = actor.lastActionTargetId
         const discovery = this.tick > 1 && actor.lastDecision.observations.some(o =>
           o.subject.startsWith('object:') && actor.memory.objects.get(o.subject as `object:${string}`)?.firstSeenTick === this.tick)
-        recordActionLearningEpisode(actor, {
-          adaptive, discovery, tick: this.tick, actionId, targetId,
+        this.feedback(actor, recordActionLearningEpisode(actor, {
+          adaptive: true, discovery, tick: this.tick, actionId, targetId,
           actionKind: this.registry.find(entry => entry.definition.id === actionId)?.kind ?? 'navigate',
           targetKind: actor.lastEvidence?.knownObjects.find(o => o.id === targetId)?.kind ?? null,
           outcome: 'success', eventSequence: this.eventSequence,
           detail: `Moved with ${actionId}${targetId ? ` toward ${targetId}` : ''}`,
-        })
+        }))
       }
     }
 
@@ -600,12 +648,12 @@ export class Run {
       this.emit({ type: 'goalCrossed', agentId: crossing.agentId, objectiveId: crossing.objectiveId })
       const finisher = actorsById.get(crossing.agentId)
       if (finisher) {
-        recordGoalLearningEpisode(finisher, {
+        this.feedback(finisher, recordGoalLearningEpisode(finisher, {
           tick: this.tick,
           objectiveId: crossing.objectiveId,
           eventSequence: this.eventSequence,
           isFinish: crossing.objectiveId === 'finish',
-        })
+        }))
       }
     }
 
@@ -617,7 +665,10 @@ export class Run {
 
   snapshot(): Snapshot {
     return copy({ runId: this.id, tick: this.tick, status: this.ended ? 'ended' : 'running',
-      ...(this.features ? { v3: this.features.snapshot(this.tick, this.actors, this.social) } : {}),
+      ...(this.features ? { v3: {
+        ...this.features.snapshot(this.tick, this.actors, this.social),
+        ...(this.worldLifecycle ? { uncertainty: this.worldLifecycle.snapshot() } : {}),
+      } } : {}),
       agents: this.actors.map(a => ({ id: a.id, position: a.position, radius: a.radius, energy: a.stats.energy,
         result: a.result, lastDecision: a.lastDecision })),
       objects: [...this.objects.values()].sort(byId).map(o => ({

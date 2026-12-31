@@ -1,6 +1,6 @@
 # Traitverse V3 Development Plan · 2026-12-30
 
-**Current status.** Hold Phase B and release pending the [integration gate](#7-integrated-stabilization-checkpoint--2026-12-30). Sections 1–4 describe the original audit on a different checkout.
+**Current status.** The [Phase B integration candidate](v3/milestones/phase-b.md) is ready for provisioned verification. Hold sign-off and release pending the [integration gate](#7-integrated-stabilization-checkpoint--2026-12-30). Sections 1–4 describe the original audit on a different checkout.
 
 ## Shared contracts before feature work
 

@@ -168,10 +168,26 @@ describe('deterministic uncertainty records', () => {
     expect(stopped.snapshot().v3?.history).toEqual([])
   })
 
+  it('honors embedded settings without a separate policy argument', () => {
+    const base = scenario()
+    const config = parseConfiguration({ ...base, runtime: { ...base.runtime,
+      v3: { ...base.runtime!.v3, uncertainty: { ...controls, world: custom } } } })
+    const facade = createUncertaintySimulation(config, runId)
+    const direct = createSimulation(config, runId)
+    for (let i = 0; i < 25; i++) {
+      facade.step()
+      direct.step()
+      expect(facade.snapshot()).toEqual(direct.snapshot())
+    }
+    expect(facade.uncertaintyEvents().map(e => e.tick)).toEqual([1, 9, 13, 21, 25])
+    expect(facade.serialize().simulation).toEqual(direct.serialize())
+  })
+
   it('leaves unrelated streams untouched and reproduces ordinary Run when disabled', () => {
     const config = scenario()
     const disabled = start(config, { mode: 'disabled' })
-    const normal = createSimulation(config, runId)
+    const normal = createSimulation(parseConfiguration({ ...config, runtime: { ...config.runtime,
+      v3: { ...config.runtime!.v3, uncertainty: { ...controls, world: { mode: 'disabled' } } } } }), runId)
     const enabled = start(config)
     for (let i = 0; i < 25; i++) { disabled.step(); normal.step(); enabled.step() }
     expect(disabled.uncertaintyEvents()).toEqual([])
