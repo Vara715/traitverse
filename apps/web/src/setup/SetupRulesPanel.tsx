@@ -1,5 +1,9 @@
 import type { CatalogObjectiveMode, CatalogTiePolicy } from '@traitverse/content/catalog/types'
 import type { ExtensionSocialStrategyId } from '@traitverse/content/catalog/extensions'
+import type { V3Options, WorldObject } from '@traitverse/schema/index'
+import { V3RulesControls, defaultV3RulesSettings } from './V3RulesControls'
+import type { V3RulesPatch } from './V3RulesControls'
+import type { ShowdownEvolutionSettings, ShowdownUncertaintySettings, ShowdownWorldObjectSettings } from '@traitverse/content/scenarios/showdown/index'
 
 export interface SetupRulesOverrides {
   readonly primaryMode?: CatalogObjectiveMode | undefined
@@ -14,6 +18,7 @@ export interface SetupRulesOverrides {
   readonly checkpointIntervalTicks?: number | undefined
   readonly maxRecordedEvents?: number | undefined
   readonly customEmergenceEnabled?: boolean | undefined
+  readonly v3?: V3Options | undefined
 }
 
 export interface SetupRulesPanelProps {
@@ -22,6 +27,14 @@ export interface SetupRulesPanelProps {
   readonly defaultMode?: CatalogObjectiveMode | undefined
   readonly defaultUnlimited?: boolean | undefined
   readonly defaultTickLimit?: number | null | undefined
+  readonly objects?: readonly WorldObject[] | undefined
+  readonly v3?: {
+    readonly uncertainty: ShowdownUncertaintySettings
+    readonly evolution: ShowdownEvolutionSettings
+    readonly worldObjects: ShowdownWorldObjectSettings
+  } | undefined
+  readonly onV3Change?: ((patch: V3RulesPatch) => void) | undefined
+  readonly v3Error?: string | null | undefined
 }
 
 const MODES: readonly CatalogObjectiveMode[] = [
@@ -47,6 +60,10 @@ export function SetupRulesPanel({
   defaultMode = 'completionOrder',
   defaultUnlimited = false,
   defaultTickLimit = 1800,
+  objects,
+  v3,
+  onV3Change,
+  v3Error,
 }: SetupRulesPanelProps) {
   const mode = value.primaryMode ?? defaultMode
   const unlimited = value.unlimited ?? defaultUnlimited
@@ -199,6 +216,14 @@ export function SetupRulesPanel({
           />
         </label>
       </div>
+      {onV3Change && objects && (
+        <V3RulesControls
+          objects={objects}
+          {...(v3 ?? defaultV3RulesSettings())}
+          onChange={onV3Change}
+          error={v3Error}
+        />
+      )}
     </details>
   )
 }

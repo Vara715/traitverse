@@ -17,6 +17,7 @@ import { getStorage } from '../storage/index'
 import { parseSeedInput } from './courseCatalog'
 import { appliedConfiguration } from './generated'
 import type { ActiveRun } from './launch'
+import { ShowdownWorkshop } from './showdown/index'
 
 type GeneratorField = 'template' | 'seed' | 'count' | 'width' | 'height'
 type GeneratorFieldErrors = Partial<Record<GeneratorField, string | undefined>>
@@ -168,6 +169,10 @@ export function CreateView({ launch, edit, gallery }: {
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-10">
       <h1 className="font-serif text-3xl sm:text-4xl">Create a course</h1>
+      <details className="showdown-disclosure">
+        <summary>Classic Trait Showdown · six pure personalities with advanced V3 controls</summary>
+        <ShowdownWorkshop onLaunch={launch} />
+      </details>
       <form noValidate className="space-y-3 rounded-xl border border-stone-300 bg-white p-4 text-sm sm:p-5"
         onChange={() => { setError(''); setPreview(null); setPreviewMeta(null); setStatusMessage('') }}
         onSubmit={handleGenerate}>

@@ -20,6 +20,7 @@ import type {
   TimedObjectSpec,
   ZoneRuleSpec,
 } from '@traitverse/content/catalog/extensions'
+import type { V3Options } from '@traitverse/schema/index'
 import type { ValidationIssue, ValidationOptions, ValidationResult } from '@traitverse/content/validation/index'
 import type { Point } from '@traitverse/content/validation/index'
 
@@ -72,6 +73,7 @@ export interface EditorDraft {
   readonly ruleset?: CourseRulesetSpec
   readonly teams?: readonly CourseTeamSpec[]
   readonly extensions?: ScenarioAuthoringExtensions
+  readonly v3?: V3Options | undefined
 }
 
 export type EditorSelection =
@@ -151,6 +153,7 @@ export type EditorAction =
   | { readonly type: 'update-ruleset'; readonly ruleset: CourseRulesetSpec | undefined }
   | { readonly type: 'update-teams'; readonly teams: readonly CourseTeamSpec[] }
   | { readonly type: 'update-extensions'; readonly extensions: ScenarioAuthoringExtensions | undefined }
+  | { readonly type: 'update-v3'; readonly v3: V3Options | undefined }
   | { readonly type: 'set-primary-mode'; readonly mode: CatalogObjectiveMode }
   | { readonly type: 'update-end-conditions'; readonly patch: Partial<{
       readonly tickLimit: number | null

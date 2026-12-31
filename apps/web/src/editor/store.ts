@@ -13,6 +13,7 @@ import {
   removeDraftZoneRule,
   removeParticipant,
   setDraftExtensions,
+  setDraftV3,
   setDraftPrimaryMode,
   setDraftRuleset,
   setDraftTeams,
@@ -213,6 +214,8 @@ export function editorReducer(state: EditorStoreState, action: EditorAction): Ed
       return commitDraft(state, setDraftTeams(state.present, action.teams))
     case 'update-extensions':
       return commitDraft(state, setDraftExtensions(state.present, action.extensions))
+    case 'update-v3':
+      return commitDraft(state, setDraftV3(state.present, action.v3))
     case 'set-primary-mode':
       return commitDraft(state, setDraftPrimaryMode(state.present, action.mode))
     case 'update-end-conditions':

@@ -8,6 +8,9 @@ import type { CapabilityEditorState } from '../setup/CapabilitySettingsPanel'
 import type { ScenarioId } from '../setup/ScenarioBrowser'
 import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import type { CourseTemplateSetId } from './courseCatalog'
+import { consumeShowdownLaunch } from './showdown/pendingLaunch'
+import { buildShowdownFromState, showdownSetupLabel } from './showdown/showdownModel'
+import type { PendingShowdownLaunch } from './showdown/pendingLaunch'
 
 export interface ActiveRun {
   readonly initialSpeed?: SpeedMultiplier | undefined
@@ -67,4 +70,20 @@ export function curatedConfig(entry: CuratedScenarioMeta): Configuration {
 export function withPolicy(config: Configuration, policy: NonNullable<Configuration['runtime']>['policy']) {
   if (!policy || config.runtime?.policy) return config
   return parseConfiguration({ ...config, runtime: { version: 1, ...config.runtime, policy } })
+}
+
+export function resolvePendingShowdown(
+  launch: (run: ActiveRun, demo?: boolean) => void,
+): PendingShowdownLaunch | null {
+  const pending = consumeShowdownLaunch()
+  if (!pending?.autoLaunch) return pending
+  const built = buildShowdownFromState(pending.state)
+  if (!built.ok) return pending
+  launch({
+    config: built.config,
+    templateSetLabel: showdownSetupLabel(pending.state),
+    autoResume: true,
+    initialSpeed: pending.initialSpeed,
+  })
+  return pending
 }

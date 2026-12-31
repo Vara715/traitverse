@@ -33,7 +33,9 @@ import {
 } from '@traitverse/content/catalog/index'
 import type { CourseRulesetSpec, ScenarioAuthoringExtensions } from '@traitverse/content/catalog/index'
 import type { SetupRulesOverrides } from './SetupRulesPanel'
+import { validateShowdownV3Options } from '@traitverse/content/scenarios/showdown/index'
 import { CharacterTemplateSchema, TraitDefinitionSchema, parseConfiguration } from '@traitverse/schema/index'
+import type { V3Options } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import { SeedSchema } from '@traitverse/schema/shared'
 import { computeEffectiveDimensionsFromTraits } from '@traitverse/core/personality/index'
@@ -383,15 +385,20 @@ function buildValidatedSetup(input: SetupLaunchInput): SetupBuildResult {
     return { ok: false, message: 'Balanced mode requires identical starting capabilities. Use a shared baseline or switch to Sandbox.' }
   }
   const tuned = profiles.some(profile => CAPABILITY_KEYS.some(key => profile[key] !== DEFAULT_CAPABILITY_VALUE))
+  const overrides = input.rulesOverrides
+  const v3: V3Options | undefined = overrides?.v3 !== undefined
+    ? validateShowdownV3Options(overrides.v3)
+    : undefined
   const configure = (config: Configuration, adaptive: boolean): Configuration => {
-    if (!tuned && !adaptive) return config
+    if (!tuned && !adaptive && !v3) return config
     return parseConfiguration({
       ...config,
       runtime: {
         version: 1,
         ...config.runtime,
-        adaptive: true,
+        ...(tuned || adaptive ? { adaptive: true } : {}),
         ...(tuned ? { capabilitiesByCharacterId } : {}),
+        ...(v3 ? { v3 } : {}),
       },
     })
   }
@@ -399,7 +406,6 @@ function buildValidatedSetup(input: SetupLaunchInput): SetupBuildResult {
   const orderedCharacters = input.randomizeOrder
     ? shuffleStartingOrder(validatedCharacters, parsedSeed.data)
     : validatedCharacters
-  const overrides = input.rulesOverrides
   const effectiveTickLimit = overrides?.unlimited === true
     ? null
     : overrides?.tickLimit !== undefined

@@ -1,5 +1,6 @@
 import { MapPreview } from '../app/MapPreview'
 import { formatSimTime } from '../app/courseCatalog'
+import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { PRESET_CHARACTERS } from '@traitverse/content/characters/index'
 import {
@@ -22,6 +23,10 @@ import {
 } from '@traitverse/content/catalog/index'
 import type { CuratedScenarioId, ScenarioModeId } from '@traitverse/content/catalog/index'
 import type { CatalogObjectiveMode } from '@traitverse/content/catalog/types'
+import {
+  buildShowdownV3Options,
+  readShowdownV3Settings,
+} from '@traitverse/content/scenarios/showdown/index'
 import { SetupRulesPanel } from './SetupRulesPanel'
 import type { SetupRulesOverrides } from './SetupRulesPanel'
 
@@ -250,6 +255,7 @@ export function ScenarioBrowser({
   rulesOverrides,
   onRulesOverridesChange,
 }: ScenarioBrowserProps) {
+  const [v3Error, setV3Error] = useState<string | null>(null)
   const active = getScenario(selectedId)
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = SCENARIOS.findIndex((scenario) => scenario.id === selectedId)
@@ -361,15 +367,36 @@ export function ScenarioBrowser({
         </p>
       )}
 
-      {onRulesOverridesChange && (
-        <SetupRulesPanel
-          value={rulesOverrides ?? {}}
-          onChange={onRulesOverridesChange}
-          defaultMode={active.primaryRankingMode}
-          defaultUnlimited={active.tickLimit === null}
-          defaultTickLimit={active.tickLimit}
-        />
-      )}
+      {onRulesOverridesChange && (() => {
+        const objects = getCuratedScenario(active.curatedId ?? 'obstacle-course').map.objects
+        const v3Settings = readShowdownV3Settings(rulesOverrides?.v3, objects)
+        return (
+          <SetupRulesPanel
+            value={rulesOverrides ?? {}}
+            onChange={onRulesOverridesChange}
+            defaultMode={active.primaryRankingMode}
+            defaultUnlimited={active.tickLimit === null}
+            defaultTickLimit={active.tickLimit}
+            objects={objects}
+            v3={v3Settings}
+            v3Error={v3Error}
+            onV3Change={patch => {
+              try {
+                const v3 = buildShowdownV3Options({
+                  uncertainty: patch.uncertainty ?? v3Settings.uncertainty,
+                  evolution: patch.evolution ?? v3Settings.evolution,
+                  worldObjects: patch.worldObjects ?? v3Settings.worldObjects,
+                  objects,
+                })
+                setV3Error(null)
+                onRulesOverridesChange({ ...rulesOverrides, v3 })
+              } catch (error) {
+                setV3Error(error instanceof Error ? error.message : 'Invalid V3 settings.')
+              }
+            }}
+          />
+        )
+      })()}
     </section>
   )
 }
