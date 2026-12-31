@@ -738,6 +738,7 @@ test('AgentLearningState end-to-end: pacing, evidence invalidation, transfer, co
     config: { evolutionPacing: 'standard' },
   })
   assert.equal(explicitLegacyRestored.evolutionPacing, null)
+  assert.equal(explicitLegacyRestored.config.evolutionPacing, undefined)
   assert.equal(explicitLegacyRestored.emergence.pacing, null)
   assert.equal(explicitLegacyRestored.practice.pacing, null)
   assert.equal(explicitLegacyRestored.traitDrift.pacing, null)

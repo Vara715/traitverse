@@ -211,6 +211,7 @@ describe('V3 adaptive learning, pacing, transfer, retention, and policies', () =
       config: { evolutionPacing: 'standard' },
     })
     expect(explicitNull.evolutionPacing).toBeNull()
+    expect(explicitNull.config.evolutionPacing).toBeUndefined()
 
     // Independent restart clears all accumulated changes while preserving baseConfig reference.
     const restarted = restartAgentLearning(restored, run2)

@@ -826,9 +826,15 @@ export function restoreAgentLearning(
   if (data.characterId !== baseConfig.characterId) {
     throw new Error(`Serialized learning state belongs to ${data.characterId}, expected ${baseConfig.characterId}`)
   }
-  const mergedConfig: LearningConfig = data.evolutionPacing !== undefined && data.evolutionPacing !== null
-    ? { ...options?.config, evolutionPacing: data.evolutionPacing }
-    : { ...options?.config }
+  let mergedConfig: LearningConfig
+  if (data.evolutionPacing !== undefined && data.evolutionPacing !== null) {
+    mergedConfig = { ...options?.config, evolutionPacing: data.evolutionPacing }
+  } else if (data.evolutionPacing === null && options?.config) {
+    const { evolutionPacing: _ignored, ...restConfig } = options.config
+    mergedConfig = restConfig
+  } else {
+    mergedConfig = { ...options?.config }
+  }
   const state = createAgentLearningState(baseConfig, data.runId, {
     ...options,
     config: mergedConfig,
