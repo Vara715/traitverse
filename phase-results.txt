@@ -1,0 +1,47 @@
+
+ RUN  v3.2.6 /data/traitverse/.hybriddev/worktrees/t_aca59f6acb
+
+stdout | tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 14
+[{"seed":14,"scenario":"multi-solution-vault","social":true,"actions":["take_keycard","take_prybar","breach_vault_tool","unlock_vault_key"],"finishes":[59,59],"seen":17,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{"vault_key":1},"checksum":"911947ab"},{"seed":14,"scenario":"barrier-breach-alternate","social":true,"actions":["request_help","coop_open_vault"],"finishes":[31,31],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":1,"consumed":{},"checksum":"7749ea5e"},{"seed":14,"scenario":"coop-switch-bridge","social":true,"actions":["take_beams","take_hammer","build_frame","build_deck"],"finishes":[64,64],"seen":11,"survey":47,"moving":false,"expired":false,"negotiations":0,"consumed":{"beam":2},"checksum":"2290350c"},{"seed":14,"scenario":"moving-obstacle-timing","social":true,"actions":[],"finishes":[],"seen":9,"survey":140,"moving":true,"expired":false,"negotiations":0,"consumed":{},"checksum":"313954d9"},{"seed":14,"scenario":"puzzle-chain-vault","social":true,"actions":["read_alpha_clue","take_scanner","read_alpha_clue","take_shard","step_decode","step_calibrate","step_engage"],"finishes":[104],"seen":10,"survey":55,"moving":false,"expired":false,"negotiations":0,"consumed":{"cipher_shard":1},"checksum":"53856a14"},{"seed":14,"scenario":"survival-exchange","social":true,"actions":["take_ration","take_cell","trade_ration_for_token","trade_token_for_prybar","take_ration","take_ration"],"finishes":[38],"seen":9,"survey":12,"moving":false,"expired":false,"negotiations":0,"consumed":{"ration":2,"token":3},"checksum":"5e07b31c"},{"seed":14,"scenario":"barrier-breach-alternate","social":false,"actions":["puzzle_step_1","puzzle_step_2"],"finishes":[20,20],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"4be2b727"},{"seed":14,"scenario":"coop-switch-bridge","social":false,"actions":["take_beams","take_hammer"],"finishes":[],"seen":11,"survey":154,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"74839268"}]
+
+stdout | tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 42
+[{"seed":42,"scenario":"multi-solution-vault","social":true,"actions":["take_keycard","take_prybar","breach_vault_tool"],"finishes":[58,58],"seen":17,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"40c015ec"},{"seed":42,"scenario":"barrier-breach-alternate","social":true,"actions":["request_help","coop_open_vault"],"finishes":[31,31],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":1,"consumed":{},"checksum":"edcd26d9"},{"seed":42,"scenario":"coop-switch-bridge","social":true,"actions":["take_beams","take_hammer","build_frame","build_deck"],"finishes":[64,64],"seen":11,"survey":47,"moving":false,"expired":false,"negotiations":0,"consumed":{"beam":2},"checksum":"ac3d1239"},{"seed":42,"scenario":"moving-obstacle-timing","social":true,"actions":[],"finishes":[],"seen":9,"survey":140,"moving":true,"expired":false,"negotiations":0,"consumed":{},"checksum":"257282de"},{"seed":42,"scenario":"puzzle-chain-vault","social":true,"actions":["read_alpha_clue","take_scanner","read_alpha_clue","take_shard","step_decode","step_calibrate","step_engage"],"finishes":[104],"seen":10,"survey":43,"moving":false,"expired":false,"negotiations":0,"consumed":{"cipher_shard":1},"checksum":"b2fdb023"},{"seed":42,"scenario":"survival-exchange","social":true,"actions":["take_ration","take_cell","trade_ration_for_token","trade_token_for_prybar","take_ration","take_ration"],"finishes":[38],"seen":9,"survey":12,"moving":false,"expired":false,"negotiations":0,"consumed":{"ration":2,"token":3},"checksum":"83df4e24"},{"seed":42,"scenario":"barrier-breach-alternate","social":false,"actions":["puzzle_step_1","puzzle_step_2"],"finishes":[20,20],"seen":11,"survey":0,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"6323d5a2"},{"seed":42,"scenario":"coop-switch-bridge","social":false,"actions":["take_beams","take_hammer"],"finishes":[],"seen":11,"survey":165,"moving":false,"expired":false,"negotiations":0,"consumed":{},"checksum":"ad2e7250"}]
+
+ ❯ tests/v3/environment/phase-c.test.ts (6 tests | 2 failed) 1455ms
+   × Phase C autonomous strategies > compares executed strategies on matched seed 14 582ms
+     → expected false to be true // Object.is equality
+   × Phase C autonomous strategies > compares executed strategies on matched seed 42 381ms
+     → expected false to be true // Object.is equality
+   ✓ Phase C autonomous strategies > rebuilds a live agreement, directional knowledge, inventory and plans from both wire formats  364ms
+   ✓ Phase C autonomous strategies > abandons incompatible or failed agreements and finds an independent solution 43ms
+   ✓ Phase C autonomous strategies > requires distinct live occupants and continuous holds, even across a save 7ms
+   ✓ Phase C autonomous strategies > enforces live deadlines, world-action failures and search limits 77ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 14
+ FAIL  tests/v3/environment/phase-c.test.ts > Phase C autonomous strategies > compares executed strategies on matched seed 42
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/v3/environment/phase-c.test.ts:77:30
+     75|       expect(trading.consumed).toMatchObject({ ration: 2, token: 3 })
+     76|       expect(timing.moving).toBe(true)
+     77|       expect(timing.expired).toBe(true)
+       |                              ^
+     78|       expect(timing.survey).toBeGreaterThan(joint.survey)
+     79|       expect(byId(MULTI_SOLUTION_VAULT_SCENARIO).actions.at(-1)).toBe(…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 4 passed (6)
+   Start at  20:11:24
+   Duration  3.24s (transform 1.20s, setup 0ms, collect 1.62s, tests 1.45s, environment 0ms, prepare 53ms)
+

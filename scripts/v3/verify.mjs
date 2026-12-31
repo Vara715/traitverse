@@ -101,6 +101,8 @@ const checks = {
   unit: series(buildRoot, unitTest),
   integration: () => vitest('tests/acceptance', 'tests/integration', '--maxWorkers=1', '--minWorkers=1'),
   personality: () => vitest('--config', 'scripts/v3/personality.config.mjs'),
+  'phase-c': () => vitest('tests/v3/environment', 'tests/v3/social', 'tests/v3/intelligence',
+    'tests/v3/contracts', 'packages/core/src/replay', 'packages/core/src/simulation', '--maxWorkers=1', '--minWorkers=1'),
   intelligence: () => vitest('tests/v3/intelligence', 'tests/v3/luck', 'tests/v3/internal-states',
     'tests/v3/personality', 'tests/v3/learning', 'tests/v3/contracts', '--maxWorkers=1', '--minWorkers=1'),
   'contracts-native': () => native('tests/v3/contracts/native.spec.mjs'),

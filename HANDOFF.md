@@ -1,5 +1,9 @@
 # Handoff
 
+## Phase C integration · 2026-12-31
+
+Verify the [Phase C candidate](docs/v3/milestones/phase-c.md) using the protocol below. World actions, environment mechanics, complementary role negotiation, bounded invalidation/fallback, and `engineVersion: '1.2.0'` replay projection (`v3.environment`) are integrated from parent `ac1815f4efbd857f2c11467da46759a778eb8e96`. The linked `.git` is read-only in this sandbox; the portable commit is saved in `docs/v3/phase-c-checkpoints.bundle`. On a provisioned runner, run `pnpm install --frozen-lockfile`, `node scripts/v3/verify.mjs static`, `node scripts/v3/verify.mjs phase-c`, `node scripts/v3/verify.mjs unit`, and `node scripts/v3/verify.mjs baseline` (re-confirming `typecheck`, `lint`, and `build` after the final `20:11:59` edits and confirming `workspace.test.ts` + `web-stability.test.ts` with workspace symlinks). Confirm same-name development tracking before any push.
+
 ## Phase B integration · 2026-12-31
 
 Verify the [Phase B candidate](docs/v3/milestones/phase-b.md) using the protocol below. The worker and direct simulation now share all four feature paths. Run the intelligence, contracts, static and baseline profiles on the same immutable candidate. Confirm same-name development tracking before any push.

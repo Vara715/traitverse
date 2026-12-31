@@ -33,7 +33,7 @@ export interface EnvironmentAgent {
   cooldowns: Map<string, number>
   failures: Map<string, number>
   inspected: Set<string>
-  readonly streams: NamedStreams
+  streams: NamedStreams
   readonly personality: Readonly<Record<string, number>>
   lastActionId: string | null
   lastFailureTick: number | null
@@ -152,6 +152,7 @@ export interface EnvironmentPerceptionFact {
   readonly coop: {
     readonly requiredAgents: number
     readonly occupiedPlates: readonly string[]
+    readonly holders: readonly AgentId[]
     readonly satisfied: boolean
     readonly active: boolean
     readonly teamMode: 'sameTeam' | 'anyTeam'
@@ -191,7 +192,7 @@ export interface EnvironmentPerceptionFrame {
   readonly ownToolDurability: Readonly<Partial<Record<ToolKind, number>>>
   readonly ownClues: readonly string[]
   readonly facts: readonly EnvironmentPerceptionFact[]
-  readonly nearbyPeers: readonly { readonly agentId: AgentId; readonly position: Point; readonly distance: number }[]
+  readonly nearbyPeers: readonly { readonly agentId: AgentId; readonly teamId: string | null; readonly position: Point; readonly distance: number }[]
   readonly openAssistanceRequests: readonly AssistanceRequest[]
 }
 
@@ -313,6 +314,7 @@ export interface SerializedEnvironmentState {
     readonly velocity: Point
     readonly stats: Stats
     readonly status: EnvironmentAgent['status']
+    readonly streams?: ReturnType<NamedStreams['serialize']>
     readonly inventory: AgentInventory
     readonly clues: readonly string[]
     readonly cooldowns: readonly [string, number][]

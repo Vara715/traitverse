@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Immutable } from '@traitverse/schema/boundary'
-import { ObjectKindSchema } from '@traitverse/schema/content'
+import { ObjectKindSchema } from '@traitverse/schema/shared'
 import { PredicateSchema, StatSchema } from '@traitverse/schema/rules'
 import {
   ColorSchema,

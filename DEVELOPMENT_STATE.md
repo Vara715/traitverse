@@ -1,5 +1,9 @@
 # Development state
 
+## Phase C integration · 2026-12-31
+
+The [Phase C candidate](docs/v3/milestones/phase-c.md) integrates world actions, environment mechanics, and social intelligence into perception, utility scoring, bounded planning, learning, cooperation/role negotiation, bounded plan invalidation/fallback, and replay (`EnvironmentDirector`, `PlateAgreements`, `engineVersion: '1.2.0'`, `v3.environment`). Portable checkpoint exported via `docs/v3/phase-c-checkpoints.bundle` from parent `ac1815f4efbd857f2c11467da46759a778eb8e96`. Dependency-free verification suites passed locally; provisioned `static`, `phase-c`, `unit`, and `baseline` checks and host push remain pending.
+
 ## Phase B integration · 2026-12-31
 
 The [Phase B candidate](docs/v3/milestones/phase-b.md) integrates uncertainty, traits, internal state and learning in the synchronous Run. Engine 1.1.0 identifies opt-in histories. Verification and publication remain pending. Earlier checkpoint notes below are historical.

@@ -7,10 +7,14 @@ import { ConfigurationSchema } from '@traitverse/schema/content'
 import { CommandEnvelopeSchema, SnapshotSchema } from '@traitverse/schema/runtime'
 import { ENGINE_VERSION, LIMITS, REPLAY_VERSION, RunIdSchema, TickSchema, issue } from '@traitverse/schema/shared'
 
+export const ENVIRONMENT_ENGINE_VERSION = '1.2.0'
 export const INTELLIGENCE_ENGINE_VERSION = '1.1.0'
 
 export function engineVersionFor(config: Configuration) {
   const flags = config.runtime?.v3?.experiments
+  if (config.environment || flags?.socialKnowledge || (flags?.worldActions && config.runtime?.v3?.worldActions?.length)) {
+    return ENVIRONMENT_ENGINE_VERSION
+  }
   return flags?.uncertainty || flags?.traits || flags?.transientStates || flags?.learning
     ? INTELLIGENCE_ENGINE_VERSION : ENGINE_VERSION
 }
@@ -20,7 +24,7 @@ const checkpoint = z.object({
 }).strict()
 
 const replayFields = z.object({
-  kind: z.literal('replay'), replayVersion: z.literal(REPLAY_VERSION), engineVersion: z.enum([ENGINE_VERSION, INTELLIGENCE_ENGINE_VERSION]),
+  kind: z.literal('replay'), replayVersion: z.literal(REPLAY_VERSION), engineVersion: z.enum([ENGINE_VERSION, INTELLIGENCE_ENGINE_VERSION, ENVIRONMENT_ENGINE_VERSION]),
   runId: RunIdSchema, throughTick: TickSchema.max(LIMITS.replayTicks), initialConfig: ConfigurationSchema,
   commands: z.array(CommandEnvelopeSchema).max(LIMITS.commands),
   checkpoints: z.array(checkpoint).max(LIMITS.checkpoints),
@@ -73,6 +77,9 @@ function validateReplay(record: z.infer<typeof replayFields>, ctx: z.RefinementC
     if (snapshot.tick <= previous || snapshot.tick > record.throughTick) issue(ctx, [...path, 'tick'], 'Expected increasing checkpoint ticks within the recording')
     if (snapshot.status === 'ended' && snapshot.tick !== record.throughTick) issue(ctx, [...path, 'status'], 'Ended snapshot precedes final tick')
     if (snapshot.agents.length !== agents.size || snapshot.agents.some(a => !agents.has(a.id))) issue(ctx, [...path, 'agents'], 'Checkpoint lineup differs from initial configuration')
+    if (Boolean(snapshot.v3?.environment) !== Boolean(record.initialConfig.environment)) {
+      issue(ctx, [...path, 'v3', 'environment'], 'Environment checkpoint does not match configuration')
+    }
     if (Boolean(snapshot.v3) !== extended) issue(ctx, [...path, 'v3'], 'Feature version does not match configuration')
     if (snapshot.v3 && snapshot.v3.history.length > (v3?.explanations?.history ?? V3_LIMITS.defaultHistory)) {
       issue(ctx, [...path, 'v3', 'history'], 'Configured history limit exceeded')

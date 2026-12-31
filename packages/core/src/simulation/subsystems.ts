@@ -40,7 +40,7 @@ export interface ScenarioCapabilities {
 
 export function detectScenarioCapabilities(config: Configuration): ScenarioCapabilities {
   let hasSocialActions = false
-  let hasCoopSwitch = false
+  let hasCoopSwitch = config.environment?.objects.some(o => o.mechanic?.kind === 'coopSwitch') ?? false
   let hasTimedPassage = false
   const activatedObjects = new Set<string>()
 
@@ -72,8 +72,8 @@ export function detectScenarioCapabilities(config: Configuration): ScenarioCapab
     }
   }
 
-  const planningEnabled = hasCoopSwitch || hasTimedPassage || hasPuzzleChain
-  const socialEnabled = hasSocialActions || hasCoopSwitch
+  const planningEnabled = !!config.environment || hasCoopSwitch || hasTimedPassage || hasPuzzleChain
+  const socialEnabled = config.environment ? !!config.runtime?.v3?.experiments?.socialKnowledge : hasSocialActions || hasCoopSwitch
   return {
     hasSocialActions,
     hasCoopSwitch,
@@ -115,7 +115,9 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
   const hasPropose = config.actions.some((a) => a.id === SOCIAL_ACTION_IDS.proposeAlliance)
   const hasAccept = config.actions.some((a) => a.id === SOCIAL_ACTION_IDS.acceptProposal)
   const hasTeamSwitch = config.actions.some((a) => a.id.startsWith(teamSwitchPrefix))
-  const cooperationAllowed = hasPropose || hasAccept || hasTeamSwitch
+  const cooperationAllowed = config.environment ? !!config.runtime?.v3?.experiments?.socialKnowledge
+    : hasPropose || hasAccept || hasTeamSwitch
+  const knowledge = config.runtime?.v3?.experiments?.socialKnowledge ? config.runtime.v3.socialKnowledge : null
   const maxRange = Math.max(24, Math.min(72, Math.round(diagonal * 0.5)))
   const maxMessageHistory = config.runtime?.extensions?.longDuration.enabled
     ? config.runtime.extensions.longDuration.maxMessageHistory : 256
@@ -132,8 +134,8 @@ export function buildSocialRuntimeConfig(config: Configuration, runId: RunId): S
       maxTtlTicks: 240,
       deliveryLatencyTicks: 0,
       enforceRangeOnDelivery: true,
-      maxClueHops: 2,
-      maxClueAgeTicks: 240,
+      maxClueHops: knowledge?.maxHops ?? 2,
+      maxClueAgeTicks: knowledge?.ttlTicks ?? 240,
       maxMessageHistory,
       perTypeCooldownTicks: {
         acknowledgment: 0,
