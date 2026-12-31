@@ -16,6 +16,7 @@ export const LIMITS = Object.freeze({
   worldExtent: 16_384, tick: 2_147_483_647,
 })
 
+export const ObjectKindSchema = z.enum(['wall', 'gate', 'switch', 'resource', 'goal', 'checkpoint', 'rest', 'puzzle'])
 export const ContentIdSchema = z.string().max(48).regex(/^[a-z][a-z0-9_-]*$/, 'Expected a lowercase content ID')
 export const RunIdSchema = z.string().regex(/^run:[a-zA-Z0-9_-]{1,64}$/, 'Expected run:<id>')
   .transform(id => id as `run:${string}`)

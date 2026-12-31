@@ -27,6 +27,7 @@ import type {
 interface PlannerState {
   readonly tick: number
   readonly atObjectId: string | null
+  readonly arrived: boolean
   readonly stats: Stats
   readonly inventory: Readonly<Record<string, number>>
   readonly toolDurability: Readonly<Record<string, number>>
@@ -51,6 +52,9 @@ export interface PlanEnvironmentOptions {
   readonly initialTick?: number
   readonly preferredStrategy?: BarrierStrategy | null
   readonly disallowedStrategies?: readonly BarrierStrategy[]
+  /** Skip chained travel and speculative waits when executing against a live clock. */
+  readonly pruneTransit?: boolean
+  readonly utilities?: ReadonlyMap<string, number>
   readonly fallbackActionId?: string | null
 }
 
@@ -205,6 +209,7 @@ export function planEnvironmentDecision(
   const contactFact = frame.facts.find(f => f.inContact)
   const initial: PlannerState = {
     tick: startTick,
+    arrived: false,
     atObjectId: contactFact?.objectId ?? null,
     stats: { ...frame.stats },
     inventory: initInventory,
@@ -214,7 +219,8 @@ export function planEnvironmentDecision(
     puzzleSteps: initPuzzleSteps,
     constructionStages: initConstruction,
     clues: [...frame.ownClues].sort(),
-    opportunitiesClaimed: [],
+    opportunitiesClaimed: frame.facts.filter(f => f.opportunity &&
+      (f.opportunity.state === 'expired' || f.opportunity.state === 'exhausted')).map(f => f.objectId),
     exchangeStock: initStock,
     strategies: [],
     totalRisk: 0,
@@ -255,6 +261,7 @@ export function planEnvironmentDecision(
     operators.push({ id: opId, cost: Math.max(0, cost), apply })
   }
 
+  const destinations = new Set(options.actions.filter(a => a.prerequisites.requiresContact).map(a => a.targetObjectId))
   const sortedActions = [...options.actions].sort((a, b) => (a.id < b.id ? -1 : 1))
   for (const action of sortedActions) {
     if (operators.length >= budget.maxOperators) break
@@ -263,10 +270,9 @@ export function planEnvironmentDecision(
     const targetId = action.targetObjectId
     const targetObj = targetId !== null ? objectMeta.get(targetId) ?? null : null
     const risk = (1 - action.uncertainty.successProbability) * (0.5 + 0.5 * action.uncertainty.consequenceSeverity)
-    const strategyBias =
-      options.preferredStrategy && action.strategy === options.preferredStrategy
-        ? 0.25
-        : 1 + risk * 4
+    const utility = clamp(options.utilities?.get(action.id) ?? 0, 0, 1)
+    const strategyBias = (options.preferredStrategy && action.strategy === options.preferredStrategy
+      ? 0.25 : 1 + risk * 4) * (1 - 0.5 * utility)
 
     // Wait operator for windows/moving obstacles/partners.
     if (action.kind === 'wait') {
@@ -277,6 +283,8 @@ export function planEnvironmentDecision(
         { actionId: action.id, targetObjectId: null, category: 'waiting', strategy: null, waitTicks },
         0,
         (s) => {
+          if (options.pruneTransit && !sortedActions.some(a => a.targetObjectId === s.atObjectId &&
+              (a.expiry.startsAtTick > s.tick || (a.expiry.window && !isPeriodicWindowOpen(a.expiry.window, s.tick))))) return null
           const nextTick = s.tick + waitTicks
           if (nextTick > maxTick) return null
           return { ...s, tick: nextTick, totalWaitTicks: s.totalWaitTicks + waitTicks }
@@ -287,10 +295,12 @@ export function planEnvironmentDecision(
 
     // Navigation / reroute to actionable perceived objects (skip inert walls/pillars).
     if (action.kind === 'navigate' || action.kind === 'reroute') {
+      if (targetId && !targetObj) continue
       const targets = targetObj
         ? [targetObj]
         : [...objectMeta.values()]
-            .filter(o => o.kind !== 'wall' && (o.actionIds.length > 0 || o.mechanic !== null || o.kind === 'goal'))
+            .filter(o => o.kind !== 'wall' && (destinations.has(o.id) || o.kind === 'goal' ||
+              (goal.completeWhen.op === 'atObject' && goal.completeWhen.objectId === o.id)))
             .sort((a, b) => (a.id < b.id ? -1 : 1))
       for (const dest of targets) {
         if (operators.length >= budget.maxOperators) break
@@ -301,7 +311,8 @@ export function planEnvironmentDecision(
           { actionId: action.id, targetObjectId: dest.id, category, strategy: action.strategy ?? (isBypass ? 'reroute' : null), waitTicks: 0 },
           risk,
           (s) => {
-            if (s.atObjectId === dest.id) return null
+            if (s.arrived && options.pruneTransit) return null
+            if (s.atObjectId === dest.id || (dest.mechanic?.kind === 'pickup' && !s.objectActive[dest.id])) return null
             if (dest.solid && s.objectActive[dest.id] && dest.mechanic?.kind !== 'barrier') {
               const periodicOpen =
                 dest.mechanic?.kind === 'temporaryPassage' &&
@@ -316,6 +327,7 @@ export function planEnvironmentDecision(
               ...s,
               tick: nextTick,
               atObjectId: dest.id,
+              arrived: true,
               stats: { ...s.stats, energy: clamp(s.stats.energy - action.cost.energy, 0, 1) },
               strategies: action.strategy && !s.strategies.includes(action.strategy) ? [...s.strategies, action.strategy] : s.strategies,
             }
@@ -326,6 +338,7 @@ export function planEnvironmentDecision(
     }
 
     if (targetId !== null && !targetObj) continue
+    if (action.kind === 'crossPassage' && goal.completeWhen.op !== 'atObject' && !action.expectedEffects.length) continue
 
     pushOperator(
       `act:${action.id}:${targetId ?? 'self'}`,
@@ -338,6 +351,12 @@ export function planEnvironmentDecision(
         if (action.expiry.window && !isPeriodicWindowOpen(action.expiry.window, s.tick)) return null
         if (action.prerequisites.requiresContact && targetId !== null && s.atObjectId !== targetId) return null
         if (s.stats.energy < action.cost.energy || s.stats.focus < action.cost.focus || s.stats.morale < action.cost.morale) return null
+        if (s.stats.confidence < action.prerequisites.minConfidence ||
+            action.prerequisites.requiredPuzzleSteps.some(req => !s.puzzleSteps[req.puzzleObjectId]?.includes(req.stepId))) return null
+        if (action.prerequisites.predicate.op !== 'always' && !goalSatisfied(s, {
+          id: action.id, name: action.name, completeWhen: action.prerequisites.predicate,
+          requiredItems: [], requiredClues: [], utility: 0,
+        }, objectMeta)) return null
         if (action.prerequisites.requiredClues.some(c => !s.clues.includes(c))) return null
         for (const sup of action.prerequisites.requiredSupports) {
           if (s.objectActive[sup] !== true) return null
@@ -346,7 +365,7 @@ export function planEnvironmentDecision(
         if (action.kind === 'coopSwitch' && frame.nearbyPeers.length === 0) return null
         if (targetObj?.mechanic?.kind === 'coopSwitch' && action.kind === 'coopSwitch') {
           const seenCoop = factMap.get(targetObj.id)?.coop
-          if (!seenCoop || !seenCoop.satisfied) return null
+          if (!seenCoop?.satisfied || seenCoop.active || !seenCoop.holders.includes(frame.observerId)) return null
         }
 
         // Check items.
@@ -487,6 +506,7 @@ export function planEnvironmentDecision(
         return {
           tick: nextTick,
           atObjectId: s.atObjectId,
+          arrived: false,
           stats: nextStats,
           inventory: nextInv,
           toolDurability: nextToolDur,
@@ -508,6 +528,7 @@ export function planEnvironmentDecision(
   const periods = [...periodicPeriods].sort((a, b) => a - b)
   const keyOf = (s: PlannerState): string => JSON.stringify([
     s.atObjectId,
+    options.pruneTransit && s.arrived,
     Math.round(s.stats.energy * 20),
     Object.entries(s.inventory).sort(([a], [b]) => (a < b ? -1 : 1)),
     Object.entries(s.toolDurability).sort(([a], [b]) => (a < b ? -1 : 1)),
