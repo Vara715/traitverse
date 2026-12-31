@@ -1,0 +1,7 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = true
+[remote "origin"]
+	url = /data/traitverse/.hybriddev/worktrees/t_aca59f6acb/.
+	tagOpt = --no-tags

@@ -1,5 +1,5 @@
 import { LIMITS } from '@traitverse/schema/shared'
-import type { DecisionRecord, Observation, WorldObject } from '@traitverse/schema/index'
+import type { DecisionRecord, Observation, ResolvedV3Options, WorldObject } from '@traitverse/schema/index'
 import { interactionKind } from '../actions/registry'
 import type { RegisteredAction } from '../actions/registry'
 import { evaluateSocialActionCandidates, SOCIAL_ACTION_IDS } from '../actions/social'
@@ -47,6 +47,7 @@ export interface SocialIntentSpec {
 }
 
 export interface DecisionContext {
+  readonly worldActions?: ResolvedV3Options['worldActions'] | undefined
   readonly modifiers?: DecisionModifiers | undefined
   readonly socialRuntime?: SocialRuntimeState | undefined
   readonly socialEntries?: ReadonlyMap<string, SocialActionEntry> | undefined
@@ -595,9 +596,10 @@ export function decide(
         experienceValue = clamp((1 - weight) * experienceValue + weight * learned.value, -1, 1)
       }
     }
+    const worldAction = context?.worldActions?.find(row => row.actionId === action.id && row.targetObjectId === target?.id)
     const inputs: UtilityInputs = { kind, dimensions: actor.dimensions, progress,
       information: kind === 'explore' ? explorationGain : newInspection ? 0.35 : 0,
-      confidence: target ? confidence.get(target.id)! : 1, congestion: crowded ? 1 : 0,
+      confidence: target ? confidence.get(target.id)! * (worldAction?.successProbability ?? 1) : 1, congestion: crowded ? 1 : 0,
       experience: experienceValue, failures: actor.failures.get(action.id) ?? 0,
       energyCost: continuing ? 0 : action.energyCost, durationTicks: continuing ? actor.remaining : action.durationTicks,
       draw: actor.random.next() }
