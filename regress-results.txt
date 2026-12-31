@@ -1,0 +1,25 @@
+
+ RUN  v3.2.6 /data/traitverse/.hybriddev/worktrees/t_aca59f6acb
+
+ ✓ packages/core/src/simulation/core.test.ts (18 tests) 520ms
+ ✓ tests/v3/social/social.test.ts (13 tests) 45ms
+ ✓ tests/v3/contracts/roundtrip.test.ts (8 tests) 1101ms
+   ✓ versioned feature contract > keeps the legacy wire shape and default Quick Start event digest with all flags disabled  628ms
+ ✓ packages/core/src/simulation/decision-kernel.test.ts (5 tests) 1169ms
+   ✓ reproduces six finish crossings and reconstructs every score from the sampled inputs  1128ms
+ ✓ tests/v3/intelligence/integration.test.ts (10 tests) 3894ms
+   ✓ matches worker frames, accepted edits, a restored prefix and termination in all 16 combinations  719ms
+   ✓ continues moving agents after history eviction for seed 0  1077ms
+   ✓ continues moving agents after history eviction for seed 20261220  982ms
+   ✓ keeps all disabled parameters inert over the complete Quick Start run  899ms
+ ✓ packages/core/src/simulation/subsystems.test.ts (5 tests) 4760ms
+   ✓ wired planning, learning, and social simulation subsystems > keeps adaptive decisions explainable and reproducible on multiple maps and seeds  1384ms
+   ✓ wired planning, learning, and social simulation subsystems > coordinates real messages, alliances, and simultaneous plates on coop-gate  519ms
+   ✓ wired planning, learning, and social simulation subsystems > plans and shares clues through the clue-puzzle multi-step vault  949ms
+   ✓ wired planning, learning, and social simulation subsystems > shifts observed strategy incentives across the scenario pair without assigning a winner  1626ms
+
+ Test Files  6 passed (6)
+      Tests  59 passed (59)
+   Start at  20:06:33
+   Duration  10.75s (transform 1.35s, setup 0ms, collect 5.17s, tests 11.49s, environment 1ms, prepare 268ms)
+

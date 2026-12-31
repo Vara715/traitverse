@@ -1,3 +1,5 @@
+import { ObjectKindSchema } from './shared'
+import { validateEnvironmentScenario } from './environment/index'
 import { RunOptionsSchema } from './runOptions'
 import { z } from 'zod'
 import { bounded, deepFreeze, parseBoundary } from '@traitverse/schema/boundary'
@@ -24,7 +26,7 @@ const actionDefinition = z.object({
 export const ActionDefinitionSchema = actionDefinition.transform(deepFreeze)
 export type ActionDefinition = z.infer<typeof ActionDefinitionSchema>
 
-export const ObjectKindSchema = z.enum(['wall', 'gate', 'switch', 'resource', 'goal', 'checkpoint', 'rest', 'puzzle'])
+export { ObjectKindSchema }
 const worldObject = z.object({
   id: ContentIdSchema, kind: ObjectKindSchema,
   position: PointSchema, width: ExtentSchema, height: ExtentSchema, active: z.boolean(),
@@ -72,6 +74,12 @@ export type Scenario = z.infer<typeof ScenarioSchema>
 const configuration = z.object({
   kind: z.literal('configuration'), configVersion: z.literal(CONFIG_VERSION), seed: SeedSchema, scenario,
   runtime: RunOptionsSchema.optional(),
+  environment: z.unknown().transform((input, ctx) => {
+    const parsed = validateEnvironmentScenario(input)
+    if (parsed.ok) return parsed.value
+    for (const problem of parsed.issues) issue(ctx, [...problem.path], problem.message)
+    return z.NEVER
+  }).optional(),
   characters: z.array(characterTemplate).min(2).max(LIMITS.agents),
   traits: z.array(traitDefinition).min(1).max(LIMITS.traits),
   actions: z.array(actionDefinition).max(LIMITS.actions),
@@ -92,6 +100,21 @@ const configuration = z.object({
     reference(characters, key, ['runtime', 'capabilitiesByCharacterId', key])
   }
   const features = config.runtime?.v3
+  const env = config.environment
+  if (env) {
+    const { scenario } = config
+    if (!features?.experiments?.worldActions || env.id !== scenario.id || env.width !== scenario.width ||
+        env.height !== scenario.height || env.tickLimit !== scenario.tickLimit ||
+        env.starts.length !== characters.size || env.starts.some(start => !scenario.starts.some(s =>
+          s.templateId === start.templateId && s.position.x === start.position.x && s.position.y === start.position.y)) ||
+        env.actions.length !== actions.size || env.actions.some(a => !actions.has(a.id)) ||
+        env.objects.some(o => !objects.has(o.id))) {
+      issue(ctx, ['environment'], 'Expected world actions and a matching scenario, roster and action catalog')
+    }
+    if (env.objects.filter(o => !o.dynamic).length + env.retentionLimits.maxDynamicObjects > LIMITS.objects) {
+      issue(ctx, ['environment'], 'Dynamic object budget exceeds frame capacity')
+    }
+  }
   if (features) {
     const root = ['runtime', 'v3']
     const world = features.uncertainty?.world

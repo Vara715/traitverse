@@ -1,12 +1,12 @@
 # V3 simulation contracts
 
-**Phase B candidate · 2026-12-31.** The [integration checkpoint](v3/milestones/phase-b.md) covers the four opt-in intelligence features. The [contract gate](#contract-gate) and the [existing integration gate](V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) remain open.
+**Phase C candidate · 2026-12-31.** The [Phase C checkpoint](v3/milestones/phase-c.md) integrates world actions, [environment mechanics](v3/milestones/environment.md), and [social systems](v3/milestones/social.md) into `Run` (`EnvironmentDirector`, `v3.environment`, engine `1.2.0`), building on the [Phase B intelligence checkpoint](v3/milestones/phase-b.md) (engine `1.1.0`). The [contract gate](#contract-gate) and the [existing integration gate](V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) remain open.
 
 ## Authority and compatibility
 
 The worker schedules calls to the synchronous ES2022 core. A run advances at 30 logical ticks per second. Only the validated initial configuration, accepted tick commands, seeded streams and compiled deterministic simulation code can affect outcomes. Rendering, clocks, frame stride, telemetry polling, networks, provider output and persistent UI settings have no role in a step. Authoring can produce declarative content before launch. The existing recorded policy identity and artifact checks still apply.
 
-Use the [schema barrel](../packages/schema/src/index.ts) for wire data and [core barrel](../packages/core/src/index.ts) for simulation APIs. The optional extension has its own version, currently 1. V3 names the product milestone. The configuration, replay, worker protocol and share envelope retain their V1 tags. The replay writer and recorder use engine 1.1.0 when any intelligence flag is enabled. All other runs retain engine 1.0.0. The exact reader checks this pairing. Old projection-only recordings with enabled intelligence flags and readable checkpoints support snapshot playback.
+Use the [schema barrel](../packages/schema/src/index.ts) for wire data and [core barrel](../packages/core/src/index.ts) for simulation APIs. The optional extension has its own version, currently 1. V3 names the product milestone. The configuration, replay, worker protocol and share envelope retain their V1 tags. The replay writer and recorder use engine `1.2.0` when `config.environment`, `socialKnowledge`, or enabled `worldActions` overrides are configured, engine `1.1.0` when any other Phase B intelligence flag is enabled, and engine `1.0.0` for all other runs. The exact reader checks this pairing. Old projection-only recordings with enabled intelligence flags and readable checkpoints support snapshot playback.
 
 | Boundary | Reader and ownership | Migration and limits |
 | --- | --- | --- |

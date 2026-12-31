@@ -1,0 +1,37 @@
+> /usr/bin/node --experimental-strip-types --test --test-isolation=none --test-reporter=spec apps/web/src/results/story.spec.mjs apps/web/src/setup/allocation.spec.mjs apps/web/src/setup/conceptBuilder.spec.mjs packages/core/src/decision/adaptation.spec.mjs packages/renderer/src/capture/knowledge.spec.mjs tests/v3/web-stability/checks.spec.mjs
+✔ collection can only equip known, earned cosmetic titles and tolerates malformed records (1.297962ms)
+✔ terminal medals are idempotent and skip incomplete telemetry and disabled collections (0.21945ms)
+✔ the podium preserves competition ties and suppresses stops, DNF and missing mode results (0.275866ms)
+✔ retained events are sorted by recorded tick, without invented chronology (0.2583ms)
+✔ decision summary follows the selected alternative and keeps signed contributions (0.275387ms)
+✔ trait timeline, dimension deltas and resource summary reflect recorded telemetry only (0.378284ms)
+✔ every balanced slider change conserves points across sparse and capped builds (6.290475ms)
+✔ sandbox edits are independent and invalid inputs do not mutate the template (0.35815ms)
+✔ concept builder maps plain-text cues deterministically to built-in traits (0.696696ms)
+✔ concept builder enforces exact Balanced mode budgets across edge cases (0.323299ms)
+✔ concept builder rejects empty or unmatched descriptions without inventing traits (0.16805ms)
+✔ neutral capabilities leave the shared action registry untouched (0.106004ms)
+✔ known puzzle and interaction costs agree with planner and social definitions (0.150877ms)
+✔ bounded normalized costs and action commitments at extreme profiles (0.078635ms)
+✔ social candidates only use active peers seen this decision round (0.133919ms)
+✔ knowledge capture without selection suppresses all trails, overview, text and camera hints (1.705595ms)
+✔ knowledge capture follows one agent without disclosing unseen speaker coordinates (0.473845ms)
+✔ spectator capture retains bubbles, all trails and focus (0.298024ms)
+✔ reduced-motion stylesheets cover elements and pseudo-elements for both OS and app preferences (0.488218ms)
+✔ ArenaCanvas suppresses redundant mount setters, deduplicates previews/bubbles, and settles auto-framing (0.276969ms)
+✔ ArenaWorkspace guards async lifecycle, tightens memoization, and completes keyboard navigation (0.301297ms)
+✔ LiveWorldTools, ConfirmRestartDialog, RankingPanel, ArenaStrip, and CameraToolbar follow stability invariants (0.263642ms)
+✔ deriveViewModel uses WeakMap caches and O(1) indexes without unbounded string-keyed maps (0.152708ms)
+✔ CreateView exposes reproducible procedural generation controls, validation, fallback, preview, and launch (0.12258ms)
+✔ EditorWorkspace, EditorView, ScenarioBrowser, and CharacterCard enforce keyboard, focus, and mobile invariants (0.362353ms)
+✔ procedural RNG helpers remain deterministic and produce distinct fingerprints across seeds (0.278474ms)
+✔ integrated cross-package hardening preserves launchId, renderer scale keys, share hash matching, and long-duration bounds (0.480067ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78.68513
+/usr/bin/node --experimental-strip-types --test --test-isolation=none --test-reporter=spec apps/web/src/results/story.spec.mjs apps/web/src/setup/allocation.spec.mjs apps/web/src/setup/conceptBuilder.spec.mjs packages/core/src/decision/adaptation.spec.mjs packages/renderer/src/capture/knowledge.spec.mjs tests/v3/web-stability/checks.spec.mjs finished in 0.1 s, exit 0

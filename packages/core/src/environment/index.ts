@@ -121,3 +121,19 @@ export function projectScenarioToV1Configuration(
     actions: projectedActions,
   })
 }
+
+/** Preserve the complete mechanics and their versioned replay input alongside the renderer projection. */
+export function createEnvironmentConfiguration(
+  scenario: EnvironmentScenario,
+  options: { readonly social?: boolean; readonly traits?: readonly TraitDefinition[] } = {},
+): Configuration {
+  return parseConfiguration({
+    ...projectScenarioToV1Configuration(scenario, options.traits),
+    environment: scenario,
+    runtime: { version: 1, v3: {
+      version: 1,
+      experiments: { worldActions: true, socialKnowledge: options.social ?? true, learning: true, explanations: true },
+      learning: { rate: 0.2, retention: 0.98 },
+    } },
+  })
+}

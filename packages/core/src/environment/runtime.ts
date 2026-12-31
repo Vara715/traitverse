@@ -390,6 +390,7 @@ export interface ExecuteEnvironmentActionOptions {
   readonly partnerId?: AgentId | null
   readonly items?: readonly ItemQuantity[]
   readonly forceDraw?: number
+  readonly failsExecution?: () => boolean
 }
 
 /**
@@ -411,11 +412,18 @@ export function executeEnvironmentAction(
     return rejectExecution(state, actorId, null, actionId, options.targetObjectId ?? null, 'unknownAction')
   }
   const targetObjectId = options.targetObjectId ?? action.targetObjectId
+  if (action.targetObjectId !== null && targetObjectId !== action.targetObjectId) {
+    return rejectExecution(state, actorId, action, actionId, targetObjectId, 'wrongTarget')
+  }
   const targetRec = targetObjectId !== null ? state.objects.records.get(targetObjectId) ?? null : null
   if (targetObjectId !== null && !targetRec) {
     return rejectExecution(state, actorId, action, actionId, targetObjectId, 'missingTarget')
   }
 
+  if (action.kind === 'coopSwitch' && (targetRec?.object.mechanic?.kind !== 'coopSwitch' ||
+      !targetRec.object.active || targetRec.coop?.active || !targetRec.object.actionIds.includes(actionId))) {
+    return rejectExecution(state, actorId, action, actionId, targetObjectId, 'invalidController')
+  }
   // Expiry & window checks.
   if (state.tick < action.expiry.startsAtTick) {
     return rejectExecution(state, actorId, action, actionId, targetObjectId, 'notStarted')
@@ -433,14 +441,14 @@ export function executeEnvironmentAction(
 
   // Contact check.
   if (action.prerequisites.requiresContact && targetRec) {
-    if (!overlapsObject(actor.position, actor.radius, targetRec.object)) {
+    if (!overlapsObject(actor.position, actor.radius + 1e-9, targetRec.object)) {
       return rejectExecution(state, actorId, action, actionId, targetObjectId, 'outOfRange')
     }
   }
 
   // Predicate & stat/clue/puzzle/support/partner prerequisites.
   const v1Objects = projectedV1Map(state)
-  if (!evaluate(action.prerequisites.predicate, actor.stats, v1Objects, o => overlapsObject(actor.position, actor.radius, o))) {
+  if (!evaluate(action.prerequisites.predicate, actor.stats, v1Objects, o => overlapsObject(actor.position, actor.radius + 1e-9, o))) {
     return rejectExecution(state, actorId, action, actionId, targetObjectId, 'preconditionFailed')
   }
   if (actor.stats.confidence < action.prerequisites.minConfidence) {
@@ -468,15 +476,34 @@ export function executeEnvironmentAction(
   if (!supportCheck.ok) {
     return rejectExecution(state, actorId, action, actionId, targetObjectId, `missingSupport:${supportCheck.missing[0]}`)
   }
-  if (action.prerequisites.requirePartnerNearby && action.prerequisites.maxPartnerDistance !== null) {
+  if (action.prerequisites.requirePartnerNearby) {
     const hasPartner = [...state.agents.values()].some(other =>
       other.id !== actor.id &&
       other.status === 'active' &&
       Math.hypot(other.position.x - actor.position.x, other.position.y - actor.position.y) <=
-        action.prerequisites.maxPartnerDistance!)
+        (action.prerequisites.maxPartnerDistance ?? actor.radius * 8))
     if (!hasPartner) {
       return rejectExecution(state, actorId, action, actionId, targetObjectId, 'missingPartner')
     }
+  }
+
+  // Combined item & tool requirement check on a detached draft.
+  const requiredItems = mergeItemRequirements(action.prerequisites.requiredItems, action.cost.consumeItems)
+  if (!hasItems(actor.inventory, requiredItems, state.tick)) {
+    return rejectExecution(state, actorId, action, actionId, targetObjectId, 'insufficientItems')
+  }
+  const requiredTools = mergeToolRequirements(action.prerequisites.requiredTools, action.cost.tools)
+  const toolCheck = hasTools(actor.inventory, state.items, requiredTools, state.tick)
+  if (!toolCheck.ok) {
+    return rejectExecution(state, actorId, action, actionId, targetObjectId, toolCheck.code)
+  }
+
+  const failedAttempt = () => {
+    actor.failures.set(actionId, Math.min(5, (actor.failures.get(actionId) ?? 0) + 1))
+    actor.lastFailureTick = state.tick
+    pushEvent(state, { type: 'actionFailed', actorId, objectId: targetObjectId, actionId, detail: 'uncertainty' })
+    return { status: 'failure', actionId, actorId, targetObjectId, reason: 'uncertainty',
+      appliedEffects: 0, usedStrategy: action.strategy, rolledBack: true } as const
   }
 
   // Handle direct inventory transfer between agents cleanly.
@@ -565,6 +592,7 @@ export function executeEnvironmentAction(
 
   // Handle request assistance signal (bounded list).
   if (action.kind === 'requestAssistance') {
+    if (options.failsExecution?.()) return failedAttempt()
     const reqId = `assist_${++state.eventSeq}`
     state.assistanceRequests.push({
       id: reqId,
@@ -596,6 +624,7 @@ export function executeEnvironmentAction(
     if (!added.ok) {
       return rejectExecution(state, actorId, action, actionId, targetObjectId, added.code)
     }
+    if (options.failsExecution?.()) return failedAttempt()
     actor.inventory = added.value
     actor.stats = applyStatDelta(actor.stats, 'energy', -action.cost.energy)
     actor.lastActionId = actionId
@@ -663,6 +692,7 @@ export function executeEnvironmentAction(
     for (const r of offer.receiveItems) draft.spawnedItems = bumpLedger(draft.spawnedItems, r.itemId, r.quantity)
     const fx = applyEffectsToDraft(state, offer.receiveEffects, draft)
     if (!fx.ok) return rejectExecution(state, actorId, action, actionId, targetObjectId, fx.reason)
+    if (options.failsExecution?.()) return failedAttempt()
     commitDraft(state, actor, action, draft)
     updateRecord(state, targetRec.object.id, rec => ({
       ...rec,
@@ -683,11 +713,17 @@ export function executeEnvironmentAction(
 
   if (targetRec?.object.mechanic?.kind === 'coopSwitch') {
     const occ = evaluateCoopSwitchOccupancy(targetRec, state.objects, [...state.agents.values()])
-    if (!occ.satisfied) {
+    const range = action.prerequisites.maxPartnerDistance
+    if (!occ.satisfied || (targetRec.object.mechanic.teamMode === 'sameTeam' && !actor.teamId) || !occ.activeHolderIds.includes(actorId) ||
+        (options.partnerId && (options.partnerId === actorId || !occ.activeHolderIds.includes(options.partnerId))) ||
+        (range !== null && occ.activeHolderIds.some(id => {
+          const partner = state.agents.get(id)!
+          return Math.hypot(partner.position.x - actor.position.x, partner.position.y - actor.position.y) > range
+        }))) {
       return rejectExecution(state, actorId, action, actionId, targetObjectId, 'coopOccupancyNotMet')
     }
     const m = targetRec.object.mechanic
-    const holdingSince = targetRec.coop?.holdingSinceTick ?? state.tick
+    const holdingSince = sameHolders(targetRec, occ) ? targetRec.coop?.holdingSinceTick ?? state.tick : state.tick
     if (state.tick - holdingSince + 1 < m.holdTicks) {
       updateRecord(state, targetRec.object.id, rec => ({
         ...rec,
@@ -803,17 +839,7 @@ export function executeEnvironmentAction(
     }
   }
 
-  // Combined item & tool requirement check on a detached draft.
-  const requiredItems = mergeItemRequirements(action.prerequisites.requiredItems, action.cost.consumeItems)
-  if (!hasItems(actor.inventory, requiredItems, state.tick)) {
-    return rejectExecution(state, actorId, action, actionId, targetObjectId, 'insufficientItems')
-  }
-  const requiredTools = mergeToolRequirements(action.prerequisites.requiredTools, action.cost.tools)
-  const toolCheck = hasTools(actor.inventory, state.items, requiredTools, state.tick)
-  if (!toolCheck.ok) {
-    return rejectExecution(state, actorId, action, actionId, targetObjectId, toolCheck.code)
-  }
-
+  if (options.failsExecution?.()) return failedAttempt()
   // Sample uncertainty deterministically only after all preconditions pass.
   const u = action.uncertainty
   let outcome: 'success' | 'partial' | 'failure' = 'success'
@@ -910,6 +936,11 @@ export function executeEnvironmentAction(
     pushEvent(state, { type: 'constructionDismantled', actorId, objectId: targetObjectId, actionId, detail: 'dismantled' })
   }
 
+  if (outcome === 'success' && action.kind === 'coopSwitch' && targetRec?.object.mechanic?.kind === 'coopSwitch') {
+    const activation = applyEffectsToDraft(state, targetRec.object.mechanic.activationEffects, draft)
+    if (!activation.ok) return rejectExecution(state, actorId, action, actionId, targetObjectId, activation.reason)
+  }
+
   // Guard solidifying object updates against overlapping active agents.
   for (const ch of draft.objectActiveChanges) {
     const rec = state.objects.records.get(ch.id)
@@ -949,9 +980,9 @@ export function executeEnvironmentAction(
           activeHolderIds: occ.activeHolderIds,
         },
       }))
-      const coopDraft = makeEmptyDraft(actor)
-      const coopFx = applyEffectsToDraft(state, m.activationEffects, coopDraft)
-      if (coopFx.ok) commitDraft(state, actor, action, coopDraft)
+      state.assistanceRequests = state.assistanceRequests.map(r =>
+        r.objectId === targetObjectId && r.status === 'open' && occ.activeHolderIds.includes(r.requesterId)
+          ? { ...r, status: 'fulfilled' } : r)
       pushEvent(state, { type: 'coopActivated', actorId, objectId: targetObjectId, actionId, detail: `group:${m.groupId}` })
     }
     if (action.kind === 'inspect') actor.inspected.add(targetObjectId ?? actionId)
@@ -1147,6 +1178,11 @@ function commitDraft(
   }
 }
 
+function sameHolders(record: DynamicObjectRecord, occupancy: ReturnType<typeof evaluateCoopSwitchOccupancy>) {
+  return occupancy.activeHolderIds.every((id, i) => id === record.coop?.activeHolderIds[i] &&
+    occupancy.occupiedPlates[i] === record.coop?.occupiedPlates[i])
+}
+
 /**
  * Advance dynamic environment mechanics by one deterministic logical tick:
  * moving obstacles, temporary passages, cooperative switch latches, puzzle idle resets,
@@ -1263,7 +1299,7 @@ export function stepEnvironmentTick(state: EnvironmentRuntimeState): void {
         ...r,
         coop: {
           ...r.coop!,
-          holdingSinceTick: occ.satisfied ? (r.coop!.holdingSinceTick ?? tick) : null,
+          holdingSinceTick: occ.satisfied ? (sameHolders(r, occ) ? r.coop!.holdingSinceTick ?? tick : tick) : null,
           occupiedPlates: occ.occupiedPlates,
           activeHolderIds: occ.activeHolderIds,
         },
@@ -1433,6 +1469,7 @@ export function serializeEnvironmentState(state: EnvironmentRuntimeState): Seria
         velocity: a.velocity,
         stats: a.stats,
         status: a.status,
+        streams: a.streams.serialize(),
         inventory: a.inventory,
         clues: [...a.clues].sort(),
         cooldowns: [...a.cooldowns.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
@@ -1468,6 +1505,11 @@ export function restoreEnvironmentState(
   for (const row of serialized.agents) {
     const agent = fresh.agents.get(row.id)
     if (!agent) throw new Error(`Unknown agent in serialized state: ${row.id}`)
+    if (row.streams) {
+      const streams = NamedStreams.restore(row.streams)
+      if (streams.seed !== scenario.seed || streams.owner !== agent.id) throw new Error('Environment stream mismatch')
+      agent.streams = streams
+    }
     agent.position = { ...row.position }
     agent.velocity = { ...row.velocity }
     agent.stats = { ...row.stats }
