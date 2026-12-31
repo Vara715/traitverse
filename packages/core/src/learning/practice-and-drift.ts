@@ -1,5 +1,10 @@
 import { AgentIdSchema, ContentIdSchema, LIMITS } from '@traitverse/schema/index'
 import type { AgentId } from '@traitverse/schema/index'
+import {
+  applyPacingToPracticeConfig,
+  applyPacingToTraitDriftConfig,
+} from '../evolution/pacing'
+import type { EvolutionPacingProfile } from '../evolution/pacing'
 import { EPISODE_OUTCOMES } from '../memory/episodic/types'
 import type { EpisodeOutcome } from '../memory/episodic/types'
 import { recordRuntimeTraitChange, resolveEffectiveTraits } from '../personality/config'
@@ -34,6 +39,7 @@ import type {
   PracticeState,
   PracticeUpdateInput,
   PracticeUpdateResult,
+  SerializedAgentLearningState,
   TraitDriftBlockReason,
   TraitDriftConfig,
   TraitDriftOutcome,
@@ -45,6 +51,7 @@ import type {
   TraitEvidenceState,
 } from './types'
 
+const MAX_DRIFT_CONSUMED_IDS = 256
 const CAPABILITY_SET = new Set<string>(CAPABILITY_KEYS)
 const EPSILON = 1e-12
 
@@ -126,9 +133,13 @@ export function defaultPracticeConfig(overrides?: Partial<PracticeConfig>): Prac
   })
 }
 
-export function createPracticeState(overrides?: Partial<PracticeConfig>): PracticeState {
+export function createPracticeState(
+  overrides?: Partial<PracticeConfig>,
+  pacing?: EvolutionPacingProfile | null,
+): PracticeState {
   return {
     config: defaultPracticeConfig(overrides),
+    pacing: pacing ?? null,
     deltas: {},
     counts: {},
     lastTicks: {},
@@ -138,6 +149,15 @@ export function createPracticeState(overrides?: Partial<PracticeConfig>): Practi
     totalEvents: 0,
     lastUpdateTick: 0,
   }
+}
+
+export function getCapabilityPracticeSummary(
+  practice: PracticeState,
+  baseCapabilities: Capabilities,
+): readonly CapabilityPracticeRecord[] {
+  return Object.freeze(
+    CAPABILITY_KEYS.map((key) => buildCapabilityRecord(key, baseCapabilities, practice)),
+  )
 }
 
 export function getEffectiveCapabilities(
@@ -181,6 +201,7 @@ export function applyPracticeGain(
   input: PracticeUpdateInput,
 ): PracticeUpdateResult {
   const { config } = practice
+  const effectivePractice = applyPacingToPracticeConfig(config, practice.pacing ?? null)
   const tick = assertTick(input.tick, 'practice.tick')
   const capability = assertCapabilityKey(input.capability)
   const intensity = assertUnit(input.intensity ?? 1, 'practice.intensity')
@@ -194,9 +215,11 @@ export function applyPracticeGain(
   const lastTick = practice.lastTicks[capability]
 
   let blockedReason: PracticeBlockReason | null = null
-  if (outcomeFactor <= 0 || intensity <= 0) {
+  if (!effectivePractice.enabled) {
+    blockedReason = 'disabled'
+  } else if (outcomeFactor <= 0 || intensity <= 0) {
     blockedReason = 'ineligibleOutcome'
-  } else if (lastTick !== undefined && tick - lastTick < config.minIntervalTicks) {
+  } else if (lastTick !== undefined && tick - lastTick < effectivePractice.minIntervalTicks) {
     blockedReason = 'cooldown'
   } else if (previousValue >= 1 - EPSILON) {
     blockedReason = 'capabilityAtMax'
@@ -233,9 +256,9 @@ export function applyPracticeGain(
   const capHeadroom = config.maxRunGainPerCapability > 0
     ? Math.max(0, 1 - cumulativeGain / config.maxRunGainPerCapability)
     : 0
-  const rawGain = config.baseRate * outcomeFactor * intensity * dimMultiplier * capMultiplier * headroom * capHeadroom
+  const rawGain = effectivePractice.baseRate * outcomeFactor * intensity * dimMultiplier * capMultiplier * headroom * capHeadroom
   const maxAllowed = Math.min(
-    config.maxStepGain,
+    effectivePractice.maxStepGain,
     headroom,
     Math.max(0, config.maxRunGainPerCapability - cumulativeGain),
     Math.max(0, config.maxTotalRunGain - practice.totalGain),
@@ -335,8 +358,13 @@ export function serializePracticeState(practice: PracticeState) {
   })
 }
 
-export function restorePracticeState(data: ReturnType<typeof serializePracticeState>): PracticeState {
+export function restorePracticeState(
+  data: ReturnType<typeof serializePracticeState>,
+  pacing?: EvolutionPacingProfile | null,
+): PracticeState {
   const config = defaultPracticeConfig(data.config)
+  const effectivePractice = applyPacingToPracticeConfig(config, pacing ?? null)
+  const maxAllowedStep = Math.max(config.maxStepGain, effectivePractice.maxStepGain)
   const deltas: Partial<Record<CapabilityKey, number>> = {}
   const counts: Partial<Record<CapabilityKey, number>> = {}
   const lastTicks: Partial<Record<CapabilityKey, number>> = {}
@@ -363,7 +391,7 @@ export function restorePracticeState(data: ReturnType<typeof serializePracticeSt
     const lastDelta = data.lastDeltas[key]
     if (lastDelta !== undefined) {
       const safeLast = assertFinite(lastDelta, `practice.lastDeltas.${key}`)
-      if (safeLast < 0 || safeLast > config.maxStepGain + 1e-9) {
+      if (safeLast < 0 || safeLast > maxAllowedStep + 1e-9) {
         throw new RangeError(`Serialized practice lastDelta out of bounds for ${key}: ${safeLast}`)
       }
       lastDeltas[key] = safeLast
@@ -375,6 +403,7 @@ export function restorePracticeState(data: ReturnType<typeof serializePracticeSt
   }
   return {
     config,
+    pacing: pacing ?? null,
     deltas,
     counts,
     lastTicks,
@@ -452,9 +481,13 @@ export function defaultTraitDriftConfig(overrides?: Partial<TraitDriftConfig>): 
   })
 }
 
-export function createTraitDriftState(overrides?: Partial<TraitDriftConfig>): TraitDriftState {
+export function createTraitDriftState(
+  overrides?: Partial<TraitDriftConfig>,
+  pacing?: EvolutionPacingProfile | null,
+): TraitDriftState {
   return {
     config: defaultTraitDriftConfig(overrides),
+    pacing: pacing ?? null,
     traits: new Map(),
     totalAbsDelta: 0,
     totalChanges: 0,
@@ -465,9 +498,13 @@ export function createTraitDriftState(overrides?: Partial<TraitDriftConfig>): Tr
 function getOrCreateTraitEvidence(state: TraitDriftState, traitId: string): TraitEvidenceState {
   let existing = state.traits.get(traitId)
   if (!existing) {
+    if (state.traits.size >= LEARNING_LIMITS.hardMaxTraitDriftRules) {
+      throw new RangeError('Trait drift rule limit reached')
+    }
     existing = {
       traitId,
       buffer: [],
+      consumedEpisodeIds: [],
       positiveCount: 0,
       negativeCount: 0,
       netScore: 0,
@@ -519,36 +556,43 @@ function buildTraitDriftProgress(
   currentTick: number,
   state: TraitDriftState,
 ): TraitDriftProgress {
+  const effective = applyPacingToTraitDriftConfig(config, state.pacing ?? null)
   const metrics = recomputeBufferMetrics(entry)
   const cooldownRemainingTicks = entry.lastDriftTick === null
     ? 0
-    : Math.max(0, config.cooldownTicks - (currentTick - entry.lastDriftTick))
+    : Math.max(0, effective.cooldownTicks - (currentTick - entry.lastDriftTick))
   const blockedReasons: TraitDriftBlockReason[] = []
-  if (entry.buffer.length < config.minEvidenceCount) blockedReasons.push('insufficientCount')
-  if (metrics.distinctTicks < config.minDistinctTicks) blockedReasons.push('insufficientDistinctTicks')
-  if (metrics.spanTicks < config.minSpanTicks) blockedReasons.push('insufficientSpan')
-  if (Math.abs(metrics.netScore) < config.driftThreshold) blockedReasons.push('belowThreshold')
+  if (!effective.enabled) blockedReasons.push('disabled')
+  if (effective.enabled && currentTick < effective.minElapsedTick) {
+    blockedReasons.push('beforeMinElapsedTick')
+  }
+  if (entry.buffer.length < effective.minEvidenceCount) blockedReasons.push('insufficientCount')
+  if (metrics.distinctTicks < effective.minDistinctTicks) blockedReasons.push('insufficientDistinctTicks')
+  if (metrics.spanTicks < effective.minSpanTicks) blockedReasons.push('insufficientSpan')
+  if (Math.abs(metrics.netScore) < effective.driftThreshold) blockedReasons.push('belowThreshold')
   if (cooldownRemainingTicks > 0) blockedReasons.push('cooldown')
   if (entry.totalAbsDelta >= config.maxDeltaPerTraitPerRun - EPSILON) blockedReasons.push('traitCapReached')
   if (state.totalAbsDelta >= config.maxTotalDeltaPerRun - EPSILON) blockedReasons.push('totalCapReached')
   if (state.totalChanges >= config.maxChangesPerRun) blockedReasons.push('changeCountCapReached')
 
-  const progress = Math.min(
-    clampUnit(entry.buffer.length / config.minEvidenceCount),
-    clampUnit(metrics.distinctTicks / config.minDistinctTicks),
-    clampUnit(metrics.spanTicks / config.minSpanTicks),
-    clampUnit(Math.abs(metrics.netScore) / config.driftThreshold),
-  )
+  const progress = effective.enabled
+    ? Math.min(
+        clampUnit(entry.buffer.length / effective.minEvidenceCount),
+        clampUnit(metrics.distinctTicks / effective.minDistinctTicks),
+        clampUnit(metrics.spanTicks / effective.minSpanTicks),
+        clampUnit(Math.abs(metrics.netScore) / effective.driftThreshold),
+      )
+    : 0
   return Object.freeze({
     traitId: entry.traitId,
     bufferedCount: entry.buffer.length,
-    minEvidenceCount: config.minEvidenceCount,
+    minEvidenceCount: effective.minEvidenceCount,
     distinctTickCount: metrics.distinctTicks,
-    minDistinctTicks: config.minDistinctTicks,
+    minDistinctTicks: effective.minDistinctTicks,
     spanTicks: metrics.spanTicks,
-    minSpanTicks: config.minSpanTicks,
+    minSpanTicks: effective.minSpanTicks,
     netScore: metrics.netScore,
-    driftThreshold: config.driftThreshold,
+    driftThreshold: effective.driftThreshold,
     progress,
     cooldownRemainingTicks,
     cumulativeDelta: entry.cumulativeDelta,
@@ -591,8 +635,12 @@ export function recordTraitEvidence(
     : assertPositiveInt(input.eventSequence, 'traitEvidence.eventSequence', LIMITS.tick)
 
   const entry = getOrCreateTraitEvidence(state, traitId)
-  // Ignore duplicate episode IDs so a single event can never inflate evidence count.
-  if (!entry.buffer.some((item) => item.episodeId === episodeId) && signedStrength !== 0) {
+  // Ignore duplicate episode IDs in both active buffer and previously applied drift history
+  // so a single event can never inflate evidence count across drift cycles.
+  const isDuplicate =
+    entry.buffer.some((item) => item.episodeId === episodeId) ||
+    entry.consumedEpisodeIds.includes(episodeId)
+  if (!isDuplicate && signedStrength !== 0) {
     entry.buffer.push(
       Object.freeze({ episodeId, tick, eventSequence, signedStrength, reason }),
     )
@@ -635,11 +683,12 @@ export function recordTraitEvidence(
     })
   }
 
+  const effectiveDrift = applyPacingToTraitDriftConfig(config, state.pacing ?? null)
   const direction = Math.sign(updatedMetrics.netScore)
   const remainingTraitBudget = Math.max(0, config.maxDeltaPerTraitPerRun - entry.totalAbsDelta)
   const remainingRunBudget = Math.max(0, config.maxTotalDeltaPerRun - state.totalAbsDelta)
-  const scaledStep = config.maxStepDelta * (Math.abs(updatedMetrics.netScore) / config.driftThreshold)
-  const magnitude = Math.min(config.maxStepDelta, scaledStep, remainingTraitBudget, remainingRunBudget)
+  const scaledStep = effectiveDrift.maxStepDelta * (Math.abs(updatedMetrics.netScore) / effectiveDrift.driftThreshold)
+  const magnitude = Math.min(effectiveDrift.maxStepDelta, scaledStep, remainingTraitBudget, remainingRunBudget)
   const targetIntensity = clampUnit(currentIntensity + direction * magnitude, `traits.${traitId}`)
   const appliedDelta = normalizeZero(targetIntensity - currentIntensity)
 
@@ -676,6 +725,12 @@ export function recordTraitEvidence(
   mutable.driftCount += 1
   mutable.lastDriftTick = tick
   mutable.lastAppliedEpisodeIds = evidenceEpisodeIds
+  for (const id of evidenceEpisodeIds) {
+    if (!entry.consumedEpisodeIds.includes(id)) entry.consumedEpisodeIds.push(id)
+  }
+  if (entry.consumedEpisodeIds.length > MAX_DRIFT_CONSUMED_IDS) {
+    entry.consumedEpisodeIds.splice(0, entry.consumedEpisodeIds.length - MAX_DRIFT_CONSUMED_IDS)
+  }
   entry.buffer.splice(0, entry.buffer.length)
   mutable.positiveCount = 0
   mutable.negativeCount = 0
@@ -729,6 +784,7 @@ export function serializeTraitDriftState(state: TraitDriftState) {
       Object.freeze({
         traitId: entry.traitId,
         buffer: Object.freeze(entry.buffer.map((e) => Object.freeze({ ...e }))),
+        consumedEpisodeIds: Object.freeze([...entry.consumedEpisodeIds]),
         positiveCount: entry.positiveCount,
         negativeCount: entry.negativeCount,
         netScore: entry.netScore,
@@ -748,18 +804,24 @@ export function serializeTraitDriftState(state: TraitDriftState) {
   })
 }
 
-export function restoreTraitDriftState(data: ReturnType<typeof serializeTraitDriftState>): TraitDriftState {
+export function restoreTraitDriftState(
+  data: SerializedAgentLearningState['traitDrift'],
+  pacing?: EvolutionPacingProfile | null,
+): TraitDriftState {
   const config = defaultTraitDriftConfig(data.config)
   const traits = new Map<string, TraitEvidenceState>()
   let totalAbsCheck = 0
   let totalChangesCheck = 0
+  if (!Array.isArray(data.traits) || data.traits.length > LEARNING_LIMITS.hardMaxTraitDriftRules) {
+    throw new RangeError('Serialized drift history exceeds trait limit')
+  }
   for (const raw of data.traits) {
     const traitId = ContentIdSchema.parse(raw.traitId)
     if (traits.has(traitId)) throw new Error(`Duplicate trait drift state: ${traitId}`)
     if (!Array.isArray(raw.buffer) || raw.buffer.length > config.maxEvidenceRefs) {
       throw new RangeError(`Serialized trait drift buffer exceeds limit for ${traitId}`)
     }
-    const buffer: TraitEvidenceEntry[] = raw.buffer.map((item) =>
+    const buffer: TraitEvidenceEntry[] = raw.buffer.map((item: TraitEvidenceEntry) =>
       Object.freeze({
         episodeId: item.episodeId,
         tick: assertTick(item.tick, `traitDrift.${traitId}.tick`),
@@ -781,9 +843,17 @@ export function restoreTraitDriftState(data: ReturnType<typeof serializeTraitDri
     const driftCount = assertTick(raw.driftCount, `traitDrift.${traitId}.driftCount`)
     totalAbsCheck += totalAbsDelta
     totalChangesCheck += driftCount
+    const rawConsumed = raw.consumedEpisodeIds ?? raw.lastAppliedEpisodeIds
+    if (!Array.isArray(raw.lastAppliedEpisodeIds) || raw.lastAppliedEpisodeIds.length > config.maxEvidenceRefs ||
+        !Array.isArray(rawConsumed) || rawConsumed.length > MAX_DRIFT_CONSUMED_IDS ||
+        [...rawConsumed, ...raw.lastAppliedEpisodeIds].some(id => typeof id !== 'string' || !id || id.length > 128)) {
+      throw new RangeError(`Invalid serialized drift evidence IDs for ${traitId}`)
+    }
+    const consumedEpisodeIds = [...rawConsumed]
     const entry: TraitEvidenceState = {
       traitId,
       buffer,
+      consumedEpisodeIds,
       positiveCount: assertTick(raw.positiveCount, `traitDrift.${traitId}.positiveCount`),
       negativeCount: assertTick(raw.negativeCount, `traitDrift.${traitId}.negativeCount`),
       netScore: assertFinite(raw.netScore, `traitDrift.${traitId}.netScore`),
@@ -808,6 +878,7 @@ export function restoreTraitDriftState(data: ReturnType<typeof serializeTraitDri
   }
   return {
     config,
+    pacing: pacing ?? null,
     traits,
     totalAbsDelta,
     totalChanges,

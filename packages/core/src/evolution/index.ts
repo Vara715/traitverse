@@ -1,0 +1,25 @@
+export {
+  DEFAULT_EVOLUTION_PACING,
+  EVOLUTION_PACING_LIMITS,
+  EVOLUTION_PACING_MODES,
+  EVOLUTION_PACING_PROFILES,
+  applyPacingToEmergenceRule,
+  applyPacingToPracticeConfig,
+  applyPacingToTraitDriftConfig,
+  computePacingRelativeRateSummary,
+  getEvolutionPacingProfile,
+  isEpisodeMeaningfulForPacing,
+  isEvolutionPacingMode,
+  resolveEvolutionPacingConfig,
+} from './pacing'
+export type {
+  EffectiveEmergenceRuleParams,
+  EffectivePracticeParams,
+  EffectiveTraitDriftParams,
+  EvolutionPacingConfig,
+  EvolutionPacingMode,
+  EvolutionPacingProfile,
+  MeaningfulnessResult,
+  PacingEpisodeLike,
+  PacingRateSummaryEntry,
+} from './pacing'

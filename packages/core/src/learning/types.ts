@@ -24,6 +24,27 @@ import type {
   TemporaryState,
 } from '../personality/types'
 
+import type {
+  EvolutionPacingConfig,
+  EvolutionPacingMode,
+  EvolutionPacingProfile,
+} from '../evolution/pacing'
+import type {
+  EvidenceIngestionConfig,
+  EvidenceIngestionSnapshot,
+  EvidenceIngestionState,
+  SerializedEvidenceIngestion,
+} from './evidence-ingestion'
+import type {
+  SerializedStrategyMemory,
+  StrategyActionFamily,
+  StrategyMemoryConfig,
+  StrategyMemorySnapshot,
+  StrategyMemoryState,
+  StrategyOutcomeClass,
+  StrategyReconsiderationStatus,
+} from './strategy-memory'
+
 export const LEARNING_LIMITS = Object.freeze({
   hardMaxActionContexts: 512,
   hardMaxTraitDriftRules: 64,
@@ -31,6 +52,9 @@ export const LEARNING_LIMITS = Object.freeze({
   hardMaxEvidenceRefs: 64,
   hardMaxEventBuffer: 512,
   hardMaxRelations: 32,
+  hardMaxStrategyEntries: 512,
+  hardMaxConsumedIds: 1024,
+  hardMaxDedupKeys: 1024,
 })
 
 export type AlphaSchedule = 'hybrid' | 'constant' | 'sampleAverage'
@@ -102,10 +126,44 @@ export interface ActionValueEstimate {
   readonly uncertainty: number
   readonly confidence: number
   readonly count: number
-  readonly source: 'context' | 'actionAggregate' | 'prior'
+  readonly source: ContextualActionValueEstimate['source']
+}
+
+export interface ContextualActionValueEstimate {
+  readonly actionId: string
+  readonly contextKey: string | null
+  readonly matchedActionId: string | null
+  readonly matchedContextKey: string | null
+  readonly actionFamily: StrategyActionFamily
+  readonly value: number
+  readonly uncertainty: number
+  readonly confidence: number
+  readonly count: number
+  readonly similarity: number
+  readonly transferDiscountApplied: number
+  readonly source: 'context' | 'similarContext' | 'familyTransfer' | 'actionAggregate' | 'prior'
+}
+
+export interface ContextualEstimateOptions {
+  readonly minSimilarity?: number | undefined
+  readonly transferDiscount?: number | undefined
+  readonly familyTransferDiscount?: number | undefined
+  readonly blendThreshold?: number | undefined
+  readonly maxCandidates?: number | undefined
+}
+
+export interface ContextFailurePressure {
+  readonly count: number
+  readonly failureCount: number
+  readonly successCount: number
+  readonly failureRatio: number
+  readonly lastTick: number | null
+  readonly stale: boolean
 }
 
 export interface ActionStatsState {
+  /** Agent-owned stats can consult strategy memory during contextual decisions. */
+  readonly strategyMemory?: StrategyMemoryState
   readonly config: ActionStatsConfig
   readonly contexts: Map<string, ActionContextStats>
   evictedContexts: number
@@ -174,6 +232,7 @@ export interface CapabilityPracticeRecord {
 }
 
 export type PracticeBlockReason =
+  | 'disabled'
   | 'cooldown'
   | 'runCapReached'
   | 'totalRunCapReached'
@@ -204,6 +263,7 @@ export interface PracticeUpdateResult {
 
 export interface PracticeState {
   readonly config: PracticeConfig
+  readonly pacing?: EvolutionPacingProfile | null | undefined
   readonly deltas: Partial<Record<CapabilityKey, number>>
   readonly counts: Partial<Record<CapabilityKey, number>>
   readonly lastTicks: Partial<Record<CapabilityKey, number>>
@@ -250,6 +310,7 @@ export interface TraitEvidenceEntry {
 export interface TraitEvidenceState {
   readonly traitId: string
   readonly buffer: TraitEvidenceEntry[]
+  readonly consumedEpisodeIds: string[]
   readonly positiveCount: number
   readonly negativeCount: number
   readonly netScore: number
@@ -270,6 +331,8 @@ export interface TraitEvidenceInput {
 }
 
 export type TraitDriftBlockReason =
+  | 'disabled'
+  | 'beforeMinElapsedTick'
   | 'insufficientCount'
   | 'insufficientDistinctTicks'
   | 'insufficientSpan'
@@ -302,6 +365,7 @@ export interface TraitDriftProgress {
 
 export interface TraitDriftState {
   readonly config: TraitDriftConfig
+  readonly pacing?: EvolutionPacingProfile | null | undefined
   readonly traits: Map<string, TraitEvidenceState>
   totalAbsDelta: number
   totalChanges: number
@@ -467,6 +531,9 @@ export interface EmergenceProvenanceRecord {
 
 export type EmergenceBlockReason =
   | 'disabled'
+  | 'beforeMinElapsedTick'
+  | 'insufficientMeaningfulEvidence'
+  | 'insufficientFreshScore'
   | 'insufficientCount'
   | 'insufficientDistinctTicks'
   | 'insufficientSpan'
@@ -513,6 +580,8 @@ export interface EmergenceRuleProgress {
   readonly maxDeactivationsPerRun: number
   readonly qualifyingEpisodeIds: readonly string[]
   readonly blockedReasons: readonly EmergenceBlockReason[]
+  readonly filteredRoutineCount?: number | undefined
+  readonly effectiveMinElapsedTick?: number | undefined
 }
 
 export interface EmergenceRuleRuntimeState {
@@ -525,6 +594,8 @@ export interface EmergenceRuleRuntimeState {
   lastTransitionTick: number | null
   activations: number
   deactivations: number
+  /** High-water mark survives eviction of detailed provenance. */
+  consumedThroughSequence: number
   readonly consumedEpisodeIds: Set<string>
   readonly provenance: EmergenceProvenanceRecord[]
   latestProgress: EmergenceRuleProgress
@@ -532,6 +603,8 @@ export interface EmergenceRuleRuntimeState {
 
 export interface EmergenceRuntimeState {
   readonly registry: EmergenceRegistry
+  readonly pacing?: EvolutionPacingProfile | null | undefined
+  readonly maxConsumedEpisodeIds?: number | undefined
   readonly rules: Map<string, EmergenceRuleRuntimeState>
   everActivatedTraits: Set<string>
   totalActivations: number
@@ -642,6 +715,40 @@ export type LearningEvent =
       readonly eventSequences: readonly number[]
     }
   | {
+      readonly type: 'strategyUpdated'
+      readonly runId: RunId
+      readonly agentId: AgentId
+      readonly tick: number
+      readonly sequence: number
+      readonly strategyKey: string
+      readonly actionId: string
+      readonly outcomeClass: StrategyOutcomeClass
+      readonly smoothedValue: number
+      readonly reconsiderationStatus: StrategyReconsiderationStatus
+      readonly episodeId: string | null
+    }
+  | {
+      readonly type: 'strategyInvalidated'
+      readonly runId: RunId
+      readonly agentId: AgentId
+      readonly tick: number
+      readonly sequence: number
+      readonly reason: string
+      readonly invalidatedKeys: readonly string[]
+    }
+  | {
+      readonly type: 'evidenceIngested'
+      readonly runId: RunId
+      readonly agentId: AgentId
+      readonly tick: number
+      readonly sequence: number
+      readonly source: string
+      readonly eventType: string
+      readonly effectiveConfidence: number
+      readonly accepted: boolean
+      readonly subjectId: string | null
+    }
+  | {
       readonly type: 'learningReset'
       readonly runId: RunId
       readonly agentId: AgentId
@@ -656,6 +763,9 @@ export interface LearningConfig {
   readonly practice?: Partial<PracticeConfig> | undefined
   readonly traitDrift?: Partial<TraitDriftConfig> | undefined
   readonly alliances?: Partial<AllianceConfig> | undefined
+  readonly strategyMemory?: Partial<StrategyMemoryConfig> | undefined
+  readonly evidenceIngestion?: Partial<EvidenceIngestionConfig> | undefined
+  readonly evolutionPacing?: EvolutionPacingMode | EvolutionPacingConfig | undefined
   readonly maxEventBuffer?: number | undefined
   readonly actionCapabilityMap?: Readonly<Record<string, CapabilityKey>> | undefined
 }
@@ -667,6 +777,8 @@ export interface LearningEpisodeInput extends RecordEpisodeInput {
   readonly traitEvidence?: readonly Omit<TraitEvidenceInput, 'tick' | 'episodeId' | 'eventSequence'>[] | undefined
   readonly temporaryState?: TemporaryState | undefined
   readonly learningRateDimension?: number | undefined
+  readonly failureReason?: string | null | undefined
+  readonly problemDomain?: string | undefined
 }
 
 export interface AgentLearningState {
@@ -677,11 +789,14 @@ export interface AgentLearningState {
   /** Derived configuration whose catalog also includes validated emergent traits. */
   readonly runtimeConfig: CharacterPersonalityConfig
   readonly emergenceRegistry: EmergenceRegistry
+  readonly evolutionPacing: EvolutionPacingProfile | null
   readonly config: LearningConfig
   readonly actionCapabilityMap: Readonly<Record<string, CapabilityKey>>
   readonly maxEventBuffer: number
   readonly memory: EpisodicMemoryState
   readonly actionStats: ActionStatsState
+  readonly strategyMemory: StrategyMemoryState
+  readonly evidenceIngestion: EvidenceIngestionState
   readonly practice: PracticeState
   readonly traitDrift: TraitDriftState
   readonly alliances: AllianceState
@@ -697,9 +812,13 @@ export interface AgentLearningSnapshot {
   readonly runId: RunId
   readonly agentId: AgentId
   readonly tick: number
+  readonly evolutionPacing: EvolutionPacingMode | 'legacy'
   readonly originalTemplate: CharacterTemplate
+  readonly temporaryState: TemporaryState
   readonly episodicMemory: EpisodicMemorySnapshot
   readonly actionStats: ActionStatsSnapshot
+  readonly strategyMemory: StrategyMemorySnapshot
+  readonly evidenceIngestion: EvidenceIngestionSnapshot
   readonly practice: PracticeSnapshot
   readonly traitChanges: RuntimeTraitChanges
   readonly traitDrift: TraitDriftSnapshot
@@ -727,6 +846,9 @@ export interface SerializedAgentLearningState {
   readonly characterId: string
   readonly nextEventSeq: number
   readonly lastUpdateTick: number
+  readonly evolutionPacing?: EvolutionPacingConfig | null | undefined
+  readonly maxEventBuffer?: number | undefined
+  readonly actionCapabilityMap?: Readonly<Record<string, CapabilityKey>> | undefined
   readonly memory: SerializedEpisodicMemory
   readonly actionStats: {
     readonly config: ActionStatsConfig
@@ -735,6 +857,8 @@ export interface SerializedAgentLearningState {
     readonly totalUpdates: number
     readonly lastUpdateTick: number
   }
+  readonly strategyMemory?: SerializedStrategyMemory | undefined
+  readonly evidenceIngestion?: SerializedEvidenceIngestion | undefined
   readonly practice: {
     readonly config: PracticeConfig
     readonly deltas: Readonly<Partial<Record<CapabilityKey, number>>>
@@ -752,6 +876,7 @@ export interface SerializedAgentLearningState {
     readonly traits: readonly {
       readonly traitId: string
       readonly buffer: readonly TraitEvidenceEntry[]
+      readonly consumedEpisodeIds?: readonly string[] | undefined
       readonly positiveCount: number
       readonly negativeCount: number
       readonly netScore: number
@@ -773,6 +898,8 @@ export interface SerializedAgentLearningState {
   }
   readonly emergence: {
     readonly registryVersion: 1
+    readonly pacingMode?: EvolutionPacingMode | null | undefined
+    readonly maxConsumedEpisodeIds?: number | undefined
     readonly everActivatedTraits: readonly string[]
     readonly totalActivations: number
     readonly totalDeactivations: number
@@ -788,6 +915,7 @@ export interface SerializedAgentLearningState {
       readonly lastTransitionTick: number | null
       readonly activations: number
       readonly deactivations: number
+      readonly consumedThroughSequence?: number | undefined
       readonly consumedEpisodeIds: readonly string[]
       readonly provenance: readonly EmergenceProvenanceRecord[]
       readonly latestProgress: EmergenceRuleProgress

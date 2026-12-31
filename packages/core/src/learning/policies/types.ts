@@ -24,8 +24,42 @@ export const POLICY_LIMITS = Object.freeze({
   maxArtifactBytes: 2 * 1024 * 1024,
   maxSeeds: 1000,
   maxRewardHistory: 500,
+  maxHistoryEntries: 512,
+  maxRegisteredPolicies: 16,
   maxVersionLength: 48,
 })
+
+export type PolicyEvictionPolicy = 'dropNew' | 'leastVisitedOldest'
+
+export interface PolicyDecisionHistoryEntry {
+  readonly sequence: number
+  readonly tick: number
+  readonly agentId: string
+  readonly policyId: string
+  readonly policyVersion: string
+  readonly stateKey: string | null
+  readonly selectedActionId: string | null
+  readonly selectedActionClass: PolicyActionId | null
+  readonly usedPolicy: boolean
+  readonly usedFallback: boolean
+  readonly stateSeen: boolean
+}
+
+export interface PolicyHistorySnapshot {
+  readonly kind: 'policyHistorySnapshot'
+  readonly maxEntries: number
+  readonly count: number
+  readonly totalRecorded: number
+  readonly evictedEntries: number
+  readonly entries: readonly PolicyDecisionHistoryEntry[]
+}
+
+export interface BoundedPolicyHistory {
+  readonly maxEntries: number
+  record(entry: Omit<PolicyDecisionHistoryEntry, 'sequence'>): PolicyDecisionHistoryEntry
+  snapshot(): PolicyHistorySnapshot
+  clear(): void
+}
 
 export const POLICY_ACTION_IDS = Object.freeze([
   'collect',
@@ -161,6 +195,8 @@ export interface TabularQTrainingRecord {
   readonly decisionUpdatesApplied: number
   readonly statesDiscovered: number
   readonly stateUpdatesDropped: number
+  readonly statesEvicted?: number | undefined
+  readonly evictionPolicy?: PolicyEvictionPolicy | undefined
   readonly budgetSummary: TrainingBudgetSummary
   readonly convergence: TrainingConvergenceSummary
 }
@@ -214,6 +250,7 @@ export interface TabularQInferenceOptions {
   readonly fallback?: UnseenStateFallback | undefined
   readonly minVisits?: number | undefined
   readonly tieTolerance?: number | undefined
+  readonly maxHistoryEntries?: number | undefined
 }
 
 export interface PolicyRunMetadata {
