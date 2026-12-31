@@ -213,11 +213,12 @@ export type { CreateEmergenceRuntimeOptions } from './emergence-runtime'
 
 export {
   clearAgentLearningInPlace,
-  createAgentLearningState,
+  createRunLearningState as createAgentLearningState,
   drainLearningEvents,
   evaluateLearningEmergence,
   getActionRecommendation,
   ingestObservedEvidence,
+  initializeRunLearning,
   recordLearningEpisode,
   restartAgentLearning,
   restoreAgentLearning,

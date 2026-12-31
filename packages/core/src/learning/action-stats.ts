@@ -10,10 +10,14 @@ import {
   normalizeZero,
 } from '../personality/state'
 import {
+  buildStrategyKey,
   compareProblemSignatures,
+  evaluateReconsideration,
+  suggestTransferredStrategies,
   extractProblemSignature,
   inferStrategyActionFamily,
 } from './strategy-memory'
+import type { StrategyReconsiderationDecision, StrategyTransferSuggestions } from './strategy-memory'
 import { LEARNING_LIMITS } from './types'
 import type {
   ActionAggregateStats,
@@ -25,6 +29,7 @@ import type {
   ActionUpdateInput,
   ActionUpdateResult,
   ActionValueEstimate,
+  AgentLearningState,
   AlphaSchedule,
   ContextFailurePressure,
   ContextualActionValueEstimate,
@@ -398,6 +403,14 @@ export function getActionValueEstimate(
   currentTick = state.lastUpdateTick,
 ): ActionValueEstimate {
   const safeTick = assertTick(currentTick, 'currentTick')
+  // Both social and ordinary adaptive scoring supply a context. Preserve
+  // the context-free heuristic and the independent raw statistics API.
+  if (contextKey !== undefined && state.strategyMemory) {
+    return getActionRecommendation(
+      { actionStats: state, strategyMemory: state.strategyMemory, lastUpdateTick: safeTick },
+      { actionId, contextKey, tick: safeTick },
+    ).decision
+  }
   if (contextKey !== undefined) {
     const normalizedContext = canonicalizeContextKey(contextKey)
     const entry = state.contexts.get(compositeKey(actionId, normalizedContext))
@@ -497,13 +510,13 @@ export function getContextualActionValueEstimate(
   const sameActionMatches: { entry: ActionContextStats; similarity: number; confidence: number; weight: number }[] = []
   const familyMatches: { entry: ActionContextStats; similarity: number; confidence: number; weight: number }[] = []
 
-  if (targetSig !== null) {
+  if (targetSig !== null && (!exact || exact.count < blendThreshold)) {
     const entries = [...state.contexts.entries()].sort(([a], [b]) => byLexical(a, b))
     for (const [, entry] of entries) {
       if (entry.actionId === actionId && entry.contextKey === normalizedContext) continue
       const entrySig = extractProblemSignature({ actionId: entry.actionId, contextKey: entry.contextKey })
       const { similarity } = compareProblemSignatures(targetSig, entrySig)
-      if (similarity < minSimilarity) continue
+      if (similarity <= 0 || similarity < minSimilarity) continue
       const uncertainty = computeActionUncertainty(
         entry.count,
         entry.variance,
@@ -721,6 +734,93 @@ export function getContextualActionValueEstimate(
     similarity: 0,
     transferDiscountApplied: 1,
     source: 'prior',
+  })
+}
+
+export interface ActionRecommendation {
+  readonly actionId: string
+  readonly contextKey: string
+  readonly estimate: ContextualActionValueEstimate
+  readonly decision: ActionValueEstimate
+  readonly reconsideration: StrategyReconsiderationDecision
+  readonly transfer: StrategyTransferSuggestions
+}
+
+/**
+ * Pure, read-only, zero-RNG recommendation combining contextual value estimation,
+ * cross-problem strategy transfer, and failure reconsideration status.
+ */
+export function getActionRecommendation(
+  state: Pick<AgentLearningState, 'actionStats' | 'strategyMemory' | 'lastUpdateTick'>,
+  input: {
+    readonly actionId: string
+    readonly contextKey: string
+    readonly tick?: number | undefined
+    readonly targetKind?: string | null | undefined
+    readonly domain?: string | undefined
+    readonly tags?: readonly string[] | undefined
+  },
+): ActionRecommendation {
+  const safeTick = assertTick(input.tick ?? state.lastUpdateTick, 'recommendation.tick')
+  const estimate = getContextualActionValueEstimate(
+    state.actionStats,
+    input.actionId,
+    input.contextKey,
+    safeTick,
+  )
+  const contextKey = estimate.contextKey!
+  const signature = extractProblemSignature({
+    actionId: input.actionId,
+    contextKey,
+    targetKind: input.targetKind,
+    domain: input.domain,
+    tags: input.tags,
+  })
+  const strategyKey = buildStrategyKey(input.actionId, contextKey)
+  const reconsideration = evaluateReconsideration(state.strategyMemory, strategyKey, safeTick, signature)
+  const transfer = suggestTransferredStrategies(state.strategyMemory, signature, safeTick, {
+    excludeStrategyKey: strategyKey,
+    actionFamily: signature.actionFamily,
+  })
+
+  // Backoff is a temporary utility penalty. It never makes an otherwise
+  // feasible action impossible or changes the accumulated reward estimate.
+  let { value, confidence, count, source } = estimate
+  if (!reconsideration.allowRetry) {
+    value = Math.min(value, reconsideration.persistentFailure ? -1 : -0.75)
+    confidence = Math.max(confidence, 0.8)
+    count = Math.max(count, reconsideration.consecutiveFailures, 1)
+    source = 'context'
+  } else if (reconsideration.status === 'reconsiderReady') {
+    // A changed situation merits another try without forgetting the failure.
+    if (value < 0) confidence *= 0.25
+  } else if (source !== 'context') {
+    // Take one strongest example per sign. Do not count a long series of
+    // correlated experiences as independent votes or override exact history.
+    const positive = transfer.recommended.find(item => item.reconsiderationStatus !== 'backoff')
+    const negative = transfer.avoid.find(item => item.reconsiderationStatus !== 'reconsiderReady')
+    const signal = (positive?.transferScore ?? 0) - (negative?.transferScore ?? 0)
+    if (signal !== 0) {
+      const strongest = signal > 0 ? positive! : negative!
+      value = 0.5 * (value + signal)
+      confidence = Math.max(confidence, Math.abs(signal))
+      count = Math.max(count, strongest.attempts)
+      source = strongest.sourceActionId === input.actionId ? 'similarContext' : 'familyTransfer'
+    }
+  }
+  const { rewardMin, rewardMax } = state.actionStats.config
+  const decision = Object.freeze({
+    actionId: input.actionId, contextKey, count, source,
+    value: Math.max(rewardMin, Math.min(rewardMax, value)),
+    confidence, uncertainty: 1 - confidence,
+  })
+  return Object.freeze({
+    actionId: input.actionId,
+    contextKey,
+    estimate,
+    decision,
+    reconsideration,
+    transfer,
   })
 }
 

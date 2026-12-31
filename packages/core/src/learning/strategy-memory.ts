@@ -183,6 +183,7 @@ export interface StrategyReconsiderationDecision {
 }
 
 export interface StrategyInvalidationInput {
+  readonly observedTick?: number | undefined
   readonly tick: number
   readonly reason: StrategyInvalidationReason
   readonly actionId?: string | undefined
@@ -791,7 +792,7 @@ export function recordStrategyOutcome(
     const backoff = computeBackoffTicks(input.failureReason, consecutiveFailures, config)
     reconsideration = Object.freeze({
       status: backoff.ticks > 0 ? 'backoff' : 'reconsiderReady',
-      blockedUntilTick: backoff.ticks > 0 ? tick + backoff.ticks : tick,
+      blockedUntilTick: Math.min(STRATEGY_MEMORY_LIMITS.maxTick, tick + backoff.ticks),
       attemptCountSinceFailure: 0,
       lastInvalidationTick: existing?.reconsideration.lastInvalidationTick ?? null,
       lastInvalidationReason: existing?.reconsideration.lastInvalidationReason ?? null,
@@ -810,7 +811,7 @@ export function recordStrategyOutcome(
     })
   } else {
     const prior = existing?.reconsideration
-    const attemptCountSinceFailure = (prior?.attemptCountSinceFailure ?? 0) + (prior?.blockedUntilTick !== null ? 1 : 0)
+    const attemptCountSinceFailure = (prior?.attemptCountSinceFailure ?? 0) + (prior?.blockedUntilTick != null ? 1 : 0)
     reconsideration = Object.freeze({
       status: prior && prior.blockedUntilTick !== null && tick < prior.blockedUntilTick ? 'backoff' : 'available',
       blockedUntilTick: prior?.blockedUntilTick ?? null,
@@ -976,39 +977,27 @@ export function invalidateFailedStrategiesForEvidence(
   input: StrategyInvalidationInput,
 ): readonly string[] {
   const safeTick = assertInt(input.tick, 0, STRATEGY_MEMORY_LIMITS.maxTick, 'invalidation.tick')
+  const observedTick = assertInt(input.observedTick ?? safeTick, 0, safeTick, 'invalidation.observedTick')
   const tagSet = input.tags ? new Set(input.tags.map((t) => sanitizeToken(t, 32))) : null
   const invalidated: string[] = []
 
   const sortedKeys = [...state.strategies.keys()].sort(byLexical)
   for (const key of sortedKeys) {
     const record = state.strategies.get(key)!
-    if (record.reconsideration.blockedUntilTick === null && record.consecutiveFailures === 0) continue
+    const until = record.reconsideration.blockedUntilTick
+    if (until === null || until <= safeTick || record.lastFailureTick === null ||
+        observedTick < record.lastFailureTick) continue
 
-    const hasFilter =
-      input.actionId !== undefined ||
-      input.actionFamily !== undefined ||
-      input.subjectId !== undefined ||
-      input.targetKind !== undefined ||
-      input.contextKey !== undefined ||
-      (tagSet !== null && tagSet.size > 0)
-    if (!hasFilter) continue
-
-    if (
-      input.subjectId !== undefined &&
-      record.subjectId !== null &&
-      record.subjectId !== input.subjectId
-    ) {
-      continue
-    }
-
-    const matches =
-      (input.actionId !== undefined && record.actionId === input.actionId) ||
-      (input.actionFamily !== undefined && record.actionFamily === input.actionFamily) ||
-      (input.subjectId !== undefined && record.subjectId === input.subjectId) ||
-      (input.targetKind !== undefined && record.signature.targetKind === sanitizeToken(input.targetKind, 32)) ||
-      (input.contextKey !== undefined && record.contextKey === input.contextKey.trim()) ||
-      (tagSet !== null && record.signature.tags.some((tag) => tagSet.has(tag)))
-    if (!matches) continue
+    // Broad tags may target a set of strategies only when no narrower
+    // identifier contradicts them. Never release a hold on another object.
+    if (input.actionId !== undefined && input.actionId !== record.actionId) continue
+    if (input.contextKey !== undefined && input.contextKey.trim() !== record.contextKey) continue
+    if (input.actionFamily !== undefined && input.actionFamily !== record.actionFamily) continue
+    if (input.subjectId !== undefined && input.subjectId !== record.subjectId) continue
+    if (input.targetKind !== undefined && sanitizeToken(input.targetKind, 32) !== record.signature.targetKind) continue
+    if (input.actionId === undefined && input.contextKey === undefined && input.actionFamily === undefined &&
+        input.subjectId === undefined && input.targetKind === undefined &&
+        !record.signature.tags.some(tag => tagSet?.has(tag))) continue
 
     const updated: StrategyRecord = Object.freeze({
       ...record,
@@ -1076,6 +1065,8 @@ export function suggestTransferredStrategies(
   currentTick = state.lastUpdateTick,
   options?: {
     readonly excludeContextKey?: string | undefined
+    readonly excludeStrategyKey?: string | undefined
+    readonly actionFamily?: StrategyActionFamily | undefined
     readonly minSimilarity?: number | undefined
     readonly limit?: number | undefined
   },
@@ -1088,11 +1079,13 @@ export function suggestTransferredStrategies(
 
   const sorted = [...state.strategies.values()].sort((a, b) => byLexical(a.strategyKey, b.strategyKey))
   for (const record of sorted) {
+    if (record.strategyKey === options?.excludeStrategyKey) continue
+    if (options?.actionFamily !== undefined && record.actionFamily !== options.actionFamily) continue
     if (options?.excludeContextKey !== undefined && record.contextKey === options.excludeContextKey) {
       continue
     }
     const { similarity, sharedFeatures } = compareProblemSignatures(record.signature, targetSignature)
-    if (similarity < minSimilarity) continue
+    if (similarity <= 0 || similarity < minSimilarity) continue
     const effConf = decayedConfidence(record, safeTick, state.config.decayHalfLifeTicks)
     if (effConf <= 0) continue
     const recDecision = evaluateReconsideration(state, record.strategyKey, safeTick, targetSignature)
@@ -1337,7 +1330,7 @@ export function restoreStrategyMemory(data: unknown): StrategyMemoryState {
           })
         }),
       ),
-      evidenceEpisodeIds: Object.freeze(rawEvidence as string[]),
+      evidenceEpisodeIds: Object.freeze([...rawEvidence] as string[]),
       firstTick: assertInt(readStrictNumber(raw['firstTick'], `strategy.${strategyKey}.firstTick`), 0, STRATEGY_MEMORY_LIMITS.maxTick, `strategy.${strategyKey}.firstTick`),
       lastTick: assertInt(readStrictNumber(raw['lastTick'], `strategy.${strategyKey}.lastTick`), 0, STRATEGY_MEMORY_LIMITS.maxTick, `strategy.${strategyKey}.lastTick`),
       lastSuccessTick: raw['lastSuccessTick'] === null ? null : assertInt(readStrictNumber(raw['lastSuccessTick'], 'lastSuccessTick'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'lastSuccessTick'),

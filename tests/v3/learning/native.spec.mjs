@@ -305,6 +305,16 @@ test('emergence prevents consumed episode re-activation, bounds consumed IDs, an
   assert.equal(first.transitions.length, 1)
   assert.equal(rt.rules.get('emerge-pathfinder').consumedEpisodeIds.size, 4)
 
+  // Even a provenance limit smaller than the threshold cannot make old
+  // entries fresh. This must hold on re-evaluation and after a JSON restore.
+  const copy = emergenceRuntime.restoreEmergenceRuntimeState(
+    JSON.parse(JSON.stringify(emergenceRuntime.serializeEmergenceRuntimeState(rt))), shippedRegistry,
+  )
+  assert.equal(copy.maxConsumedEpisodeIds, 4)
+  assert.equal(copy.pacing.mode, 'accelerated')
+  emergenceRuntime.evaluateEmergence(copy, mem, 71, runtime, tc)
+  assert.equal(copy.rules.get('emerge-pathfinder').latestProgress.freshEpisodeCount, 0)
+
   // Deactivate after decay falls strictly below deactivationThreshold (1.2)
   const dec = emergenceRuntime.evaluateEmergence(rt, mem, 400, runtime, tc)
   tc = dec.nextTraitChanges
@@ -850,6 +860,12 @@ test('shared DecisionPolicy interface executes learned tabular-q policy with bou
   assert.equal(learned.select(seenRecord, seenEvidence), 'explore')
   assert.equal(learned.select(seenRecord, unseenEvidence), 'walk')
   assert.equal(learned.select(seenRecord, seenEvidence), 'explore')
+
+  const direct = policyTabularQ.createTabularQLearningHook(parsed, { maxHistoryEntries: 1 })
+  direct.hook(seenRecord, seenEvidence)
+  direct.hook(seenRecord, unseenEvidence)
+  assert.deepEqual(direct.history.snapshot().entries.map(entry => entry.sequence), [2])
+  assert.equal(direct.history.snapshot().evictedEntries, 1)
 
   const hSnap = learned.getHistory()
   assert.equal(hSnap.count, 2)

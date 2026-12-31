@@ -7,6 +7,8 @@
  * Zero Node or browser globals; pure ES2022.
  */
 
+import { AgentIdSchema, ContentIdSchema, ObjectIdSchema } from '@traitverse/schema/index'
+
 export const EVIDENCE_INGESTION_LIMITS = Object.freeze({
   hardMaxDedupKeys: 1024,
   hardMaxProvenance: 256,
@@ -326,19 +328,28 @@ export function ingestEvidence(
     return Object.freeze({ accepted: false, deduplicated: reason === 'duplicate', rejectionReason: reason, record: null })
   }
 
-  if (!input.selfAgentId || input.selfAgentId.trim().length === 0) return reject('invalidId')
+  if (!AgentIdSchema.safeParse(input.selfAgentId).success ||
+      (input.reporterId != null && !AgentIdSchema.safeParse(input.reporterId).success) ||
+      (input.subjectId != null && !ObjectIdSchema.safeParse(input.subjectId).success &&
+        !AgentIdSchema.safeParse(input.subjectId).success) ||
+      (input.actionId != null && !ContentIdSchema.safeParse(input.actionId).success) ||
+      (input.targetKind != null && !ContentIdSchema.safeParse(input.targetKind).success)) {
+    return reject('invalidId')
+  }
   if (observedTick > tick) return reject('futureTick')
   if (tick - observedTick > config.maxAgeTicks) return reject('staleEvidence')
 
   const isReport = input.source === 'report' || input.source === 'social'
-  if (isReport && input.reporterId && input.reporterId === input.selfAgentId) {
+  if (isReport && !input.reporterId) return reject('invalidId')
+  if (isReport && input.reporterId === input.selfAgentId) {
     return reject('selfReport')
   }
   const hops = input.hops ?? 0
   if (!Number.isInteger(hops) || hops < 0 || hops > config.maxHops) {
     return reject('maxHopsExceeded')
   }
-  if (!Number.isFinite(input.rawConfidence) || input.rawConfidence < 0 || input.rawConfidence > 1) {
+  if (!Number.isFinite(input.rawConfidence) || input.rawConfidence < 0 || input.rawConfidence > 1 ||
+      (input.trust !== undefined && (!Number.isFinite(input.trust) || input.trust < 0 || input.trust > 1))) {
     return reject('invalidConfidence')
   }
 
@@ -349,7 +360,7 @@ export function ingestEvidence(
     input.trust,
     config,
   )
-  if (effectiveConfidence < config.minEffectiveConfidence) {
+  if (effectiveConfidence <= 0 || effectiveConfidence < config.minEffectiveConfidence) {
     return reject('belowMinConfidence')
   }
 
@@ -469,8 +480,9 @@ export function restoreEvidenceIngestion(data: unknown): EvidenceIngestionState 
       throw new RangeError('Invalid serialized evidenceIngestion dedupKey entry')
     }
   }
-  const dedupKeys = rawDedup as string[]
+  const dedupKeys = [...rawDedup] as string[]
   const dedupSet = new Set(dedupKeys)
+  if (dedupSet.size !== dedupKeys.length) throw new RangeError('Duplicate serialized evidence key')
   const rawProv = data['provenance']
   if (!Array.isArray(rawProv) || rawProv.length > config.maxProvenanceEntries) {
     throw new RangeError('Serialized evidenceIngestion provenance exceeds limit')

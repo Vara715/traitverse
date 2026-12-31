@@ -1,3 +1,4 @@
+import { createBoundedPolicyHistory } from './history'
 import type { DecisionRecord } from '@traitverse/schema/index'
 import type { DecisionEvidence } from '../../decision/evidence'
 import { canonicalJson, fnv1a32 } from '../../replay/checksum'
@@ -13,6 +14,7 @@ import {
   TABULAR_Q_POLICY_ID,
 } from './types'
 import type {
+  BoundedPolicyHistory,
   FeasibleActionCandidate,
   PolicyActionId,
   PolicyInferenceStats,
@@ -637,6 +639,7 @@ export function createTabularQLearningHook(
   options?: TabularQInferenceOptions | undefined,
 ): {
   readonly index: TabularQIndex
+  readonly history: BoundedPolicyHistory
   readonly stats: PolicyInferenceStats
   readonly hook: (
     record: Readonly<DecisionRecord>,
@@ -646,6 +649,7 @@ export function createTabularQLearningHook(
 } {
   const index = buildTabularQIndex(artifact)
   const stats = createPolicyInferenceStats()
+  const history = createBoundedPolicyHistory(options?.maxHistoryEntries)
   const hook = (
     record: Readonly<DecisionRecord>,
     evidence: Readonly<DecisionEvidence>,
@@ -661,10 +665,22 @@ export function createTabularQLearningHook(
     if (selection.selectedActionClass !== null) {
       stats.actionClassCounts[selection.selectedActionClass] += 1
     }
+    history.record({
+      tick: record.tick,
+      agentId: record.agentId,
+      policyId: index.artifact.policy.id,
+      policyVersion: index.artifact.policy.version,
+      stateKey: selection.stateKey,
+      selectedActionId: selection.selectedActionId,
+      selectedActionClass: selection.selectedActionClass,
+      usedPolicy: selection.usedPolicy,
+      usedFallback: selection.usedFallback,
+      stateSeen: selection.stateSeen,
+    })
     onSelection?.(selection)
     return selection.selectedActionId
   }
-  return { index, stats, hook }
+  return { index, stats, history, hook }
 }
 
 /** Export canonical default disclaimer helper for callers constructing reports or artifacts. */

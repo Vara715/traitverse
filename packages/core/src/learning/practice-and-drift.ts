@@ -51,6 +51,7 @@ import type {
   TraitEvidenceState,
 } from './types'
 
+const MAX_DRIFT_CONSUMED_IDS = 256
 const CAPABILITY_SET = new Set<string>(CAPABILITY_KEYS)
 const EPSILON = 1e-12
 
@@ -497,6 +498,9 @@ export function createTraitDriftState(
 function getOrCreateTraitEvidence(state: TraitDriftState, traitId: string): TraitEvidenceState {
   let existing = state.traits.get(traitId)
   if (!existing) {
+    if (state.traits.size >= LEARNING_LIMITS.hardMaxTraitDriftRules) {
+      throw new RangeError('Trait drift rule limit reached')
+    }
     existing = {
       traitId,
       buffer: [],
@@ -724,9 +728,8 @@ export function recordTraitEvidence(
   for (const id of evidenceEpisodeIds) {
     if (!entry.consumedEpisodeIds.includes(id)) entry.consumedEpisodeIds.push(id)
   }
-  const maxConsumed = 256
-  if (entry.consumedEpisodeIds.length > maxConsumed) {
-    entry.consumedEpisodeIds.splice(0, entry.consumedEpisodeIds.length - maxConsumed)
+  if (entry.consumedEpisodeIds.length > MAX_DRIFT_CONSUMED_IDS) {
+    entry.consumedEpisodeIds.splice(0, entry.consumedEpisodeIds.length - MAX_DRIFT_CONSUMED_IDS)
   }
   entry.buffer.splice(0, entry.buffer.length)
   mutable.positiveCount = 0
@@ -809,13 +812,16 @@ export function restoreTraitDriftState(
   const traits = new Map<string, TraitEvidenceState>()
   let totalAbsCheck = 0
   let totalChangesCheck = 0
+  if (!Array.isArray(data.traits) || data.traits.length > LEARNING_LIMITS.hardMaxTraitDriftRules) {
+    throw new RangeError('Serialized drift history exceeds trait limit')
+  }
   for (const raw of data.traits) {
     const traitId = ContentIdSchema.parse(raw.traitId)
     if (traits.has(traitId)) throw new Error(`Duplicate trait drift state: ${traitId}`)
     if (!Array.isArray(raw.buffer) || raw.buffer.length > config.maxEvidenceRefs) {
       throw new RangeError(`Serialized trait drift buffer exceeds limit for ${traitId}`)
     }
-    const buffer: TraitEvidenceEntry[] = raw.buffer.map((item) =>
+    const buffer: TraitEvidenceEntry[] = raw.buffer.map((item: TraitEvidenceEntry) =>
       Object.freeze({
         episodeId: item.episodeId,
         tick: assertTick(item.tick, `traitDrift.${traitId}.tick`),
@@ -837,10 +843,13 @@ export function restoreTraitDriftState(
     const driftCount = assertTick(raw.driftCount, `traitDrift.${traitId}.driftCount`)
     totalAbsCheck += totalAbsDelta
     totalChangesCheck += driftCount
-    const rawConsumed = raw.consumedEpisodeIds
-    const consumedEpisodeIds = Array.isArray(rawConsumed)
-      ? rawConsumed.slice(-LEARNING_LIMITS.hardMaxConsumedIds).map(String)
-      : [...raw.lastAppliedEpisodeIds]
+    const rawConsumed = raw.consumedEpisodeIds ?? raw.lastAppliedEpisodeIds
+    if (!Array.isArray(raw.lastAppliedEpisodeIds) || raw.lastAppliedEpisodeIds.length > config.maxEvidenceRefs ||
+        !Array.isArray(rawConsumed) || rawConsumed.length > MAX_DRIFT_CONSUMED_IDS ||
+        [...rawConsumed, ...raw.lastAppliedEpisodeIds].some(id => typeof id !== 'string' || !id || id.length > 128)) {
+      throw new RangeError(`Invalid serialized drift evidence IDs for ${traitId}`)
+    }
+    const consumedEpisodeIds = [...rawConsumed]
     const entry: TraitEvidenceState = {
       traitId,
       buffer,

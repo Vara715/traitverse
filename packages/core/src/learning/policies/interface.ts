@@ -13,12 +13,9 @@ import {
   POLICY_LIMITS,
 } from './types'
 import type {
-  BoundedPolicyHistory,
-  PolicyDecisionHistoryEntry,
   PolicyHistorySnapshot,
   PolicyInferenceStats,
   PolicyMetadataRef,
-  PolicySelectionResult,
   TabularQInferenceOptions,
   TabularQPolicyArtifact,
 } from './types'
@@ -27,6 +24,7 @@ import {
   createPolicyInferenceStats,
   createTabularQLearningHook,
 } from './tabular-q'
+import { createBoundedPolicyHistory } from './history'
 import { policyMetadataRefFromArtifact } from './metadata'
 
 export interface DecisionPolicy {
@@ -47,7 +45,7 @@ export interface PolicyRegistry {
   evictedCount(): number
 }
 
-const DEFAULT_HISTORY_ENTRIES = 128
+export { createBoundedPolicyHistory } from './history'
 
 function byLexical(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
@@ -55,58 +53,6 @@ function byLexical(a: string, b: string): number {
 
 export function policyKeyOf(ref: Pick<PolicyMetadataRef, 'id' | 'version'>): string {
   return `${ref.id}@${ref.version}`
-}
-
-/**
- * Create a bounded FIFO policy decision history buffer with strict capacity
- * enforcement and deterministic oldest-first eviction.
- */
-export function createBoundedPolicyHistory(
-  maxEntries = DEFAULT_HISTORY_ENTRIES,
-): BoundedPolicyHistory {
-  if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > POLICY_LIMITS.maxHistoryEntries) {
-    throw new RangeError(
-      `policy history maxEntries must be an integer within [1, ${POLICY_LIMITS.maxHistoryEntries}], received ${String(maxEntries)}`,
-    )
-  }
-  const entries: PolicyDecisionHistoryEntry[] = []
-  let nextSeq = 1
-  let totalRecorded = 0
-  let evictedEntries = 0
-
-  return Object.freeze({
-    maxEntries,
-    record(entry: Omit<PolicyDecisionHistoryEntry, 'sequence'>): PolicyDecisionHistoryEntry {
-      const full: PolicyDecisionHistoryEntry = Object.freeze({
-        ...entry,
-        sequence: nextSeq++,
-      })
-      entries.push(full)
-      totalRecorded += 1
-      if (entries.length > maxEntries) {
-        const overflow = entries.length - maxEntries
-        entries.splice(0, overflow)
-        evictedEntries += overflow
-      }
-      return full
-    },
-    snapshot(): PolicyHistorySnapshot {
-      return Object.freeze({
-        kind: 'policyHistorySnapshot',
-        maxEntries,
-        count: entries.length,
-        totalRecorded,
-        evictedEntries,
-        entries: Object.freeze(entries.map((item) => Object.freeze({ ...item }))),
-      })
-    },
-    clear(): void {
-      entries.splice(0, entries.length)
-      nextSeq = 1
-      totalRecorded = 0
-      evictedEntries = 0
-    },
-  })
 }
 
 /**
@@ -118,7 +64,7 @@ export function createHeuristicPolicy(options?: {
   readonly maxHistoryEntries?: number | undefined
 }): DecisionPolicy {
   const stats = createPolicyInferenceStats()
-  const history = createBoundedPolicyHistory(options?.maxHistoryEntries ?? DEFAULT_HISTORY_ENTRIES)
+  const history = createBoundedPolicyHistory(options?.maxHistoryEntries)
 
   return Object.freeze({
     ref: HEURISTIC_POLICY_METADATA_REF,
@@ -159,42 +105,14 @@ export function createLearnedPolicy(
 ): DecisionPolicy {
   const ref = policyMetadataRefFromArtifact(artifact)
   const runner = createTabularQLearningHook(artifact, options)
-  const history = createBoundedPolicyHistory(options?.maxHistoryEntries ?? DEFAULT_HISTORY_ENTRIES)
-
-  const select = (
-    record: Readonly<DecisionRecord>,
-    evidence: Readonly<DecisionEvidence>,
-  ): string | null => {
-    const capture: { selection: PolicySelectionResult | null } = { selection: null }
-    const selected = runner.hook(record, evidence, (selection) => {
-      capture.selection = selection
-    })
-    const seen = capture.selection
-    history.record({
-      tick: record.tick,
-      agentId: record.agentId,
-      policyId: ref.id,
-      policyVersion: ref.version,
-      stateKey: seen ? seen.stateKey : null,
-      selectedActionId: selected,
-      selectedActionClass: seen ? seen.selectedActionClass : null,
-      usedPolicy: seen ? seen.usedPolicy : false,
-      usedFallback: seen ? seen.usedFallback : false,
-      stateSeen: seen ? seen.stateSeen : false,
-    })
-    return selected
-  }
-
   return Object.freeze({
     ref,
     isHeuristicDefault: false,
-    select,
+    select: runner.hook,
     getStats: () => clonePolicyInferenceStats(runner.stats),
-    getHistory: () => history.snapshot(),
-    resetHistory: () => {
-      history.clear()
-    },
-    toHook: () => select,
+    getHistory: runner.history.snapshot,
+    resetHistory: runner.history.clear,
+    toHook: () => runner.hook,
   })
 }
 
@@ -224,6 +142,7 @@ export function createPolicyRegistry(options?: {
     maxPolicies,
     register(policy: DecisionPolicy) {
       const key = policyKeyOf(policy.ref)
+      if (key === defaultKey) throw new RangeError('The default heuristic policy is reserved')
       let evictedKey: string | null = null
       if (!policies.has(key) && policies.size >= maxPolicies) {
         let victimKey: string | null = null

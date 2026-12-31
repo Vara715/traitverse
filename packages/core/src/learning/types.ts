@@ -126,7 +126,7 @@ export interface ActionValueEstimate {
   readonly uncertainty: number
   readonly confidence: number
   readonly count: number
-  readonly source: 'context' | 'actionAggregate' | 'prior'
+  readonly source: ContextualActionValueEstimate['source']
 }
 
 export interface ContextualActionValueEstimate {
@@ -162,6 +162,8 @@ export interface ContextFailurePressure {
 }
 
 export interface ActionStatsState {
+  /** Agent-owned stats can consult strategy memory during contextual decisions. */
+  readonly strategyMemory?: StrategyMemoryState
   readonly config: ActionStatsConfig
   readonly contexts: Map<string, ActionContextStats>
   evictedContexts: number
@@ -592,6 +594,8 @@ export interface EmergenceRuleRuntimeState {
   lastTransitionTick: number | null
   activations: number
   deactivations: number
+  /** High-water mark survives eviction of detailed provenance. */
+  consumedThroughSequence: number
   readonly consumedEpisodeIds: Set<string>
   readonly provenance: EmergenceProvenanceRecord[]
   latestProgress: EmergenceRuleProgress
@@ -843,6 +847,8 @@ export interface SerializedAgentLearningState {
   readonly nextEventSeq: number
   readonly lastUpdateTick: number
   readonly evolutionPacing?: EvolutionPacingConfig | null | undefined
+  readonly maxEventBuffer?: number | undefined
+  readonly actionCapabilityMap?: Readonly<Record<string, CapabilityKey>> | undefined
   readonly memory: SerializedEpisodicMemory
   readonly actionStats: {
     readonly config: ActionStatsConfig
@@ -893,6 +899,7 @@ export interface SerializedAgentLearningState {
   readonly emergence: {
     readonly registryVersion: 1
     readonly pacingMode?: EvolutionPacingMode | null | undefined
+    readonly maxConsumedEpisodeIds?: number | undefined
     readonly everActivatedTraits: readonly string[]
     readonly totalActivations: number
     readonly totalDeactivations: number
@@ -908,6 +915,7 @@ export interface SerializedAgentLearningState {
       readonly lastTransitionTick: number | null
       readonly activations: number
       readonly deactivations: number
+      readonly consumedThroughSequence?: number | undefined
       readonly consumedEpisodeIds: readonly string[]
       readonly provenance: readonly EmergenceProvenanceRecord[]
       readonly latestProgress: EmergenceRuleProgress

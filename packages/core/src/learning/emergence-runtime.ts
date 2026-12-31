@@ -1,6 +1,7 @@
 import { LIMITS } from '@traitverse/schema/index'
 import {
   applyPacingToEmergenceRule,
+  getEvolutionPacingProfile,
   isEpisodeMeaningfulForPacing,
 } from '../evolution/pacing'
 import type { EvolutionPacingProfile } from '../evolution/pacing'
@@ -115,6 +116,7 @@ export function createEmergenceRuntimeState(
       lastTransitionTick: null,
       activations: 0,
       deactivations: 0,
+      consumedThroughSequence: 0,
       consumedEpisodeIds: new Set(),
       provenance: [],
       latestProgress: createEmptyProgress(rule, pacing, registry.limits.maxEvidenceRefsPerRule),
@@ -266,7 +268,8 @@ export function evaluateEmergence(
 
     const liveWindowIds = new Set(matching.map((e) => e.id))
     const windowMetrics = measureEpisodes(matching, rule, safeTick, effective.decayPerTick)
-    const fresh = matching.filter((episode) => !ruleState.consumedEpisodeIds.has(episode.id))
+    const fresh = matching.filter(episode =>
+      episode.sequence > ruleState.consumedThroughSequence && !ruleState.consumedEpisodeIds.has(episode.id))
     const freshMetrics = measureEpisodes(fresh, rule, safeTick, effective.decayPerTick)
     const cooldownRemainingTicks = ruleState.lastTransitionTick === null
       ? 0
@@ -293,7 +296,8 @@ export function evaluateEmergence(
     if (gateMetrics.distinctTicks < effective.minDistinctTicks) blockedReasons.push('insufficientDistinctTicks')
     if (gateMetrics.spanTicks < effective.minSpanTicks) blockedReasons.push('insufficientSpan')
     if (gateMetrics.distinctCounterparts < effective.minDistinctCounterparts) blockedReasons.push('insufficientCounterparts')
-    if (windowMetrics.decayedScore < effective.activationThreshold) blockedReasons.push('belowThreshold')
+    const activationScore = ruleState.status === 'active' ? windowMetrics.decayedScore : gateMetrics.decayedScore
+    if (activationScore < effective.activationThreshold) blockedReasons.push('belowThreshold')
     if (
       ruleState.status === 'active' &&
       effective.freshReinforcementScoreRatio > 0 &&
@@ -349,7 +353,10 @@ export function evaluateEmergence(
         state.everActivatedTraits.add(rule.traitId)
         state.totalActivations += 1
         state.totalIntensityDelta = normalizeZero(state.totalIntensityDelta + delta)
-        for (const ep of gateEpisodes) ruleState.consumedEpisodeIds.add(ep.id)
+        for (const ep of gateEpisodes) {
+          ruleState.consumedEpisodeIds.add(ep.id)
+          ruleState.consumedThroughSequence = Math.max(ruleState.consumedThroughSequence, ep.sequence)
+        }
         boundConsumedEpisodeIds(ruleState.consumedEpisodeIds, liveWindowIds, maxConsumedIds)
 
         const prov: EmergenceProvenanceRecord = Object.freeze({
@@ -546,6 +553,7 @@ export function clearEmergenceRuntimeState(state: EmergenceRuntimeState): void {
     ruleState.lastTransitionTick = null
     ruleState.activations = 0
     ruleState.deactivations = 0
+    ruleState.consumedThroughSequence = 0
     ruleState.consumedEpisodeIds.clear()
     ruleState.provenance.splice(0, ruleState.provenance.length)
     ruleState.latestProgress = createEmptyProgress(rule, pacing, state.registry.limits.maxEvidenceRefsPerRule)
@@ -571,6 +579,7 @@ export function serializeEmergenceRuntimeState(state: EmergenceRuntimeState) {
         lastTransitionTick: ruleState.lastTransitionTick,
         activations: ruleState.activations,
         deactivations: ruleState.deactivations,
+        consumedThroughSequence: ruleState.consumedThroughSequence,
         consumedEpisodeIds: Object.freeze([...ruleState.consumedEpisodeIds].sort(byLexical)),
         provenance: Object.freeze(
           ruleState.provenance.map((p) =>
@@ -587,6 +596,7 @@ export function serializeEmergenceRuntimeState(state: EmergenceRuntimeState) {
   return Object.freeze({
     registryVersion: state.registry.registryVersion,
     pacingMode: state.pacing?.mode ?? null,
+    maxConsumedEpisodeIds: state.maxConsumedEpisodeIds,
     everActivatedTraits: Object.freeze([...state.everActivatedTraits].sort(byLexical)),
     totalActivations: state.totalActivations,
     totalDeactivations: state.totalDeactivations,
@@ -604,9 +614,17 @@ export function restoreEmergenceRuntimeState(
   if (data.registryVersion !== registry.registryVersion) {
     throw new Error('Serialized emergence registryVersion mismatch')
   }
-  const state = createEmergenceRuntimeState(registry, options)
+  const state = createEmergenceRuntimeState(registry, {
+    pacing: options?.pacing !== undefined
+      ? options.pacing
+      : data.pacingMode == null ? null : getEvolutionPacingProfile(data.pacingMode),
+    maxConsumedEpisodeIds: options?.maxConsumedEpisodeIds ?? data.maxConsumedEpisodeIds,
+  })
   const maxConsumedIds = state.maxConsumedEpisodeIds ?? DEFAULT_MAX_CONSUMED_IDS
   const rulesById = new Map(registry.rules.map((r) => [r.id, r]))
+  if (data.rules.length !== rulesById.size || new Set(data.rules.map(rule => rule.ruleId)).size !== rulesById.size) {
+    throw new RangeError('Serialized emergence rules must match the registry exactly')
+  }
   for (const raw of data.rules) {
     const rule = rulesById.get(raw.ruleId)
     const target = state.rules.get(raw.ruleId)
@@ -636,6 +654,13 @@ export function restoreEmergenceRuntimeState(
     if (!Array.isArray(raw.consumedEpisodeIds) || raw.consumedEpisodeIds.length > LEARNING_LIMITS.hardMaxConsumedIds) {
       throw new RangeError(`Serialized emergence consumedEpisodeIds exceeds limit: ${raw.ruleId}`)
     }
+    const maxRefs = registry.limits.maxEvidenceRefsPerRule
+    if (raw.provenance.some(item => !Array.isArray(item.episodeIds) || item.episodeIds.length > maxRefs ||
+        !Array.isArray(item.eventSequences) || item.eventSequences.length > maxRefs) ||
+        !Array.isArray(raw.latestProgress.qualifyingEpisodeIds) || raw.latestProgress.qualifyingEpisodeIds.length > maxRefs ||
+        !Array.isArray(raw.latestProgress.blockedReasons) || raw.latestProgress.blockedReasons.length > 32) {
+      throw new RangeError(`Serialized emergence references exceed limit: ${raw.ruleId}`)
+    }
     target.status = raw.status
     target.activeIntensity = clampUnit(activeIntensity, `emergence.${raw.ruleId}.activeIntensity`)
     target.decayedScore = decayedScore
@@ -645,6 +670,7 @@ export function restoreEmergenceRuntimeState(
       : assertTick(raw.lastTransitionTick, `emergence.${raw.ruleId}.lastTransitionTick`)
     target.activations = assertTick(raw.activations, `emergence.${raw.ruleId}.activations`)
     target.deactivations = assertTick(raw.deactivations, `emergence.${raw.ruleId}.deactivations`)
+    target.consumedThroughSequence = assertTick(raw.consumedThroughSequence ?? 0, 'emergence.consumedThroughSequence')
     target.consumedEpisodeIds.clear()
     for (const id of raw.consumedEpisodeIds.slice(-maxConsumedIds)) target.consumedEpisodeIds.add(id)
     target.provenance.splice(
@@ -658,7 +684,11 @@ export function restoreEmergenceRuntimeState(
         }),
       ),
     )
-    target.latestProgress = raw.latestProgress
+    target.latestProgress = Object.freeze({
+      ...raw.latestProgress,
+      qualifyingEpisodeIds: Object.freeze([...raw.latestProgress.qualifyingEpisodeIds]),
+      blockedReasons: Object.freeze([...raw.latestProgress.blockedReasons]),
+    })
   }
   const knownTraitIds = new Set(registry.rules.map((r) => r.traitId))
   for (const traitId of data.everActivatedTraits) {
