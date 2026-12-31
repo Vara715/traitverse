@@ -40,6 +40,42 @@ import {
   serializeDialogueState,
 } from './dialogue'
 import {
+  createInformationExchangeState,
+  expireInformationClaims,
+  recordReceivedInformation,
+  restoreInformationExchangeState,
+  serializeInformationExchangeState,
+  verifyInformationWithObservation,
+} from './exchange'
+import type { InformationVerificationInput, VerifyInformationResult } from './exchange'
+import {
+  createInteractionMemoryState,
+  pruneInteractionMemory,
+  recordInteraction,
+  restoreInteractionMemory,
+  serializeInteractionMemory,
+} from './memory'
+import {
+  acceptNegotiation,
+  advanceNegotiations,
+  createNegotiationState,
+  declineNegotiation,
+  openNegotiation,
+  restoreNegotiationState,
+  serializeNegotiationState,
+} from './negotiation'
+import {
+  createReliabilityState,
+  decayReliability,
+  getExtendedRelationshipProfile,
+  getObservedReliability,
+  recordReliabilityOutcome,
+  restoreReliabilityState,
+  serializeReliabilityState,
+} from './reliability'
+import type { ExtendedRelationshipProfile } from './reliability'
+import { emitGroundedDialogue } from './speech'
+import {
   advanceMessages,
   createMessagingState,
   restoreMessagingState,
@@ -94,6 +130,23 @@ export function createSocialRuntime(config: SocialRuntimeConfig = {}): SocialRun
     runId,
     agents: new Set(),
     relationships: createRelationshipState(config.relationships),
+    reliability: createReliabilityState(config.reliability),
+    interactionMemory: createInteractionMemoryState(config.interactionMemory),
+    informationExchange: createInformationExchangeState({
+      ...(config.messaging?.maxClueHops !== undefined && config.informationExchange?.maxHops === undefined
+        ? { maxHops: config.messaging.maxClueHops }
+        : {}),
+      ...(config.messaging?.maxClueAgeTicks !== undefined && config.informationExchange?.maxAgeTicks === undefined
+        ? { maxAgeTicks: config.messaging.maxClueAgeTicks }
+        : {}),
+      ...config.informationExchange,
+    }),
+    negotiations: createNegotiationState({
+      ...(config.coordination?.cooperationAllowed !== undefined && config.negotiations?.cooperationAllowed === undefined
+        ? { cooperationAllowed: config.coordination.cooperationAllowed }
+        : {}),
+      ...config.negotiations,
+    }),
     messaging: createMessagingState(runId, config.messaging),
     coordination: createCoordinationState(config.coordination),
     sharedMemory: createSharedMemoryState(sharedMemoryConfig),
@@ -163,15 +216,45 @@ function integrateDeliveredClue(
   beliefStates?: ReadonlyMap<AgentId, BeliefState>,
   sensorConfig?: SensorConfig,
 ): ClueIntegrationOutcome | null {
+  const recorded = recordReceivedInformation(state.informationExchange, state.reliability, {
+    messageId: msg.id,
+    recipientId: msg.to,
+    directFrom: msg.from,
+    originAgentId: msg.clue.originAgentId,
+    relayChain: msg.relayChain,
+    hops: msg.clue.hops,
+    subject: msg.clue.subject,
+    position: msg.clue.position,
+    observedTick: msg.clue.observedTick,
+    receivedTick: msg.provenance.deliveredTick ?? tick,
+    rawConfidence: msg.clue.confidence,
+  })
+  if (!recorded.ok) return null
+  recordInteraction(state.interactionMemory, {
+    tick,
+    observerId: msg.to,
+    counterpartId: msg.from,
+    kind: 'infoReceived',
+    outcome: 'neutral',
+    subjectId: msg.clue.subject,
+    referenceId: recorded.claim.claimId,
+    observedReliability: recorded.claim.effectiveReliability,
+    evidenceTick: msg.clue.observedTick,
+    summary: `clue-received:${msg.clue.subject}`,
+  })
+
   const recipientBeliefs = beliefStates?.get(msg.to)
-  if (!recipientBeliefs) return null
+  if (!recipientBeliefs || recipientBeliefs.agentId !== msg.to) return null
   const effectiveSensorConfig = sensorConfig ?? defaultSensorConfig()
   const rel = getRelationshipSnapshot(state.relationships, msg.to, msg.from)
-  const directTrust = rel.trust
+  const direct = getObservedReliability(state.reliability, msg.to, msg.from, 'information')
+  const directTrust = direct.sampleCount > 0 ? 0.5 * (rel.trust + direct.score) : rel.trust
   let trustFactor = directTrust
-  if (msg.clue.originAgentId !== msg.from && msg.clue.originAgentId !== msg.to) {
+  if (msg.clue.originAgentId !== msg.from) {
     const originRel = getRelationshipSnapshot(state.relationships, msg.to, msg.clue.originAgentId)
-    trustFactor = Math.min(directTrust, 0.5 * directTrust + 0.5 * originRel.trust)
+    const origin = getObservedReliability(state.reliability, msg.to, msg.clue.originAgentId, 'information')
+    const originTrust = origin.sampleCount > 0 ? 0.5 * (originRel.trust + origin.score) : originRel.trust
+    trustFactor = Math.min(directTrust, 0.5 * directTrust + 0.5 * originTrust)
   }
   const alliance = getActiveAllianceBetween(state.coordination, msg.from, msg.to)
   const delivery = {
@@ -188,6 +271,7 @@ function integrateDeliveredClue(
     sharedMemory: state.sharedMemory,
     ...(alliance ? { scopeId: alliance.scopeId } : {}),
   })
+
   emitLifecycleEvent(state, {
     type: 'clueIntegrated',
     tick,
@@ -198,12 +282,63 @@ function integrateDeliveredClue(
     applied: outcome.integrated,
     contradicted: outcome.contradictionCount > 0,
   })
-  if (outcome.contradictionCount > 0) {
-    applyAndRecordRelationship(state, msg.to, msg.from, 'clueContradicted', tick)
-  } else if (outcome.integrated) {
-    applyAndRecordRelationship(state, msg.to, msg.from, 'clueVerified', tick, 0.5)
+  if (outcome.integrated && outcome.contradictionCount === 0) {
+    applyAndRecordRelationship(state, msg.to, msg.from, 'clueIntegrated', tick)
+  } else if (outcome.contradictionCount > 0) {
+    const entry = msg.clue.subject.startsWith('object:')
+      ? recipientBeliefs.objects.get(msg.clue.subject as ObjectId)
+      : recipientBeliefs.agents.get(msg.clue.subject as AgentId)
+    const sight = entry?.observation
+    if (sight?.source.type === 'sight' && sight.subject === msg.clue.subject && sight.tick === tick &&
+        Math.hypot(sight.position.x - msg.clue.position.x, sight.position.y - msg.clue.position.y) > recipientBeliefs.config.positionConflictTolerance) {
+      verifySocialInformation(state, msg.to, { observerId: msg.to, ...sight }, tick, {
+        positionTolerance: recipientBeliefs.config.positionConflictTolerance,
+      })
+    }
   }
   return outcome
+}
+
+function integrateDeliveredMessage(
+  state: SocialRuntimeState,
+  message: SocialMessage,
+  tick: number,
+  beliefStates?: ReadonlyMap<AgentId, BeliefState>,
+  sensorConfig?: SensorConfig,
+): ClueIntegrationOutcome | null {
+  emitLifecycleEvent(state, { type: 'messageDelivered', tick, message })
+  applyAndRecordRelationship(state, message.to, message.from, 'messageDelivered', tick, 0.5)
+  if (message.type === 'clue') return integrateDeliveredClue(state, message, tick, beliefStates, sensorConfig)
+  if (message.type === 'request' || message.type === 'offer') {
+    const assistance = {
+      targetObjectId: message.targetObjectId,
+      targetPosition: message.targetPosition,
+      expiresAtTick: message.expiresAtTick,
+    }
+    openNegotiation(state.negotiations, {
+      sourceMessageId: message.id,
+      initiatorId: message.from,
+      targetId: message.to,
+      ttlTicks: message.expiresAtTick - tick,
+      terms: {
+        scope: message.commitmentSpec ? 'syncPosition' : 'temporary',
+        commitmentSpec: message.commitmentSpec,
+        summary: message.note,
+      },
+      ...(message.type === 'request'
+        ? { kind: 'assistanceRequest', assistanceRequest: { ...assistance, requestKind: message.requestKind } }
+        : { kind: 'assistanceOffer', assistanceOffer: { ...assistance, offerKind: message.offerKind } }),
+    }, tick, state)
+  } else if (message.type === 'acknowledgment' && (message.status === 'accepted' || message.status === 'refused')) {
+    for (const negotiation of state.negotiations.negotiations.values()) {
+      if (negotiation.sourceMessageId !== message.inReplyTo || negotiation.status !== 'open' ||
+          negotiation.currentRound !== 1 || negotiation.responderId !== message.from) continue
+      const resolve = message.status === 'accepted' ? acceptNegotiation : declineNegotiation
+      resolve(state.negotiations, negotiation.id, message.from, tick, { hooks: state, reason: message.reason ?? undefined })
+      break
+    }
+  }
+  return null
 }
 
 function emitDialogueForSentMessage(
@@ -327,6 +462,7 @@ export function sendSocialMessage(
       ? allocateProposalId(state.coordination, tick)
       : undefined
   const result = sendMessage(state.messaging, input, tick, worldView, {
+    informationExchange: state.informationExchange,
     cooperationAllowed: state.coordination.config.cooperationAllowed,
     ...(allocatedProposalId !== undefined ? { allocatedProposalId } : {}),
     ...(options?.bypassCooldown !== undefined ? { bypassCooldown: options.bypassCooldown } : {}),
@@ -345,16 +481,24 @@ export function sendSocialMessage(
 
   const msg = result.message
   emitLifecycleEvent(state, { type: 'messageSent', tick, message: msg })
-  const dialogue = emitDialogueForSentMessage(state, msg, tick, worldView)
-  let clueOutcome: ClueIntegrationOutcome | null = null
-
-  if (result.deliveredImmediately) {
-    emitLifecycleEvent(state, { type: 'messageDelivered', tick, message: msg })
-    applyAndRecordRelationship(state, msg.to, msg.from, 'messageDelivered', tick, 0.5)
-    if (msg.type === 'clue') {
-      clueOutcome = integrateDeliveredClue(state, msg, tick, options?.beliefStates, options?.sensorConfig)
-    }
+  if (msg.type === 'request' || msg.type === 'offer' || msg.type === 'clue') {
+    recordInteraction(state.interactionMemory, {
+      tick,
+      observerId: msg.from,
+      counterpartId: msg.to,
+      kind: msg.type === 'request' ? 'requestSent' : msg.type === 'offer' ? 'offerSent' : 'infoShared',
+      outcome: 'neutral',
+      subjectId: msg.type === 'clue' ? msg.clue.subject : msg.targetObjectId,
+      referenceId: msg.id,
+      observedReliability: getObservedReliability(state.reliability, msg.from, msg.to).score,
+      evidenceTick: msg.type === 'clue' ? msg.clue.observedTick : tick,
+      summary: msg.type === 'clue' ? `shared:${msg.clue.subject}` : `${msg.type}:sent`,
+    })
   }
+  const dialogue = emitDialogueForSentMessage(state, msg, tick, worldView)
+  const clueOutcome = result.deliveredImmediately
+    ? integrateDeliveredMessage(state, msg, tick, options?.beliefStates, options?.sensorConfig)
+    : null
   if (tick > state.lastTick) state.lastTick = tick
   return { result, dialogue, clueOutcome }
 }
@@ -443,6 +587,7 @@ export function evaluateAllianceProposal(
   const effectiveCooperationPropensity = computeEffectiveCooperationPropensity(relationship, {
     dimensions: input.dimensions,
     cooperationAllowed,
+    reliability: getObservedReliability(state.reliability, agentId, proposal.proposerId).score,
   })
   const evaluation = evaluateProposal(
     proposal,
@@ -569,6 +714,19 @@ export function acceptAllianceProposal(
 
   applyAndRecordRelationship(state, proposal.proposerId, responderId, 'allianceAccepted', tick)
   applyAndRecordRelationship(state, responderId, proposal.proposerId, 'allianceAccepted', tick)
+  for (const [observerId, counterpartId] of [[proposal.proposerId, responderId], [responderId, proposal.proposerId]] as const) {
+    recordInteraction(state.interactionMemory, {
+      tick,
+      observerId,
+      counterpartId,
+      kind: 'allianceFormed',
+      outcome: 'positive',
+      referenceId: accepted.alliance.id,
+      observedReliability: getObservedReliability(state.reliability, observerId, counterpartId).score,
+      evidenceTick: tick,
+      summary: `alliance-formed:${accepted.alliance.scope}`,
+    })
+  }
 
   return {
     ok: true,
@@ -663,6 +821,26 @@ export function refuseAllianceProposal(
     reason,
   })
   applyAndRecordRelationship(state, refused.proposal.proposerId, responderId, 'allianceRefused', tick)
+  recordInteraction(state.interactionMemory, {
+    tick,
+    observerId: refused.proposal.proposerId,
+    counterpartId: responderId,
+    kind: 'negotiationDeclined',
+    outcome: 'negative',
+    referenceId: refused.proposal.id,
+    evidenceTick: tick,
+    summary: `proposal-refused:${reason}`,
+  })
+  recordInteraction(state.interactionMemory, {
+    tick,
+    observerId: responderId,
+    counterpartId: refused.proposal.proposerId,
+    kind: 'negotiationDeclined',
+    outcome: 'neutral',
+    referenceId: refused.proposal.id,
+    evidenceTick: tick,
+    summary: `proposal-refused-by-self:${reason}`,
+  })
   return { ok: true, proposal: refused.proposal, acknowledgmentSent, message: ackMessage, dialogue }
 }
 
@@ -728,6 +906,26 @@ export function departAlliance(
       if (notice.result.ok && !noticeMessage) noticeMessage = notice.result.message
       if (!dialogue && notice.dialogue) dialogue = notice.dialogue
     }
+    if (brokeCommitment) {
+      recordReliabilityOutcome(state.reliability, {
+        from: partner,
+        to: agentId,
+        outcome: 'commitmentBroken',
+        tick,
+        evidenceId: allianceId,
+      })
+    }
+    recordInteraction(state.interactionMemory, {
+      tick,
+      observerId: partner,
+      counterpartId: agentId,
+      kind: brokeCommitment ? 'commitmentBroken' : 'allianceDeparted',
+      outcome: brokeCommitment ? 'negative' : 'neutral',
+      referenceId: allianceId,
+      observedReliability: getObservedReliability(state.reliability, partner, agentId).score,
+      evidenceTick: tick,
+      summary: brokeCommitment ? `alliance-broken:${reason}` : `alliance-departed:${reason}`,
+    })
     applyAndRecordRelationship(
       state,
       partner,
@@ -795,18 +993,18 @@ export function stepSocialRuntime(
   }
   const dialogueSequenceStart = state.dialogue.nextSequence
   decayRelationships(state.relationships, tick)
+  decayReliability(state.reliability, tick)
+  pruneInteractionMemory(state.interactionMemory, tick)
+  expireInformationClaims(state.informationExchange, tick)
+  advanceNegotiations(state.negotiations, tick, state)
   decaySharedMemory(state.sharedMemory, tick)
 
   const msgStep = advanceMessages(state.messaging, tick, worldView)
   const integratedClues: ClueIntegrationOutcome[] = []
 
   for (const msg of msgStep.delivered) {
-    emitLifecycleEvent(state, { type: 'messageDelivered', tick, message: msg })
-    applyAndRecordRelationship(state, msg.to, msg.from, 'messageDelivered', tick, 0.5)
-    if (msg.type === 'clue') {
-      const outcome = integrateDeliveredClue(state, msg, tick, options?.beliefStates, options?.sensorConfig)
-      if (outcome) integratedClues.push(outcome)
-    }
+    const outcome = integrateDeliveredMessage(state, msg, tick, options?.beliefStates, options?.sensorConfig)
+    if (outcome) integratedClues.push(outcome)
   }
   for (const rej of msgStep.rejected) {
     emitLifecycleEvent(state, {
@@ -906,7 +1104,26 @@ export function stepSocialRuntime(
     })
     for (const a of c.participantIds) {
       for (const b of c.participantIds) {
-        if (a !== b) applyAndRecordRelationship(state, a, b, 'commitmentFulfilled', tick)
+        if (a === b) continue
+        const relUpdate = recordReliabilityOutcome(state.reliability, {
+          from: a,
+          to: b,
+          outcome: 'commitmentFulfilled',
+          tick,
+          evidenceId: c.id,
+        })
+        recordInteraction(state.interactionMemory, {
+          tick,
+          observerId: a,
+          counterpartId: b,
+          kind: 'commitmentFulfilled',
+          outcome: 'positive',
+          referenceId: c.id,
+          observedReliability: relUpdate.domainScoreAfter,
+          evidenceTick: tick,
+          summary: `commitment-fulfilled:${c.label ?? c.id}`,
+        })
+        applyAndRecordRelationship(state, a, b, 'commitmentFulfilled', tick)
       }
     }
     const speaker = c.participantIds[0]
@@ -934,7 +1151,26 @@ export function stepSocialRuntime(
     })
     if (c.brokenBy) {
       for (const p of c.participantIds) {
-        if (p !== c.brokenBy) applyAndRecordRelationship(state, p, c.brokenBy, 'commitmentBroken', tick)
+        if (p === c.brokenBy) continue
+        const relUpdate = recordReliabilityOutcome(state.reliability, {
+          from: p,
+          to: c.brokenBy,
+          outcome: 'commitmentBroken',
+          tick,
+          evidenceId: c.id,
+        })
+        recordInteraction(state.interactionMemory, {
+          tick,
+          observerId: p,
+          counterpartId: c.brokenBy,
+          kind: 'commitmentBroken',
+          outcome: 'negative',
+          referenceId: c.id,
+          observedReliability: relUpdate.domainScoreAfter,
+          evidenceTick: tick,
+          summary: `commitment-broken:${c.resolutionReason ?? 'broken'}`,
+        })
+        applyAndRecordRelationship(state, p, c.brokenBy, 'commitmentBroken', tick)
       }
     }
     const speaker = c.participantIds.find(id => id !== c.brokenBy && worldView.activeAgents.has(id))
@@ -961,7 +1197,26 @@ export function stepSocialRuntime(
     })
     for (const a of c.participantIds) {
       for (const b of c.participantIds) {
-        if (a !== b) applyAndRecordRelationship(state, a, b, 'commitmentExpired', tick)
+        if (a === b) continue
+        const relUpdate = recordReliabilityOutcome(state.reliability, {
+          from: a,
+          to: b,
+          outcome: 'commitmentExpired',
+          tick,
+          evidenceId: c.id,
+        })
+        recordInteraction(state.interactionMemory, {
+          tick,
+          observerId: a,
+          counterpartId: b,
+          kind: 'commitmentExpired',
+          outcome: 'negative',
+          referenceId: c.id,
+          observedReliability: relUpdate.domainScoreAfter,
+          evidenceTick: tick,
+          summary: 'commitment-expired',
+        })
+        applyAndRecordRelationship(state, a, b, 'commitmentExpired', tick)
       }
     }
     const speaker = c.participantIds.find(id => worldView.activeAgents.has(id))
@@ -1028,6 +1283,10 @@ export function serializeSocialRuntime(state: SocialRuntimeState): SerializedSoc
     runId: state.runId,
     agents: [...state.agents].sort(byLexicalId),
     relationships: serializeRelationshipState(state.relationships),
+    reliability: serializeReliabilityState(state.reliability),
+    interactionMemory: serializeInteractionMemory(state.interactionMemory),
+    informationExchange: serializeInformationExchangeState(state.informationExchange),
+    negotiations: serializeNegotiationState(state.negotiations),
     messaging: serializeMessagingState(state.messaging),
     coordination: serializeCoordinationState(state.coordination),
     sharedMemory: serializeSharedMemoryState(state.sharedMemory),
@@ -1043,6 +1302,23 @@ export function restoreSocialRuntime(data: SerializedSocialRuntimeState): Social
     runId: data.runId,
     agents: new Set(data.agents),
     relationships: restoreRelationshipState(data.relationships),
+    reliability: data.reliability
+      ? restoreReliabilityState(data.reliability)
+      : createReliabilityState(),
+    interactionMemory: data.interactionMemory
+      ? restoreInteractionMemory(data.interactionMemory)
+      : createInteractionMemoryState(),
+    informationExchange: data.informationExchange
+      ? restoreInformationExchangeState(data.informationExchange)
+      : createInformationExchangeState({
+          maxHops: data.messaging.config.maxClueHops,
+          maxAgeTicks: data.messaging.config.maxClueAgeTicks,
+        }),
+    negotiations: data.negotiations
+      ? restoreNegotiationState(data.negotiations)
+      : createNegotiationState({
+          cooperationAllowed: data.coordination.config.cooperationAllowed,
+        }),
     messaging: restoreMessagingState(data.messaging),
     coordination: restoreCoordinationState(data.coordination),
     sharedMemory: restoreSharedMemoryState(data.sharedMemory),
@@ -1051,4 +1327,64 @@ export function restoreSocialRuntime(data: SerializedSocialRuntimeState): Social
     maxLifecycleEvents: data.maxLifecycleEvents,
     lastTick: data.lastTick,
   }
+}
+
+/**
+ * Verify unverified shared information received by `observerId` strictly
+ * against a direct `'sight'` observation, updating directional reliability,
+ * relationships, interaction memory, and optionally emitting grounded speech.
+ */
+export function verifySocialInformation(
+  state: SocialRuntimeState,
+  observerId: AgentId,
+  observation: InformationVerificationInput['observation'],
+  currentTick: number,
+  options?: {
+    readonly positionTolerance?: number | undefined
+    readonly emitDialogue?: boolean | undefined
+    readonly speakerPosition?: Point | undefined
+  },
+): VerifyInformationResult & { readonly dialogueEvents: readonly DialogueEvent[] } {
+  const result = verifyInformationWithObservation(
+    state.informationExchange,
+    state.reliability,
+    state.relationships,
+    state.interactionMemory,
+    {
+      observerId,
+      observation,
+      currentTick,
+      positionTolerance: options?.positionTolerance,
+    },
+  )
+  const dialogueEvents: DialogueEvent[] = []
+  if (result.accepted && options?.emitDialogue && options.speakerPosition) {
+    for (const outcome of result.outcomes) {
+      const event = emitGroundedDialogue(
+        state.dialogue,
+        {
+          kind: outcome.outcome === 'verified' ? 'informationVerified' : 'informationContradicted',
+          tick: currentTick,
+          speakerId: observerId,
+          recipientId: outcome.claim.directFrom,
+          claim: outcome.claim,
+          reliabilityAfter: outcome.directReliabilityAfter,
+        },
+        options.speakerPosition,
+      )
+      emitLifecycleEvent(state, { type: 'dialogueEmitted', tick: currentTick, dialogue: event })
+      dialogueEvents.push(event)
+    }
+  }
+  return { ...result, dialogueEvents }
+}
+
+export function getSocialRelationshipProfile(
+  state: SocialRuntimeState,
+  from: AgentId,
+  to: AgentId,
+): ExtendedRelationshipProfile {
+  return getExtendedRelationshipProfile(state.relationships, state.reliability, from, to, {
+    cooperationAllowed: state.coordination.config.cooperationAllowed,
+  })
 }

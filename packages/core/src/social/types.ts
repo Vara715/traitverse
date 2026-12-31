@@ -3,6 +3,10 @@ import type { DecayMode } from '../memory/beliefs/types'
 import type { CluePayload, SerializedSharedMemoryState, SharedMemoryConfig, SharedMemoryState } from '../memory/shared/types'
 import type { DimensionVector } from '../personality/types'
 import type { Point } from '../physics/movement'
+import type { InformationExchangeConfig, InformationExchangeState, SerializedInformationExchangeState } from './exchange'
+import type { InteractionMemoryConfig, InteractionMemoryState, SerializedInteractionMemoryState } from './memory'
+import type { NegotiationConfig, NegotiationState, SerializedNegotiationState } from './negotiation'
+import type { ReliabilityConfig, ReliabilityState, SerializedReliabilityState } from './reliability'
 
 export type MessageId = `msg:${string}`
 export type ProposalId = `prop:${string}`
@@ -20,6 +24,7 @@ export type RelationshipMetric =
 export type RelationshipOutcome =
   | 'encounter'
   | 'messageDelivered'
+  | 'clueIntegrated'
   | 'clueVerified'
   | 'clueContradicted'
   | 'requestAccepted'
@@ -211,6 +216,7 @@ export interface OfferMessage extends SocialMessageBase {
 export interface ClueMessage extends SocialMessageBase {
   readonly type: 'clue'
   readonly clue: CluePayload
+  readonly relayChain?: readonly AgentId[] | undefined
 }
 
 export interface AcknowledgmentMessage extends SocialMessageBase {
@@ -580,6 +586,10 @@ export type SocialLifecycleEvent =
 export interface SocialRuntimeConfig {
   readonly runId?: RunId | null | undefined
   readonly relationships?: Partial<RelationshipConfig> | undefined
+  readonly reliability?: Partial<ReliabilityConfig> | undefined
+  readonly interactionMemory?: Partial<InteractionMemoryConfig> | undefined
+  readonly informationExchange?: Partial<InformationExchangeConfig> | undefined
+  readonly negotiations?: Partial<NegotiationConfig> | undefined
   readonly messaging?: Partial<MessagingConfig> | undefined
   readonly coordination?: Partial<CoordinationConfig> | undefined
   readonly sharedMemory?: Partial<SharedMemoryConfig> | undefined
@@ -591,6 +601,10 @@ export interface SocialRuntimeState {
   readonly runId: RunId | null
   readonly agents: Set<AgentId>
   readonly relationships: RelationshipState
+  readonly reliability: ReliabilityState
+  readonly interactionMemory: InteractionMemoryState
+  readonly informationExchange: InformationExchangeState
+  readonly negotiations: NegotiationState
   readonly messaging: MessagingState
   readonly coordination: CoordinationState
   readonly sharedMemory: SharedMemoryState
@@ -631,6 +645,10 @@ export interface SerializedSocialRuntimeState {
     readonly edges: DirectionalRelationship[]
     readonly lastDecayTick: number
   }
+  readonly reliability?: SerializedReliabilityState | undefined
+  readonly interactionMemory?: SerializedInteractionMemoryState | undefined
+  readonly informationExchange?: SerializedInformationExchangeState | undefined
+  readonly negotiations?: SerializedNegotiationState | undefined
   readonly messaging: {
     readonly config: MessagingConfig
     readonly runId: RunId | null

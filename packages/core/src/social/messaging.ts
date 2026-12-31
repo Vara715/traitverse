@@ -2,6 +2,8 @@ import type { AgentId } from '@traitverse/schema/index'
 import { clamp } from '../physics/movement'
 import type { Point } from '../physics/movement'
 import { byLexicalId, clonePoint, cloneWorldObject } from '../perception/authoritative'
+import { buildRelayedInformation, findLatestClaimByMessageId, getInformationClaimsForAgent } from './exchange'
+import type { InformationExchangeState } from './exchange'
 import type {
   AcknowledgmentMessage,
   AllianceProposalMessage,
@@ -180,6 +182,7 @@ export function cloneSocialMessage(msg: SocialMessage): SocialMessage {
       return {
         ...base,
         type: 'clue',
+        ...(msg.relayChain ? { relayChain: [...msg.relayChain] } : {}),
         clue: {
           subject: msg.clue.subject,
           position: clonePoint(msg.clue.position),
@@ -283,6 +286,12 @@ function updateStoredMessage(state: MessagingState, updated: SocialMessage): voi
 }
 
 function pushToInbox(state: MessagingState, recipientId: AgentId, message: SocialMessage): void {
+  if (message.type === 'acknowledgment') {
+    const tracker = state.pendingTrackers.get(message.inReplyTo)
+    if (tracker?.status === 'pending' && (message.provenance.deliveredTick ?? Infinity) < tracker.expiresAtTick) {
+      tracker.status = message.status === 'expired' ? 'expired' : 'acknowledged'
+    }
+  }
   let inbox = state.inboxByAgent.get(recipientId)
   if (!inbox) {
     inbox = []
@@ -347,6 +356,7 @@ export function sendMessage(
   options?: {
     readonly cooperationAllowed?: boolean | undefined
     readonly allocatedProposalId?: ProposalId | undefined
+    readonly informationExchange?: InformationExchangeState | undefined
     readonly bypassCooldown?: boolean | undefined
   },
 ): EnqueueMessageResult {
@@ -368,7 +378,8 @@ export function sendMessage(
   const isRelay = input.type === 'clue' && (input.clue.hops > 0 || input.clue.originAgentId !== input.from)
   const originAgentId: AgentId = input.type === 'clue' ? input.clue.originAgentId : input.from
   const hops = input.type === 'clue' ? input.clue.hops : 0
-  const forwardedFromMessageId: MessageId | null =
+  let relayChain: readonly AgentId[] | undefined
+  let forwardedFromMessageId: MessageId | null =
     input.type === 'clue' ? (input.forwardedFromMessageId ?? null) : null
 
   const buildProvenance = (
@@ -446,12 +457,35 @@ export function sendMessage(
     if (!Number.isInteger(clue.hops) || clue.hops < 0 || clue.hops > config.maxClueHops) {
       return reject('maxHopsExceeded', lineOfSightClear)
     }
+    if ((clue.hops === 0) !== (clue.originAgentId === input.from) ||
+        (clue.hops === 0) !== (clue.source === 'sight') || (clue.hops === 0 && forwardedFromMessageId)) {
+      return reject('invalidMessage', lineOfSightClear)
+    }
     if (!isFinitePoint(clue.position) || !Number.isFinite(clue.confidence) || clue.confidence <= 0 || clue.confidence > 1) {
       return reject('invalidMessage', lineOfSightClear)
     }
+    const exchange = options?.informationExchange
+    if (exchange && clue.hops > 0) {
+      const prior = forwardedFromMessageId
+        ? findLatestClaimByMessageId(exchange, forwardedFromMessageId)
+        : getInformationClaimsForAgent(exchange, input.from, { subject: clue.subject }).find(claim =>
+            claim.originAgentId === clue.originAgentId && claim.observedTick === clue.observedTick &&
+            claim.hops + 1 === clue.hops && claim.receivedTick <= tick)
+      if (!prior || prior.receivedTick > tick || prior.originAgentId !== clue.originAgentId ||
+          prior.subject !== clue.subject || prior.observedTick !== clue.observedTick || prior.hops + 1 !== clue.hops ||
+          prior.reportedPosition.x !== clue.position.x || prior.reportedPosition.y !== clue.position.y ||
+          clue.confidence > prior.rawConfidence + EPSILON) return reject('invalidMessage', lineOfSightClear)
+      const relay = buildRelayedInformation(prior, input.from, exchange.config.maxHops, { nextRecipientId: input.to })
+      if (!relay.ok) return reject('invalidMessage', lineOfSightClear)
+      relayChain = relay.draft.relayChain
+      forwardedFromMessageId = prior.messageId
+    }
   } else if (input.type === 'acknowledgment') {
     const targetMsg = state.messageIndex.get(input.inReplyTo)
-    if (!targetMsg) return reject('invalidReplyTarget', lineOfSightClear)
+    if (!targetMsg || targetMsg.provenance.status !== 'delivered' ||
+        ((targetMsg.type === 'request' || targetMsg.type === 'offer') && tick >= targetMsg.expiresAtTick)) {
+      return reject('invalidReplyTarget', lineOfSightClear)
+    }
     const directMatch = targetMsg.to === input.from && targetMsg.from === input.to
     const departureMatch =
       input.status === 'departed' &&
@@ -518,6 +552,7 @@ export function sendMessage(
       const msg: ClueMessage = {
         ...base,
         type: 'clue',
+        ...(relayChain ? { relayChain } : {}),
         clue: {
           subject: input.clue.subject,
           position: clonePoint(input.clue.position),
@@ -543,11 +578,6 @@ export function sendMessage(
         commitmentId: input.commitmentId ?? null,
       }
       message = msg
-      // Resolve tracked pending request/offer upon acknowledgment.
-      const tracker = state.pendingTrackers.get(input.inReplyTo)
-      if (tracker && tracker.status === 'pending') {
-        tracker.status = input.status === 'expired' ? 'expired' : 'acknowledged'
-      }
       break
     }
     case 'allianceProposal': {
