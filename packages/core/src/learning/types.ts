@@ -69,6 +69,7 @@ export interface ActionContextFeatures {
 }
 
 export interface ActionStatsConfig {
+  readonly retention?: number
   readonly maxActionContexts: number
   readonly rewardMin: number
   readonly rewardMax: number

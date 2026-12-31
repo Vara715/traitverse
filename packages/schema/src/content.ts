@@ -94,6 +94,13 @@ const configuration = z.object({
   const features = config.runtime?.v3
   if (features) {
     const root = ['runtime', 'v3']
+    const world = features.uncertainty?.world
+    if (world && world.mode !== 'disabled') {
+      const path = [...root, 'uncertainty', 'world']
+      world.eligibleObjectIds?.forEach((id, i) => reference(objects, id, [...path, 'eligibleObjectIds', i]))
+      world.individualModifiers?.entries.forEach(({ agentId }, i) =>
+        reference(characters, agentId.slice('agent:'.length), [...path, 'individualModifiers', 'entries', i, 'agentId']))
+    }
     features.traits?.forEach((row, i) => reference(traits, row.traitId, [...root, 'traits', i, 'traitId']))
     features.worldActions?.forEach((row, i) => {
       const path = [...root, 'worldActions', i]

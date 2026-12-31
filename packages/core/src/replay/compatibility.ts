@@ -3,6 +3,7 @@ import {
   CONFIG_VERSION,
   parseConfiguration,
   ENGINE_VERSION,
+  engineVersionFor,
   LIMITS,
   REPLAY_VERSION,
   RunIdSchema,
@@ -154,16 +155,19 @@ export function checkReplayCompatibility(input: unknown): ReplayCompatibility {
     }
   }
 
-  const engineMatches = engineVersion === ENGINE_VERSION
+  let expectedEngine: string = ENGINE_VERSION
   const configMatches = configVersion === CONFIG_VERSION
   let optionsMatch = true
-  if (engineMatches && configMatches && ownValue(initialConfig, 'runtime') !== undefined) {
+  if (configMatches && ownValue(initialConfig, 'runtime') !== undefined) {
     try {
-      resolveRunPolicy(parseConfiguration(initialConfig))
+      const config = parseConfiguration(initialConfig)
+      expectedEngine = engineVersionFor(config)
+      resolveRunPolicy(config)
     } catch {
       optionsMatch = false
     }
   }
+  const engineMatches = engineVersion === expectedEngine
   if (engineMatches && configMatches && optionsMatch) {
     return {
       ...base,
@@ -177,7 +181,7 @@ export function checkReplayCompatibility(input: unknown): ReplayCompatibility {
 
   const differences: string[] = []
   if (!engineMatches) {
-    differences.push(`recorded with engine ${engineVersion ?? 'unknown'}, current engine is ${ENGINE_VERSION}`)
+    differences.push(`recorded with engine ${engineVersion ?? 'unknown'}, current engine is ${expectedEngine}`)
   }
   if (!configMatches) {
     differences.push(`recorded with configuration version ${String(configVersion)}, current version is ${CONFIG_VERSION}`)

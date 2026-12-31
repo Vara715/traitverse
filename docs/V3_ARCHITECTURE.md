@@ -1,12 +1,12 @@
 # V3 simulation contracts
 
-**Gate status · 2026-12-30.** The shared contract is ready for verification. Hold parallel feature changes until the [contract gate](#contract-gate) and the [existing integration gate](V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) pass. This increment provides schemas, projections, replay and save support, reproducible random sources and integration points. It introduces no new gameplay policy.
+**Phase B candidate · 2026-12-31.** The [integration checkpoint](v3/milestones/phase-b.md) covers the four opt-in intelligence features. The [contract gate](#contract-gate) and the [existing integration gate](V3_DEVELOPMENT_PLAN.md#7-integrated-stabilization-checkpoint--2026-12-30) remain open.
 
 ## Authority and compatibility
 
 The worker schedules calls to the synchronous ES2022 core. A run advances at 30 logical ticks per second. Only the validated initial configuration, accepted tick commands, seeded streams and compiled deterministic simulation code can affect outcomes. Rendering, clocks, frame stride, telemetry polling, networks, provider output and persistent UI settings have no role in a step. Authoring can produce declarative content before launch. The existing recorded policy identity and artifact checks still apply.
 
-Use the [schema barrel](../packages/schema/src/index.ts) for wire data and [core barrel](../packages/core/src/index.ts) for simulation APIs. The optional extension has its own version, currently 1. V3 names the product milestone. The configuration, replay, worker protocol and share envelope retain their V1 tags. The engine stays at 1.0.0 for this contract-only increment. Any later change to authoritative draws, effects, ordering or checkpoint representation requires a compatibility review and a versioned reader or a new engine version before merge.
+Use the [schema barrel](../packages/schema/src/index.ts) for wire data and [core barrel](../packages/core/src/index.ts) for simulation APIs. The optional extension has its own version, currently 1. V3 names the product milestone. The configuration, replay, worker protocol and share envelope retain their V1 tags. The replay writer and recorder use engine 1.1.0 when any intelligence flag is enabled. All other runs retain engine 1.0.0. The exact reader checks this pairing. Old projection-only recordings with enabled intelligence flags and readable checkpoints support snapshot playback.
 
 | Boundary | Reader and ownership | Migration and limits |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Allocate lazily, draw only at a documented eligible operation, and use stable ta
 
 [Run.advance](../packages/core/src/simulation/run.ts) owns the following order. [TICK_PHASES](../packages/schema/src/v3/keys.ts) names the integration points. The two decision phases run together per actor. Existing social and action learning callbacks stay at their original call sites.
 
-1. **Commands and resources** increment the tick and apply queued commands by increasing sequence. An accepted stop evaluates the roster and terminates immediately, skipping ordinary work. Otherwise refresh timed resources and decrement action durations.
+1. **Commands and resources** increment the tick and apply queued commands by increasing sequence. An accepted stop evaluates the roster and terminates immediately, skipping ordinary work. Otherwise refresh timed resources. On decision ticks sample any configured range reduction once per active observer. Advance or expire the eligible world change using that same range, then decrement durations.
 2. **Social and decay** deliver messages, integrate clues, settle commitments and record their outcomes, then decay learning and check emergence for each actor.
 3. **Perception and decision** run on ticks 1, 7, 13 and every sixth tick thereafter. In sorted active actor order, freeze the adaptive profile for this round, sense, update beliefs and collect an intention. All offers precede execution. Preserve the existing feasible-action checks, tie handling and incumbent margin.
 4. **Actions** resolve reservations in sorted roster order rotated by decision round modulo roster size. Apply social or registered actions and record immediate outcomes. Invalidate affected geometry once per committed change.
@@ -39,7 +39,7 @@ Allocate lazily, draw only at a documented eligible operation, and use stable ta
 6. **Decision events, objectives and termination** project decision explanations from the recorded decision, stage the ordinary decision events, evaluate resource timers, zones, crossings, goal learning and end conditions. A terminal event is last.
 7. **Checkpoint and publish** sample any due checkpoint, then publish staged events in emission order. Repeated snapshot reads do not advance time, record events or change the next decision.
 
-[FeaturePorts](../packages/core/src/simulation/features.ts) defines synchronous input and output types for trusted implementations. Each call gets run ID, tick, agent ID and resolved settings plus a read-only input. Return one typed proposal or null. Lead integration owns phase placement, random draws, validation, commit and event stamping. Only the explanation port is currently called. Other modules can implement against the interfaces without registering code in a configuration. The snapshot adapter also exposes existing trait, state, learning and clue data when selected.
+[FeaturePorts](../packages/core/src/simulation/features.ts) defines synchronous input and output types for trusted implementations. Each call gets run ID, tick, agent ID and resolved settings plus a read-only input. Return one typed proposal or null. Lead integration owns phase placement, random draws, validation, commit and event stamping. The uncertainty and explanation ports stamp samples and decisions. RunFeatures also projects validated learning outcomes, state signals and trait transitions. The lifecycle adapter tracks the current world change beyond event eviction. All implementations are compiled into core.
 
 | Experiment | Phase and input | Output and bounds |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Allocate lazily, draw only at a documented eligible operation, and use stable ta
 | evolution | Prior evidence and current trait intensity at a learning boundary | Trait delta bounded by the configured maximum, default 0. Evidence threshold 1–112 and positive tick cooldown. |
 | socialKnowledge | Social delivery, subject, sender, observed and received ticks, relay count and confidence | Applied reports only in views, newest 32 per agent, default TTL 240 ticks and 2 relays. Direct reports have zero relays. No hidden world query. |
 | worldActions | Action execution, registered action ID, target object ID and draw | Applied, failed or blocked outcome. At most 64 overrides. Use existing handler, predicate, effects and reservations. Enabled targets are protected from live removal. |
-| explanations | Decision event, recorded feasible selection and observations | Selected utility and nine signed factors or null, option count and first 8 observed subjects. No additional scoring. |
+| explanations | Decision event, recorded feasible selection and observations | Selected utility, nine signed factors and optional recorded contributions or null, option count and first 8 observed subjects. No additional scoring. |
 | tournament | Terminal round, tournament ID and round | Round completion and opt-in carryover summaries as specified above. No recursive history. |
 
 All experiments default to false, including when parameters are present. Existing `adaptive`, capabilities, rulesets, emergence, learning and policy options retain their legacy meanings. `buildFeatureExperimentPlan` validates explicit overrides once before seed and slot expansion. Up to 100,000 jobs use the same resolved configuration fields. Feature history evicts the oldest entry first at `explanations.history` (default 16, maximum 64 per run). It never renumbers the V1 outbox or displaces goal and terminal events. A consumer that misses entries can detect a sequence gap. Consumers needing a full trace must replay the journal from the start.

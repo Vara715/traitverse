@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, LIMITS, REPLAY_VERSION, V3_VERSION, parseReplay, parseSimulationSave } from '@traitverse/schema/index'
+import { engineVersionFor, LIMITS, REPLAY_VERSION, V3_VERSION, parseReplay, parseSimulationSave } from '@traitverse/schema/index'
 import type { Replay, SimulationSave } from '@traitverse/schema/index'
 import { canonicalJson, fnv1a32 } from '../replay/checksum'
 import type { DecisionHook } from './decisions'
@@ -26,7 +26,7 @@ export function subsystemDigest(run: Run): string {
 export function committedReplay(run: Run): Replay {
   if (run.journalFull || run.tick > LIMITS.replayTicks) throw new RangeError('Run exceeds V1 replay limits')
   const checkpoints = run.replaySnapshots().map(snapshot => ({ snapshot, checksum: fnv1a32(canonicalJson(snapshot)) }))
-  const record = { kind: 'replay', engineVersion: ENGINE_VERSION, replayVersion: REPLAY_VERSION,
+  const record = { kind: 'replay', engineVersion: engineVersionFor(run.config), replayVersion: REPLAY_VERSION,
     runId: run.id, throughTick: run.tick, commands: run.journal, initialConfig: run.config,
     checkpoints }
   // A large journal can leave less room than the rolling snapshot budget.
@@ -86,8 +86,9 @@ export function rebuild(save: SimulationSave, hook?: DecisionHook) {
     run.outbox = []
   }
   if (streams && canonicalJson(streams) !== canonicalJson(run.actors.map(actor => actor.streams.serialize()))) {
-    throw new Error('Random stream state differs from the recorded prefix')
+    throw new Error('Random stream mismatch with the recorded prefix')
   }
+  run.worldLifecycle?.drain()
   if (continuation) restoreContinuation(run, continuation)
   return run
 }

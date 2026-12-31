@@ -140,6 +140,7 @@ export function defaultActionStatsConfig(overrides?: Partial<ActionStatsConfig>)
 
   return Object.freeze({
     maxActionContexts,
+    ...(overrides?.retention === undefined ? {} : { retention: assertUnit(overrides.retention, 'actionStats.retention') }),
     rewardMin,
     rewardMax,
     priorValue,
@@ -266,7 +267,8 @@ export function updateActionContextStats(
   }
 
   const prevCount = existing?.count ?? 0
-  const previousValue = existing?.estimatedValue ?? config.priorValue
+  // Discount the previous estimate only when fresh evidence arrives in this context.
+  const previousValue = existing ? existing.estimatedValue * (config.retention ?? 1) : config.priorValue
   const previousUncertainty = existing
     ? computeActionUncertainty(existing.count, existing.variance, Math.max(0, tick - existing.lastTick), config)
     : 1

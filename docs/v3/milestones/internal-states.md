@@ -70,7 +70,7 @@ Every transition requires an `eventId` (`1..128` chars), monotonic non-negative 
 - Signal kinds: `stateShift`, `thresholdCrossed`, `thresholdCleared`, `recoveryStarted`, `setbackStreak`, `deadlineEscalation`, `cooldownActivated`, `stateReset`.
 - Band hysteresis (`lowEnter`/`lowExit`, `elevatedEnter`/`elevatedExit`, `highEnter`/`highExit`) prevents flicker near boundaries; routine `stateShift` signals respect `signalCooldownTicks` (`6`), while structural crossings emit immediately.
 - `signalHistory` and `pendingSignals` are bounded FIFO buffers (default `64`, cap `256`) with strictly monotonic `sequence` numbers.
-- `toFeatureStateChange` projects `confidence`, `morale`, `frustration`, `focus`, and `goalCommitment -> commitment` onto `@traitverse/schema`'s V3 `FeatureChange` (`stateChanged`); `mentalFatigue` and `perceivedUrgency` remain core/report-level until a wire version bump authorizes extending `TransientStateSchema`.
+- `toFeatureStateChange` projects `confidence`, `morale`, `frustration`, `focus`, and `goalCommitment -> commitment` onto `@traitverse/schema`'s V3 `FeatureChange` (`stateChanged`); `mentalFatigue` and `perceivedUrgency` are projected in the optional per-agent `strain` field.
 
 ## Reset, serialization & Lead integration
 
@@ -79,12 +79,9 @@ Every transition requires an `eventId` (`1..128` chars), monotonic non-negative 
 - `serializeInternalStates` emits canonical plain JSON-safe objects covering all values, bands, config, dimensions, cooldowns (including pruned `signalReadyAtTick` keys), deadline, streaks, stats, `recentEventIds`, `signalSequence`, `signalHistory`, and `pendingSignals`.
 - `restoreInternalStates` strictly validates exact keys (including `config` sub-objects), ID patterns, key allowlists for `signalReadyAtTick`, bounds, monotonic signal sequences, `min <= value <= max`, and `peak >= current`, detaching completely from caller input and preserving subsequent transitions, cooldowns, duplicate suppression, and signal sequences.
 
-### Suggested Lead wiring (outside this workstream's write scope)
+### Authoritative integration
 
-1. Export `@traitverse/core/internal-states/index` from `packages/core/src/index.ts` if desired alongside `explainDecision`.
-2. Attach one `InternalStateRuntime` per actor in `Run` / `spawn`, reset on `createSimulation.reset(newRunId)`, and serialize/restore alongside `streams` when enabling full save continuation (preserving V1 default digests when `runtime.v3.experiments.transientStates` is false).
-3. Feed observed action outcomes, discoveries, rejections/stalls, idle ticks, scenario deadlines, and rest/replan/social recovery events at the existing `decay` / `outcomes` / `objectives` phases, calling `computeInternalStateDecisionContribution` inside `scoreAction` / `decide` when enabled.
-4. Surface `buildInternalStateReport` and `drainInternalStateSignals` in worker telemetry / `RunStory` and project compatible changes via `toFeatureStateChange`.
+[RunFeatures](../../../packages/core/src/simulation/features.ts) owns one runtime per enabled actor. The [Phase B checkpoint](phase-b.md) describes decay, outcomes, scoring and reconstruction from the initial configuration and command journal.
 
 ## Verification
 

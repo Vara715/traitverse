@@ -1,5 +1,9 @@
 # Development state
 
+## Phase B integration · 2026-12-31
+
+The [Phase B candidate](docs/v3/milestones/phase-b.md) integrates uncertainty, traits, internal state and learning in the synchronous Run. Engine 1.1.0 identifies opt-in histories. Verification and publication remain pending. Earlier checkpoint notes below are historical.
+
 ## V3 contract candidate · 2026-12-30
 
 Added [versioned opt-in contracts](docs/V3_ARCHITECTURE.md), seeded stream banks, strict save parsing, bounded snapshot history, explanation projection, experiment and carryover adapters, and a dedicated verifier profile. Feature algorithms remain pending. No release or parallel implementation gate has advanced.

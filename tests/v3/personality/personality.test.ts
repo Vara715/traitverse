@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CharacterTemplateSchema, TraitDefinitionSchema } from '@traitverse/schema/index'
-import type { TraitDefinition } from '@traitverse/schema/index'
+import { CharacterTemplateSchema, TraitDefinitionSchema } from '../../../packages/schema/src/index'
+import type { TraitDefinition } from '../../../packages/schema/src/index'
 import {
   ALL_TRAITS,
   ALL_TRAIT_IDS,
@@ -15,10 +15,9 @@ import {
   createTraitCatalog,
   resolveTraitRegistry,
 } from '../../../packages/content/src/characters/traits'
-import { PRESET_CHARACTERS } from '../../../packages/content/src/characters/presets'
+import { DEFAULT_TRAIT_BUDGET, PRESET_CHARACTERS } from '../../../packages/content/src/characters/presets'
 import {
   BUDGET_EPSILON,
-  DEFAULT_TRAIT_BUDGET,
   createConfiguredLineup,
   createSeededStartingArrangement,
   validateCharacterLineup,

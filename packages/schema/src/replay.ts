@@ -2,22 +2,34 @@ import { z } from 'zod'
 import { StreamStateSchema } from './v3/streams'
 import { V3_LIMITS, V3_VERSION } from './v3/keys'
 import { bounded, parseBoundary } from '@traitverse/schema/boundary'
+import type { Configuration } from './content'
 import { ConfigurationSchema } from '@traitverse/schema/content'
 import { CommandEnvelopeSchema, SnapshotSchema } from '@traitverse/schema/runtime'
 import { ENGINE_VERSION, LIMITS, REPLAY_VERSION, RunIdSchema, TickSchema, issue } from '@traitverse/schema/shared'
+
+export const INTELLIGENCE_ENGINE_VERSION = '1.1.0'
+
+export function engineVersionFor(config: Configuration) {
+  const flags = config.runtime?.v3?.experiments
+  return flags?.uncertainty || flags?.traits || flags?.transientStates || flags?.learning
+    ? INTELLIGENCE_ENGINE_VERSION : ENGINE_VERSION
+}
 
 const checkpoint = z.object({
   snapshot: SnapshotSchema, checksum: z.string().regex(/^[0-9a-f]{8}$/, 'Expected eight lowercase hex digits'),
 }).strict()
 
 const replayFields = z.object({
-  kind: z.literal('replay'), replayVersion: z.literal(REPLAY_VERSION), engineVersion: z.literal(ENGINE_VERSION),
+  kind: z.literal('replay'), replayVersion: z.literal(REPLAY_VERSION), engineVersion: z.enum([ENGINE_VERSION, INTELLIGENCE_ENGINE_VERSION]),
   runId: RunIdSchema, throughTick: TickSchema.max(LIMITS.replayTicks), initialConfig: ConfigurationSchema,
   commands: z.array(CommandEnvelopeSchema).max(LIMITS.commands),
   checkpoints: z.array(checkpoint).max(LIMITS.checkpoints),
 }).strict()
 
 function validateReplay(record: z.infer<typeof replayFields>, ctx: z.RefinementCtx) {
+  if (record.engineVersion !== engineVersionFor(record.initialConfig)) {
+    issue(ctx, ['engineVersion'], 'Engine does not match the configured simulation')
+  }
   const { scenario } = record.initialConfig
   if (scenario.tickLimit !== null && record.throughTick > scenario.tickLimit) issue(ctx, ['throughTick'], 'Recording exceeds tick limit')
   let lastTick = 0
