@@ -1,4 +1,5 @@
 import { Island } from './Island'
+import { ShowdownQuickStart } from './showdown/index'
 
 const icons = {
   play: 'M6 4.5Q6 2.5 8 3.5L21 11Q22.5 12 21 13L8 20.5Q6 21.5 6 19.5Z',
@@ -49,7 +50,10 @@ export function GameHome({ open }: { open: (action: HomeAction) => void }) {
             ))}
           </nav>
         </div>
-        <Island />
+        <div className="home-right">
+          <ShowdownQuickStart onOpenPlay={() => open('play')} />
+          <Island />
+        </div>
       </div>
     </main>
   )

@@ -7,7 +7,7 @@ import { checkBuild, copyCharacter, createBuild, type CharacterBuild } from '../
 import '../setup/workshop.css'
 import type { SetupRulesOverrides } from '../setup/SetupRulesPanel'
 import { getCuratedScenario, SCENARIO_EXTENSIONS_BY_ID } from '@traitverse/content/catalog/index'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { CharacterTemplateSchema, LIMITS } from '@traitverse/schema/index'
 import type { CharacterTemplate, Configuration, TraitDefinition } from '@traitverse/schema/index'
 import type { CapabilityConfig, TraitBudgetMode } from '@traitverse/content/characters/index'
@@ -51,6 +51,14 @@ import {
 } from '../setup/CapabilitySettingsPanel'
 import type { CapabilityEditorState } from '../setup/CapabilitySettingsPanel'
 import { recordLaunchContext } from '../setup/launchContext'
+import { ShowdownWorkshop } from './showdown/index'
+import { consumeShowdownLaunch, peekShowdownLaunch } from './showdown/pendingLaunch'
+import {
+  buildShowdownFromState,
+  createDefaultShowdownSetup,
+  showdownSetupLabel,
+} from './showdown/showdownModel'
+import type { ShowdownSetupState } from './showdown/showdownModel'
 
 export interface QuickStartCardProps {
   readonly onLaunch: (payload: {
@@ -169,6 +177,29 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
   const [teamAssignments, setTeamAssignments] = useState<Readonly<Record<string, string>>>(initialDraft?.teamAssignments ?? {})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [launchMessage, setLaunchMessage] = useState<string | null>(null)
+  const [showdownState, setShowdownState] = useState<ShowdownSetupState | null>(() => {
+    const pending = peekShowdownLaunch()
+    if (!pending) return null
+    if (!pending.autoLaunch) return pending.state
+    return buildShowdownFromState(pending.state).ok ? null : pending.state
+  })
+
+  const showdownCheckedRef = useRef(false)
+  useEffect(() => {
+    if (showdownCheckedRef.current) return
+    showdownCheckedRef.current = true
+    const pending = consumeShowdownLaunch()
+    if (!pending || !pending.autoLaunch) return
+    const built = buildShowdownFromState(pending.state)
+    if (!built.ok) return
+    const launch = setup?.launch ?? onLaunch
+    launch({
+      config: built.config,
+      templateSetLabel: showdownSetupLabel(pending.state),
+      autoResume: true,
+      initialSpeed: pending.initialSpeed,
+    })
+  }, [setup, onLaunch])
 
   const setDraft = setup?.setDraft
   useEffect(() => {
@@ -657,6 +688,34 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
 
   const capabilityPercent = (value: number) => `${Math.round(value * 100)}%`
 
+  if (showdownState) {
+    return (
+      <div className="mt-8 space-y-3">
+        <button
+          type="button"
+          className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          onClick={() => setShowdownState(null)}
+        >
+          Back to standard setup
+        </button>
+        <ShowdownWorkshop
+          initialState={showdownState}
+          importedTraits={setup?.importedTraits}
+          onLaunch={(payload) => {
+            setShowdownState(null)
+            const launch = setup?.launch ?? onLaunch
+            launch({
+              config: payload.config,
+              templateSetLabel: payload.templateSetLabel,
+              autoResume: payload.autoResume,
+              ...(payload.initialSpeed !== undefined ? { initialSpeed: payload.initialSpeed } : {}),
+            })
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <section
       aria-labelledby="quick-start-heading"
@@ -677,6 +736,13 @@ export function QuickStartCard({ onLaunch }: QuickStartCardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowdownState(createDefaultShowdownSetup())}
+              className="rounded-xl border border-teal-800 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-900 hover:bg-teal-100"
+            >
+              Classic Trait Showdown
+            </button>
             <button
               type="button"
               onClick={handleOneClickDemo}

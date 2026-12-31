@@ -1,0 +1,343 @@
+.home-right {
+  display: grid;
+  gap: 1rem;
+  align-content: center;
+  min-width: 0;
+}
+
+.game-home .showdown-quick-start {
+  padding: 1.15rem 1.35rem;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.game-home .showdown-quick-start button:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.showdown-quick-start,
+.showdown-workshop {
+  border: 1px solid #cbd5e1;
+  border-radius: 1rem;
+  background: #ffffff;
+  color: #1c1917;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+.showdown-quick-start {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+
+.showdown-quick-head h2,
+.showdown-workshop h2 {
+  margin: 0.25rem 0 0.5rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+
+.showdown-eyebrow {
+  display: block;
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #0f766e;
+}
+
+.showdown-hint {
+  margin: 0.35rem 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #57534e;
+}
+
+.showdown-quick-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+
+.showdown-quick-roster li,
+.showdown-roster li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.showdown-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+.showdown-quick-controls,
+.showdown-workshop {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.showdown-workshop {
+  padding: 1.5rem;
+}
+
+.showdown-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.showdown-launch-bar,
+.showdown-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.showdown-launch {
+  border: 0;
+  border-radius: 0.6rem;
+  background: #0f766e;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 0.65rem 1.25rem;
+  cursor: pointer;
+}
+
+.showdown-launch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.showdown-secondary {
+  border: 1px solid #94a3b8;
+  border-radius: 0.6rem;
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 600;
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+}
+
+.showdown-quick-challenges,
+.showdown-challenge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.showdown-quick-challenges legend,
+.showdown-section legend {
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+
+.showdown-challenge {
+  display: grid;
+  gap: 0.3rem;
+  text-align: left;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0.8rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.showdown-challenge.is-selected {
+  border-color: #0f766e;
+  box-shadow: inset 0 0 0 1px #0f766e;
+  background: #f0fdfa;
+}
+
+.showdown-mechanics {
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
+.showdown-section {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem 1rem;
+}
+
+.showdown-field-grid,
+.showdown-subgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.showdown-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.85rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: #334155;
+}
+
+.showdown-slots li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  padding: 0.2rem 0.6rem;
+}
+
+.showdown-field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.showdown-field input,
+.showdown-field select {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.45rem;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.88rem;
+}
+
+.showdown-check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.showdown-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.6rem;
+}
+
+.showdown-roster {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.8rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+}
+
+.showdown-roster li {
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 0.35rem;
+}
+
+.showdown-roster button {
+  border: 0;
+  background: none;
+  color: #b91c1c;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.showdown-trait-editor {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.showdown-trait-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+}
+
+.showdown-advanced {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.showdown-disclosure {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  background: #f8fafc;
+}
+
+.showdown-disclosure > summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.showdown-disclosure[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.showdown-object-list {
+  margin: 0 0 0.75rem;
+  padding-left: 1.2rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.showdown-fairness {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid #99f6e4;
+  border-radius: 0.75rem;
+  background: #f0fdfa;
+  padding: 0.8rem 1rem;
+  font-size: 0.82rem;
+}
+
+.showdown-fairness p {
+  margin: 0;
+}
+
+.showdown-fairness [data-status='warning'] {
+  color: #b45309;
+}
+
+.showdown-fairness [data-status='invalid'] {
+  color: #b91c1c;
+}
+
+.showdown-errors {
+  border: 1px solid #fecaca;
+  border-radius: 0.75rem;
+  background: #fef2f2;
+  color: #991b1b;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+}
+
+.showdown-errors p {
+  margin: 0.2rem 0;
+}

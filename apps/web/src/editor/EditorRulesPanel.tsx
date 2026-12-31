@@ -1,4 +1,16 @@
+import { useState } from 'react'
 import { DEFAULT_CUSTOM_EMERGENCE_PACK } from '@traitverse/content/catalog/extensions'
+import {
+  buildShowdownV3Options,
+  readShowdownV3Settings,
+} from '@traitverse/content/scenarios/showdown/index'
+import type {
+  ShowdownEvolutionSettings,
+  ShowdownUncertaintySettings,
+  ShowdownWorldObjectSettings,
+} from '@traitverse/content/scenarios/showdown/index'
+import { V3RulesControls } from '../setup/V3RulesControls'
+import type { V3RulesPatch } from '../setup/V3RulesControls'
 import type {
   CatalogCompletionCondition,
   CatalogObjectiveMode,
@@ -67,6 +79,44 @@ export function EditorRulesPanel({ draft, onDispatch }: EditorRulesPanelProps) {
   const longDuration: LongDurationSpec = extensions.longDuration
   const availableObjects = draft.objects
   const teams = draft.teams ?? ruleset.teams
+  const [v3Settings, setV3Settings] = useState(() => readShowdownV3Settings(draft.v3, availableObjects))
+  const [v3Error, setV3Error] = useState<string | null>(null)
+  const [prevDraftV3, setPrevDraftV3] = useState(draft.v3)
+  const [lastEmittedV3, setLastEmittedV3] = useState(draft.v3)
+
+  if (draft.v3 !== prevDraftV3) {
+    setPrevDraftV3(draft.v3)
+    if (draft.v3 !== lastEmittedV3) {
+      setLastEmittedV3(draft.v3)
+      setV3Settings(readShowdownV3Settings(draft.v3, availableObjects))
+      setV3Error(null)
+    }
+  }
+
+  const handleV3Change = (patch: V3RulesPatch) => {
+    const next: {
+      uncertainty: ShowdownUncertaintySettings
+      evolution: ShowdownEvolutionSettings
+      worldObjects: ShowdownWorldObjectSettings
+    } = {
+      uncertainty: patch.uncertainty ?? v3Settings.uncertainty,
+      evolution: patch.evolution ?? v3Settings.evolution,
+      worldObjects: patch.worldObjects ?? v3Settings.worldObjects,
+    }
+    try {
+      const v3 = buildShowdownV3Options({
+        ...next,
+        objects: availableObjects,
+        characterIds: draft.characters.map(character => character.id),
+      })
+      setV3Settings(next)
+      setLastEmittedV3(v3)
+      setV3Error(null)
+      onDispatch({ type: 'update-v3', v3 })
+    } catch (error) {
+      setV3Error(error instanceof Error ? error.message : 'Invalid V3 settings.')
+    }
+  }
 
   const handleAddTimedObject = () => {
     const candidate = availableObjects.find(obj => !extensions.timedObjects.some(t => t.objectId === obj.id))
@@ -512,6 +562,14 @@ export function EditorRulesPanel({ draft, onDispatch }: EditorRulesPanelProps) {
             </label>
           </div>
         </fieldset>
+        <V3RulesControls
+          objects={availableObjects}
+          uncertainty={v3Settings.uncertainty}
+          evolution={v3Settings.evolution}
+          worldObjects={v3Settings.worldObjects}
+          onChange={handleV3Change}
+          error={v3Error}
+        />
       </div>
     </details>
   )

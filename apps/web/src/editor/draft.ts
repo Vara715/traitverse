@@ -31,7 +31,7 @@ import type {
   WorldObject,
 } from '@traitverse/content/catalog/types'
 import { collectPredicateObjectIds } from '@traitverse/content/validation/index'
-import type { Effect, Predicate } from '@traitverse/schema/index'
+import { V3OptionsSchema, type Effect, type Predicate, type V3Options } from '@traitverse/schema/index'
 import {
   DEFAULT_EDITOR_GRID_SIZE,
   EDITOR_DRAFT_KIND,
@@ -248,6 +248,7 @@ export function editorDraftFromConfiguration(
     ...(extras?.ruleset !== undefined ? { ruleset: extras.ruleset } : {}),
     ...(extras?.teams !== undefined ? { teams: extras.teams } : {}),
     ...(extras?.extensions !== undefined ? { extensions: extras.extensions } : {}),
+    ...(configuration.runtime?.v3 ? { v3: V3OptionsSchema.parse(configuration.runtime.v3) } : {}),
   }
 }
 
@@ -302,6 +303,7 @@ export function configurationFromEditorDraft(draft: EditorDraft): Configuration 
       objects: draft.objects,
       objectives: draft.objectives,
     },
+    ...(draft.v3 ? { runtime: { version: 1, v3: draft.v3 } } : {}),
   }
 }
 
@@ -388,6 +390,35 @@ export function updateObjectReferences(draft: EditorDraft, from: string, to: str
         })),
       }
     : undefined
+  let v3 = draft.v3
+  if (v3 !== undefined) {
+    let v3Changed = false
+    let nextUncertainty = v3.uncertainty
+    const world = v3.uncertainty?.world
+    if (world && world.mode !== 'disabled' && world.eligibleObjectIds && world.eligibleObjectIds.includes(from)) {
+      v3Changed = true
+      nextUncertainty = {
+        ...v3.uncertainty!,
+        world: {
+          ...world,
+          eligibleObjectIds: world.eligibleObjectIds.map(id => id === from ? to : id),
+        },
+      }
+    }
+    let nextWorldActions = v3.worldActions
+    if (v3.worldActions?.some(row => row.targetObjectId === from)) {
+      v3Changed = true
+      nextWorldActions = v3.worldActions.map(row =>
+        row.targetObjectId === from ? { ...row, targetObjectId: to } : row)
+    }
+    if (v3Changed) {
+      v3 = {
+        ...v3,
+        ...(nextUncertainty !== undefined ? { uncertainty: nextUncertainty } : {}),
+        ...(nextWorldActions !== undefined ? { worldActions: nextWorldActions } : {}),
+      }
+    }
+  }
   return {
     ...draft,
     objects: draft.objects.map(object => object.id === from ? { ...object, id: to } : object),
@@ -402,6 +433,7 @@ export function updateObjectReferences(draft: EditorDraft, from: string, to: str
     })),
     ...(ruleset !== undefined ? { ruleset } : {}),
     ...(extensions !== undefined ? { extensions } : {}),
+    ...(v3 !== undefined ? { v3 } : {}),
   }
 }
 
@@ -1148,6 +1180,18 @@ export function setDraftExtensions(
     return rest
   }
   return { ...draft, extensions }
+}
+
+export function setDraftV3(
+  draft: EditorDraft,
+  v3: V3Options | undefined,
+): EditorDraft {
+  if (v3 === undefined) {
+    const rest = { ...draft }
+    delete (rest as { v3?: V3Options }).v3
+    return rest
+  }
+  return { ...draft, v3 }
 }
 
 export function setDraftPrimaryMode(draft: EditorDraft, mode: CatalogObjectiveMode): EditorDraft {

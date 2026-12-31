@@ -10,6 +10,8 @@ import type {
   TraitDefinition,
   WorldObject,
 } from '@traitverse/content/catalog/types'
+import { validateShowdownV3Options } from '@traitverse/content/scenarios/showdown/index'
+import type { V3Options } from '@traitverse/schema/index'
 import { validateConfigurationData } from '@traitverse/content/validation/index'
 import type { ValidationIssue, ValidationOptions, ValidationResult } from '@traitverse/content/validation/index'
 import { finishValidation, fromCatalogError } from '@traitverse/content/validation/types'
@@ -70,10 +72,14 @@ export function validateEditorDraft(
   }
   const baseResult = validateConfigurationData(draft, effectiveOptions)
   const extraIssues: ValidationIssue[] = []
+  const knownObjectIds = new Set(draft.objects.map(obj => obj.id))
+  const knownActionIds = new Set(draft.actions.map(action => action.id))
+  const knownCharacterIds = new Set(draft.characters.map(character => character.id))
+  const knownTraitIds = new Set(draft.traits.map(trait => trait.id))
   if (draft.extensions !== undefined) {
     const extRes = validateScenarioExtensions(draft.extensions, {
-      knownObjectIds: new Set(draft.objects.map(obj => obj.id)),
-      knownActionIds: new Set(draft.actions.map(action => action.id)),
+      knownObjectIds,
+      knownActionIds,
       knownTeamIds: new Set((draft.teams ?? draft.ruleset?.teams ?? []).map(team => team.id)),
     })
     if (!extRes.ok) {
@@ -81,6 +87,92 @@ export function validateEditorDraft(
         const mapped = fromCatalogError(issue)
         extraIssues.push({ ...mapped, path: ['extensions', ...mapped.path] })
       }
+    }
+  }
+  if (draft.v3 !== undefined) {
+    try {
+      const validated = validateShowdownV3Options(draft.v3)
+      const world = validated.uncertainty?.world
+      if (world && world.mode !== 'disabled') {
+        world.eligibleObjectIds?.forEach((id, index) => {
+          if (!knownObjectIds.has(id)) {
+            extraIssues.push({
+              code: 'unknownReference',
+              path: ['v3', 'uncertainty', 'world', 'eligibleObjectIds', index],
+              message: `V3 eligible object '${id}' does not exist in the scenario.`,
+              hint: 'Select an existing object or clear it from V3 luck eligibility.',
+              severity: 'error',
+              origin: 'semantic',
+            })
+          }
+        })
+        world.individualModifiers?.entries.forEach((entry, index) => {
+          const characterId = entry.agentId.slice('agent:'.length)
+          if (!knownCharacterIds.has(characterId)) {
+            extraIssues.push({
+              code: 'unknownReference',
+              path: ['v3', 'uncertainty', 'world', 'individualModifiers', 'entries', index, 'agentId'],
+              message: `V3 luck modifier references missing character '${characterId}'.`,
+              hint: 'Remove the stale modifier or restore the character.',
+              severity: 'error',
+              origin: 'semantic',
+            })
+          }
+        })
+      }
+      validated.traits?.forEach((row, index) => {
+        if (!knownTraitIds.has(row.traitId)) {
+          extraIssues.push({
+            code: 'unknownReference',
+            path: ['v3', 'traits', index, 'traitId'],
+            message: `V3 trait override references missing trait '${row.traitId}'.`,
+            hint: 'Add the trait definition or remove the override.',
+            severity: 'error',
+            origin: 'semantic',
+          })
+        }
+      })
+      validated.worldActions?.forEach((row, index) => {
+        if (!knownActionIds.has(row.actionId)) {
+          extraIssues.push({
+            code: 'unknownReference',
+            path: ['v3', 'worldActions', index, 'actionId'],
+            message: `V3 world action references missing action '${row.actionId}'.`,
+            hint: 'Choose an action present in the scenario.',
+            severity: 'error',
+            origin: 'semantic',
+          })
+        }
+        const target = draft.objects.find(object => object.id === row.targetObjectId)
+        if (!target) {
+          extraIssues.push({
+            code: 'unknownReference',
+            path: ['v3', 'worldActions', index, 'targetObjectId'],
+            message: `V3 world action references missing target object '${row.targetObjectId}'.`,
+            hint: 'Choose an existing object or remove the world action override.',
+            severity: 'error',
+            origin: 'semantic',
+          })
+        } else if (!target.actionIds.includes(row.actionId)) {
+          extraIssues.push({
+            code: 'unknownReference',
+            path: ['v3', 'worldActions', index],
+            message: `V3 world action target '${row.targetObjectId}' does not expose action '${row.actionId}'.`,
+            hint: 'Attach the action to the object or update the target.',
+            severity: 'error',
+            origin: 'semantic',
+          })
+        }
+      })
+    } catch (error) {
+      extraIssues.push({
+        code: 'invalidSchema',
+        path: ['v3'],
+        message: error instanceof Error ? error.message : 'Invalid V3 options.',
+        hint: 'Check V3 uncertainty, learning, evolution and world-action values.',
+        severity: 'error',
+        origin: 'draft',
+      })
     }
   }
   const result = extraIssues.length > 0
@@ -126,7 +218,10 @@ export function explainEditorBlockers(validation: EditorDraftValidation | Valida
 
 export const explainDraftBlockers = explainEditorBlockers
 
-function draftFromRecord(record: Record<string, unknown>): EditorDraft | null {
+function draftFromRecord(record: Record<string, unknown>): {
+  readonly draft: EditorDraft
+  readonly v3Error: string | null
+} | null {
   const scenario = isRecord(record['scenario']) ? record['scenario'] : null
   const isConfiguration = scenario !== null && (record['kind'] === 'configuration' || record['kind'] === undefined)
   const source = isConfiguration ? scenario : record
@@ -154,6 +249,18 @@ function draftFromRecord(record: Record<string, unknown>): EditorDraft | null {
   const tickLimitRaw = source['tickLimit']
   const tickLimit = tickLimitRaw === null || typeof tickLimitRaw === 'number' ? tickLimitRaw : null
   const extras = isConfiguration ? {} : normalizeExtras(record)
+  const v3Candidate = isConfiguration
+    ? (isRecord(record['runtime']) ? record['runtime']['v3'] : undefined)
+    : record['v3']
+  let v3: V3Options | undefined
+  let v3Error: string | null = null
+  if (v3Candidate !== undefined) {
+    try {
+      v3 = validateShowdownV3Options(v3Candidate)
+    } catch (error) {
+      v3Error = error instanceof Error ? error.message : 'Invalid V3 options in imported draft.'
+    }
+  }
   const draft: EditorDraft = {
     kind: EDITOR_DRAFT_KIND,
     id: stringOr(source['id'], 'imported-course'),
@@ -171,8 +278,9 @@ function draftFromRecord(record: Record<string, unknown>): EditorDraft | null {
     ...(extras.ruleset !== undefined ? { ruleset: extras.ruleset } : {}),
     ...(extras.teams !== undefined ? { teams: extras.teams } : {}),
     ...(extras.extensions !== undefined ? { extensions: extras.extensions } : {}),
+    ...(v3 !== undefined ? { v3 } : {}),
   }
-  return draft
+  return { draft, v3Error }
 }
 
 export function importEditorDraft(
@@ -196,8 +304,8 @@ export function importEditorDraft(
     }]
     return { loaded: false, ok: false, draft: null, validation: null, errors }
   }
-  const draft = draftFromRecord(record)
-  if (draft === null) {
+  const parsed = draftFromRecord(record)
+  if (parsed === null) {
     const errors: readonly ValidationIssue[] = [{
       code: 'invalidSchema',
       path: [],
@@ -208,10 +316,36 @@ export function importEditorDraft(
     }]
     return { loaded: false, ok: false, draft: null, validation: null, errors }
   }
-  const validation = validateEditorDraft(draft, options)
+  const { draft, v3Error } = parsed
+  const baseValidation = validateEditorDraft(draft, options)
+  if (v3Error === null) {
+    return {
+      loaded: true,
+      ok: baseValidation.ok,
+      draft,
+      validation: baseValidation,
+      errors: baseValidation.errors,
+    }
+  }
+  const v3Issue: ValidationIssue = {
+    code: 'invalidSchema',
+    path: ['v3'],
+    message: v3Error,
+    hint: 'Fix or remove the invalid V3 settings object.',
+    severity: 'error',
+    origin: 'import',
+  }
+  const merged = finishValidation([...baseValidation.errors, ...baseValidation.warnings, v3Issue], options.maxErrors)
+  const validation: EditorDraftValidation = {
+    ...merged,
+    blockers: merged.blockers.length > 0 ? merged.blockers : merged.errors,
+    playable: false,
+    config: null,
+    result: merged,
+  }
   return {
     loaded: true,
-    ok: validation.ok,
+    ok: false,
     draft,
     validation,
     errors: validation.errors,
