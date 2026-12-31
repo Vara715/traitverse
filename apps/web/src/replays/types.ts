@@ -4,6 +4,16 @@ import type { SpeedMultiplier } from '../worker/index'
 
 export type ReplayPlaybackMode = 'exact' | 'snapshot-only' | 'unsupported'
 
+export interface ReplayRecording {
+  readonly mode: ReplayPlaybackMode
+  readonly config: Configuration | null
+  readonly events: readonly Event[]
+  readonly initialSnapshot: Snapshot | null
+  readonly finalSnapshot: Snapshot | null
+  readonly throughTick: number
+  readonly eventsUnavailableReason: string | null
+}
+
 export interface ReplayLibraryItem {
   readonly id: string
   readonly name: string
