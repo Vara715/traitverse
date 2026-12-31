@@ -15,6 +15,7 @@ import {
   ingestObservedEvidence,
   recordLearningEpisode,
   restartAgentLearning,
+  resolveEvolutionPacingConfig,
   restoreAgentLearning,
   serializeAgentLearning,
   snapshotAgentLearning,
@@ -119,6 +120,46 @@ describe('V3 adaptive learning, pacing, transfer, retention, and policies', () =
     expect(standard.firstTick!).toBeLessThan(slow.firstTick!)
     expect(slow.firstTick!).toBeGreaterThanOrEqual(900)
     expect(standard.firstTick!).toBeGreaterThanOrEqual(360)
+    expect(accelerated.firstTick!).toBeGreaterThanOrEqual(60)
+  })
+
+  it('keeps meaningful evidence mandatory across all enabled pacing modes including accelerated', () => {
+    const base = makeBaseConfig()
+    for (const mode of EVOLUTION_PACING_MODES) {
+      expect(() => resolveEvolutionPacingConfig({ mode, requireMeaningfulEvidence: false })).toThrow(RangeError)
+      const state = createAgentLearningState(base, run1, {
+        config: { evolutionPacing: mode },
+      })
+      for (let tick = 1; tick <= 1800; tick += 6) {
+        recordLearningEpisode(state, {
+          tick,
+          kind: 'actionOutcome',
+          outcome: 'success',
+          actionId: 'walk',
+          reward: 0.2,
+          salience: 0.5,
+          confidence: 1,
+          tags: ['route', 'solo'],
+        })
+        if ((tick - 1) % 12 === 0) {
+          recordLearningEpisode(state, {
+            tick,
+            kind: 'rest',
+            outcome: 'success',
+            actionId: 'rest',
+            reward: 0.3,
+            salience: 0.5,
+            confidence: 1,
+            tags: ['rest', 'recovery', 'caution'],
+            traitEvidence: [{ traitId: 'discipline', signedStrength: 0.4, reason: 'routine-rest' }],
+          })
+        }
+      }
+      const snap = snapshotAgentLearning(state, undefined, 1800)
+      expect(snap.emergence.totalActivations).toBe(0)
+      expect(snap.traitDrift.totalChanges).toBe(0)
+      expect(snap.traitDrift.traits).toHaveLength(0)
+    }
   })
 
   it('keeps original template, temporary state, learned preferences, capabilities, and emergent traits distinguishable', () => {
@@ -164,6 +205,12 @@ describe('V3 adaptive learning, pacing, transfer, retention, and policies', () =
     const serialized = JSON.parse(JSON.stringify(serializeAgentLearning(state)))
     const restored = restoreAgentLearning(serialized, base)
     expect(snapshotAgentLearning(restored, tempState, 550)).toEqual(snap)
+
+    // Explicit legacy null pacing survives continuation even if an override config is supplied.
+    const explicitNull = restoreAgentLearning({ ...serialized, evolutionPacing: null }, base, {
+      config: { evolutionPacing: 'standard' },
+    })
+    expect(explicitNull.evolutionPacing).toBeNull()
 
     // Independent restart clears all accumulated changes while preserving baseConfig reference.
     const restarted = restartAgentLearning(restored, run2)
@@ -229,6 +276,14 @@ describe('V3 adaptive learning, pacing, transfer, retention, and policies', () =
     })
     expect(transfer.estimate.source).toBe('familyTransfer')
     expect(transfer.transfer.recommended.length).toBeGreaterThanOrEqual(1)
+    const crossFormat = getContextualActionValueEstimate(
+      state.actionStats,
+      'solve_north_puzzle',
+      'solve_north_puzzle|puzzle|high',
+      20,
+    )
+    expect(crossFormat.source).toBe('similarContext')
+    expect(crossFormat.value).toBeGreaterThan(0)
     expect(
       getContextualActionValueEstimate(
         state.actionStats,
@@ -237,6 +292,38 @@ describe('V3 adaptive learning, pacing, transfer, retention, and policies', () =
         20,
       ).source,
     ).toBe('similarContext')
+    // Opposing blockage state must not leak through aggregate fallback
+    const opposed = getContextualActionValueEstimate(
+      state.actionStats,
+      'pass_south_gate',
+      'pass_south_gate|target:gate|energy:high|blocked:0',
+      20,
+    )
+    expect(opposed.source).toBe('prior')
+    expect(opposed.value).toBe(0)
+
+    // Unrelated subject with a shared generic tag must not lift gate_south backoff
+    const unrelated = ingestObservedEvidence(state, {
+      tick: 19,
+      observedTick: 19,
+      source: 'report',
+      reporterId: solId,
+      subjectId: 'object:gate_north',
+      eventType: 'obstacleCleared',
+      rawConfidence: 0.9,
+      trust: 0.8,
+      hops: 1,
+      tags: ['gate'],
+    })
+    expect(unrelated.ingestion.accepted).toBe(true)
+    expect(unrelated.invalidatedStrategyKeys).toEqual([])
+    expect(
+      getActionRecommendation(state, {
+        actionId: 'pass_south_gate',
+        contextKey: 'pass_south_gate|target:gate|energy:high|blocked:1',
+        tick: 19,
+      }).reconsideration.allowRetry,
+    ).toBe(false)
 
     // Peer reports gate cleared -> lifts backoff, duplicate ignored, self-report rejected
     const report = ingestObservedEvidence(state, {

@@ -1,6 +1,9 @@
 import { AgentIdSchema, LIMITS, RunIdSchema } from '@traitverse/schema/index'
 import type { AgentId, ObjectId, RunId } from '@traitverse/schema/index'
-import { getEvolutionPacingProfile } from '../evolution/pacing'
+import {
+  getEvolutionPacingProfile,
+  isEpisodeMeaningfulForPacing,
+} from '../evolution/pacing'
 import type { EvolutionPacingConfig, EvolutionPacingProfile } from '../evolution/pacing'
 import {
   clearEpisodicMemory,
@@ -393,7 +396,11 @@ export function recordLearningEpisode(
   }
 
   const traitDriftOutcomes: TraitDriftOutcome[] = []
-  if (input.traitEvidence && input.traitEvidence.length > 0) {
+  if (
+    input.traitEvidence &&
+    input.traitEvidence.length > 0 &&
+    isEpisodeMeaningfulForPacing(episode, state.evolutionPacing).meaningful
+  ) {
     for (const evidence of input.traitEvidence) {
       const outcome = recordTraitEvidence(
         state.traitDrift,
@@ -826,6 +833,9 @@ export function restoreAgentLearning(
     ...options,
     config: mergedConfig,
   })
+  const effectivePacing: EvolutionPacingProfile | null = data.evolutionPacing === null
+    ? null
+    : state.evolutionPacing
   const memory = restoreEpisodicMemory(data.memory)
   if (memory.runId !== state.runId || memory.agentId !== state.agentId) {
     throw new Error('Serialized episodic memory identity mismatch')
@@ -837,11 +847,11 @@ export function restoreAgentLearning(
   const evidenceIngestion = data.evidenceIngestion !== undefined
     ? restoreEvidenceIngestion(data.evidenceIngestion)
     : createEvidenceIngestionState(state.config.evidenceIngestion)
-  const practice = restorePracticeState(data.practice, state.evolutionPacing)
-  const traitDrift = restoreTraitDriftState(data.traitDrift, state.evolutionPacing)
+  const practice = restorePracticeState(data.practice, effectivePacing)
+  const traitDrift = restoreTraitDriftState(data.traitDrift, effectivePacing)
   const alliances = restoreAllianceState(data.alliances, state.agentId)
   const emergence = restoreEmergenceRuntimeState(data.emergence, state.emergenceRegistry, {
-    pacing: state.evolutionPacing,
+    pacing: effectivePacing,
   })
 
   // Validate traitChanges against unified runtimeConfig and freeze.
@@ -869,6 +879,7 @@ export function restoreAgentLearning(
 
   return {
     ...state,
+    evolutionPacing: effectivePacing,
     memory,
     actionStats,
     strategyMemory,

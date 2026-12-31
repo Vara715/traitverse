@@ -176,6 +176,12 @@ test('evolution pacing enforces disabled=0 and documented slow < standard < acce
   assert.deepEqual(summary.map((s) => s.relativeRate), [0, 0.5, 1, 1.5])
   assert.throws(() => evolution.resolveEvolutionPacingConfig('turbo'), RangeError)
   assert.throws(() => evolution.resolveEvolutionPacingConfig({ mode: 'standard', minElapsedTick: -1 }), RangeError)
+  assert.throws(() => evolution.resolveEvolutionPacingConfig({ mode: 'accelerated', requireMeaningfulEvidence: false }), RangeError)
+  assert.throws(() => evolution.resolveEvolutionPacingConfig({ mode: 'standard', requireMeaningfulEvidence: false }), RangeError)
+  assert.throws(() => evolution.resolveEvolutionPacingConfig({ mode: 'slow', requireMeaningfulEvidence: false }), RangeError)
+  for (const mode of evolution.EVOLUTION_PACING_MODES) {
+    assert.equal(evolution.getEvolutionPacingProfile(mode).requireMeaningfulEvidence, true)
+  }
 
   const meaningfulDiscovery = (tick) =>
     tick % 60 === 10
@@ -218,7 +224,7 @@ test('evolution pacing enforces disabled=0 and documented slow < standard < acce
   })
 })
 
-test('standard and slow pacing suppress routine short-run walk loops while baseline unpaced reproduced rapid evolution', () => {
+test('all enabled pacing modes suppress routine short-run walk and rest loops while baseline unpaced reproduced rapid evolution', () => {
   const routineWalk = (tick) =>
     (tick - 1) % 6 === 0
       ? [{
@@ -229,6 +235,19 @@ test('standard and slow pacing suppress routine short-run walk loops while basel
           salience: 0.5,
           confidence: 1,
           tags: ['route', 'solo'],
+          evidenceRef: { eventSequence: tick },
+        }]
+      : []
+  const routineRest = (tick) =>
+    (tick - 1) % 12 === 0
+      ? [{
+          kind: 'rest',
+          outcome: 'success',
+          actionId: 'rest',
+          reward: 0.3,
+          salience: 0.5,
+          confidence: 1,
+          tags: ['rest', 'recovery', 'caution'],
           evidenceRef: { eventSequence: tick },
         }]
       : []
@@ -251,13 +270,13 @@ test('standard and slow pacing suppress routine short-run walk loops while basel
   assert.equal(rt.totalActivations, 5)
   assert.ok(Math.abs(rt.totalIntensityDelta - 0.4) < 1e-9)
 
-  // Now verify standard and slow block routine walk-only evolution completely over 1800 ticks
-  const disabledWalk = runPacingScenario('disabled', 1800, routineWalk)
-  const slowWalk = runPacingScenario('slow', 1800, routineWalk)
-  const stdWalk = runPacingScenario('standard', 1800, routineWalk)
-  assert.equal(disabledWalk.totalActivations, 0)
-  assert.equal(slowWalk.totalActivations, 0)
-  assert.equal(stdWalk.totalActivations, 0)
+  // Verify disabled, slow, standard, and accelerated all block routine walk-only and rest-only loops over 1800 ticks
+  for (const mode of evolution.EVOLUTION_PACING_MODES) {
+    const walkRes = runPacingScenario(mode, 1800, routineWalk)
+    const restRes = runPacingScenario(mode, 1800, routineRest)
+    assert.equal(walkRes.totalActivations, 0, `${mode} should block routine walk-only evolution`)
+    assert.equal(restRes.totalActivations, 0, `${mode} should block routine rest-only evolution`)
+  }
 })
 
 test('emergence prevents consumed episode re-activation, bounds consumed IDs, and distinguishes layers on restart', () => {
@@ -346,7 +365,7 @@ test('contextual action values support similarity transfer and family transfer w
   assert.equal(simEst.source, 'similarContext')
   assert.ok(simEst.value > 0 && simEst.value < actionStats.getActionValueEstimate(state, 'solve_north_puzzle', 'solve_north_puzzle|target:puzzle|energy:high|crowded:0', 60).value)
 
-  // Unseen related action in same family transfers attenuated knowledge
+  // Unseen related action in same family transfers attenuated knowledge across both key formats
   const famEst = actionStats.getContextualActionValueEstimate(
     state,
     'solve_south_puzzle',
@@ -355,6 +374,36 @@ test('contextual action values support similarity transfer and family transfer w
   )
   assert.equal(famEst.source, 'familyTransfer')
   assert.ok(famEst.value > 0)
+  const posEst = actionStats.getContextualActionValueEstimate(
+    state,
+    'solve_west_puzzle',
+    'solve_west_puzzle|puzzle|high',
+    60,
+  )
+  assert.equal(posEst.source, 'familyTransfer')
+  assert.ok(posEst.value > 0)
+
+  // Contextual aggregate fallback must not bleed opposing blockage state into unseen context
+  const blockedOnly = actionStats.createActionStatsState({
+    alphaSchedule: 'constant',
+    baseAlpha: 0.3,
+    maxStepDelta: 0.3,
+  })
+  actionStats.updateActionContextStats(blockedOnly, {
+    tick: 10,
+    actionId: 'walk',
+    contextKey: 'walk|blocked',
+    outcome: 'failure',
+    reward: -0.9,
+  })
+  const clearFromBlockedOnly = actionStats.getContextualActionValueEstimate(
+    blockedOnly,
+    'walk',
+    'walk|clear',
+    15,
+  )
+  assert.equal(clearFromBlockedOnly.source, 'prior')
+  assert.equal(clearFromBlockedOnly.value, 0)
 })
 
 test('strategy memory separates successful/unsuccessful buckets, enforces deterministic eviction, transfers, and reconsiders after failures', () => {
@@ -409,6 +458,16 @@ test('strategy memory separates successful/unsuccessful buckets, enforces determ
   assert.equal(changedCtx.status, 'reconsiderReady')
   assert.equal(changedCtx.reason, 'contextChanged')
 
+  // Unrelated subject sharing a generic tag must not invalidate gate_a's failure hold
+  const otherGate = strategy.invalidateFailedStrategiesForEvidence(mem, {
+    tick: 28,
+    reason: 'obstacleCleared',
+    subjectId: 'object:gate_other',
+    tags: ['puzzle'],
+  })
+  assert.deepEqual(otherGate, [])
+  assert.equal(strategy.evaluateReconsideration(mem, failRes.record.strategyKey, 28).allowRetry, false)
+
   const invalidated = strategy.invalidateFailedStrategiesForEvidence(mem, {
     tick: 29,
     reason: 'obstacleCleared',
@@ -431,6 +490,25 @@ test('strategy memory separates successful/unsuccessful buckets, enforces determ
   const restored = strategy.restoreStrategyMemory(JSON.parse(JSON.stringify(serialized)))
   assert.deepEqual(strategy.snapshotStrategyMemory(restored, 35), strategy.snapshotStrategyMemory(mem, 35))
   assert.throws(() => strategy.restoreStrategyMemory({ ...serialized, evictedStrategies: null }), RangeError)
+  assert.throws(() => strategy.restoreStrategyMemory({ ...serialized, config: 'bad' }), RangeError)
+  assert.throws(() => strategy.restoreStrategyMemory({
+    ...serialized,
+    strategies: serialized.strategies.map((item, i) =>
+      i === 0 ? { ...item, reconsideration: { ...item.reconsideration, lastInvalidationReason: 'bogus' } } : item,
+    ),
+  }), RangeError)
+  assert.throws(() => strategy.restoreStrategyMemory({
+    ...serialized,
+    strategies: serialized.strategies.map((item, i) =>
+      i === 0 ? { ...item, signature: { ...item.signature, energyBucket: 'ultra' } } : item,
+    ),
+  }), RangeError)
+  assert.throws(() => strategy.restoreStrategyMemory({
+    ...serialized,
+    strategies: serialized.strategies.map((item, i) =>
+      i === 0 ? { ...item, evidenceEpisodeIds: [123] } : item,
+    ),
+  }), RangeError)
   assert.throws(() => strategy.restoreStrategyMemory(JSON.parse('{"__proto__":{"x":1}}')))
 })
 
@@ -479,6 +557,12 @@ test('observed evidence ingestion rejects invalid/self/future/duplicate evidence
   const ser = ingestion.serializeEvidenceIngestion(state)
   const rest = ingestion.restoreEvidenceIngestion(JSON.parse(JSON.stringify(ser)))
   assert.deepEqual(ingestion.snapshotEvidenceIngestion(rest, 23), ingestion.snapshotEvidenceIngestion(state, 23))
+  assert.throws(() => ingestion.restoreEvidenceIngestion({ ...ser, config: 'bad' }), RangeError)
+  assert.throws(() => ingestion.restoreEvidenceIngestion({ ...ser, dedupKeys: [42] }), RangeError)
+  assert.throws(() => ingestion.restoreEvidenceIngestion({
+    ...ser,
+    provenance: ser.provenance.map((item, i) => i === 0 ? { ...item, invalidationReason: 'bogus' } : item),
+  }), RangeError)
 })
 
 test('practice and trait drift enforce pacing modes and prevent cross-cycle duplicate episode inflation', () => {
@@ -647,6 +731,38 @@ test('AgentLearningState end-to-end: pacing, evidence invalidation, transfer, co
   assert.equal(legacyRestored.evolutionPacing, null)
   assert.equal(legacyRestored.strategyMemory.strategies.size, 0)
   assert.equal(legacyRestored.evidenceIngestion.ingestedCount, 0)
+
+  // Explicit null evolutionPacing in serialized payload is preserved even when caller supplies a mode override
+  const explicitLegacyPayload = { ...legacyPayload, evolutionPacing: null }
+  const explicitLegacyRestored = learningStore.restoreAgentLearning(explicitLegacyPayload, base, {
+    config: { evolutionPacing: 'standard' },
+  })
+  assert.equal(explicitLegacyRestored.evolutionPacing, null)
+  assert.equal(explicitLegacyRestored.emergence.pacing, null)
+  assert.equal(explicitLegacyRestored.practice.pacing, null)
+  assert.equal(explicitLegacyRestored.traitDrift.pacing, null)
+
+  // Routine low-value rest with traitEvidence is gated out under accelerated pacing
+  const accRoutine = learningStore.createAgentLearningState(base, 'run:acc-routine', {
+    config: { evolutionPacing: 'accelerated' },
+  })
+  for (let tick = 10; tick <= 600; tick += 20) {
+    learningStore.recordLearningEpisode(accRoutine, {
+      tick,
+      kind: 'rest',
+      outcome: 'success',
+      actionId: 'rest',
+      reward: 0.3,
+      salience: 0.5,
+      confidence: 1,
+      tags: ['rest', 'recovery', 'caution'],
+      traitEvidence: [{ traitId: 'discipline', signedStrength: 0.5, reason: 'routine-rest' }],
+    })
+  }
+  const accRoutineSnap = learningStore.snapshotAgentLearning(accRoutine, undefined, 600)
+  assert.equal(accRoutineSnap.emergence.totalActivations, 0)
+  assert.equal(accRoutineSnap.traitDrift.totalChanges, 0)
+  assert.equal(accRoutineSnap.traitDrift.traits.length, 0)
 
   // Independent restart resets all accumulated state while preserving baseConfig identity
   assert.throws(() => learningStore.restartAgentLearning(restored, 'run:store-1'), /fresh run ID/)

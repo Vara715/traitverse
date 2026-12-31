@@ -47,18 +47,20 @@ Implemented in [packages/core/src/evolution/pacing.ts](../../../packages/core/sr
 | `disabled` | `0.0×` | `false` / `false` / `false` | blocked | blocked | blocked | `0×` / `0×` / `0×` | blocked |
 | `slow` | `0.5×` | `true` / `true` / `true` | `900` (`30.0 s`) | `2.0×` / `2.0×` / `5.0×` | `1.6×` / `0.1×` / `4.0×` | `4.0×` / `0.5×` / `0.75×` | required (`actionOutcome >= 0.30`, `rest >= 0.40`, or `salience >= 0.70`) |
 | `standard` | `1.0×` | `true` / `true` / `true` | `360` (`12.0 s`) | `1.4×` / `1.5×` / `3.0×` | `1.25×` / `0.25×` / `2.0×` | `2.0×` / `1.0×` / `1.0×` | required (`actionOutcome >= 0.25`, `rest >= 0.35`, or `salience >= 0.65`) |
-| `accelerated` | `1.5×` | `true` / `true` / `true` | `60` (`2.0 s`) | `1.0×` / `1.0×` / `1.0×` | `1.0×` / `0.5×` / `1.0×` | `1.0×` / `1.5×` / `1.0×` | optional (`false` by default) |
+| `accelerated` | `1.5×` | `true` / `true` / `true` | `60` (`2.0 s`) | `1.0×` / `1.0×` / `1.0×` | `1.0×` / `0.5×` / `1.0×` | `1.0×` / `1.5×` / `1.0×` | required (`actionOutcome >= 0.25`, `rest >= 0.35`, or `salience >= 0.65`) |
+
+Meaningful-evidence filtering is mandatory across **all** enabled pacing modes (including `accelerated`); passing `requireMeaningfulEvidence: false` is rejected with a `RangeError`. Acceleration operates strictly through timing (`minElapsedTick`), threshold/decay/window multipliers, and step multipliers while preserving bounded per-trait and per-run caps.
 
 Note on double decay: episodic memory already applies exponential confidence decay (`halfLifeTicks = 600`), and emergence rules apply linear age decay (`decayPerTick`) on top. `decayMultiplier` (`0.1`, `0.25`, `0.5`) and `windowMultiplier` (`4.0`, `2.0`, `1.0`) are calibrated together so sustained meaningful evidence reaches threshold cleanly across every enabled mode. Activation and deactivation steps both scale symmetrically by `stepDeltaMultiplier` (bounded by `<= 0.25` and `maxIntensity`).
 
 Measured results (`tests/v3/learning/native.spec.mjs`, meaningful `discovery` every `60 t`, `2400 t` horizon):
 
-| Mode | First activation tick | Activations | `pathfinder` active intensity | Routine `walk`-only (`1800 t`) |
-| --- | ---: | ---: | ---: | ---: |
-| `disabled` | `null` | `0` | `0.00` | `0` activations |
-| `slow` | `900` (`30.0 s`) | `3` | `0.12` (`0.5×` of standard) | `0` activations |
-| `standard` | `370` (`12.3 s`) | `3` | `0.24` (`1.0×` reference) | `0` activations |
-| `accelerated` | `250` (`8.3 s`) | `3` | `0.32` (capped at `maxIntensity`) | n/a (sandbox mode) |
+| Mode | First activation tick | Activations | `pathfinder` active intensity | Routine `walk`-only (`1800 t`) | Routine `rest`-only (`1800 t`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `disabled` | `null` | `0` | `0.00` | `0` activations | `0` activations |
+| `slow` | `900` (`30.0 s`) | `3` | `0.12` (`0.5×` of standard) | `0` activations | `0` activations |
+| `standard` | `370` (`12.3 s`) | `3` | `0.24` (`1.0×` reference) | `0` activations | `0` activations |
+| `accelerated` | `250` (`8.3 s`) | `3` | `0.32` (capped at `maxIntensity`) | `0` activations | `0` activations |
 
 Backward compatibility: legacy callers (`createAgentLearningState(baseConfig, runId)` and `createEmergenceRuntimeState(DEFAULT_EMERGENCE_REGISTRY)`) that omit `evolutionPacing` retain unpaced rule thresholds so existing acceptance tests (`tests/acceptance/behavior.test.ts`, `packages/core/src/learning/learning.test.ts`) and `content/emergence/registry.json` equality remain intact. V3 callers pass `{ config: { evolutionPacing: 'standard' } }` (or `'disabled' | 'slow' | 'accelerated'`).
 
@@ -66,43 +68,47 @@ Backward compatibility: legacy callers (`createAgentLearningState(baseConfig, ru
 
 | Module | Key improvements |
 | --- | --- |
-| [packages/core/src/evolution/pacing.ts](../../../packages/core/src/evolution/pacing.ts) | Explicit `disabled`, `slow`, `standard`, and `accelerated` profiles; validation; meaningfulness filter; emergence/drift/practice adapters; rate summary helper. |
-| [packages/core/src/learning/action-stats.ts](../../../packages/core/src/learning/action-stats.ts) | Preserves `getActionValueEstimate` contract; adds `computeContextSimilarity`, `getContextualActionValueEstimate` (`context` → `similarContext` → `familyTransfer` → `actionAggregate` → `prior`), and `computeContextFailurePressure`. Opposite blockage conditions (`clear` vs `blocked`) return similarity `0` so they never bleed together. |
-| [packages/core/src/learning/strategy-memory.ts](../../../packages/core/src/learning/strategy-memory.ts) | Independent bounded successful (`48`, hard cap `256`) and unsuccessful (`48`, hard cap `256`) buckets with deterministic utility-recency eviction; problem signature extraction; cross-problem transfer (`recommended` + `avoid`); transient vs. persistent failure backoff; context-change, staleness, and evidence-driven reconsideration/invalidation; strict prototype-safe JSON restore. |
-| [packages/core/src/learning/evidence-ingestion.ts](../../../packages/core/src/learning/evidence-ingestion.ts) | Observation-only evidence ingestion rejecting future ticks, stale evidence, self-reports, excessive hops (`> maxHops`), and non-finite/out-of-range confidences; source/trust/`0.85^hops` weighting; bounded FIFO deduplication ring (`256`, hard cap `1024`) and provenance tail (`64`, hard cap `256`). |
+| [packages/core/src/evolution/pacing.ts](../../../packages/core/src/evolution/pacing.ts) | Explicit `disabled`, `slow`, `standard`, and `accelerated` profiles; validation rejecting `requireMeaningfulEvidence: false`; mandatory meaningfulness filter across all enabled modes; emergence/drift/practice adapters; rate summary helper. |
+| [packages/core/src/learning/action-stats.ts](../../../packages/core/src/learning/action-stats.ts) | Preserves `getActionValueEstimate` contract; adds `computeContextSimilarity`, `getContextualActionValueEstimate` (`context` → `similarContext` → `familyTransfer` → non-opposing `actionAggregate` → `prior`), and `computeContextFailurePressure`. Opposite blockage conditions (`clear` vs `blocked`) return similarity `0` and are excluded from contextual aggregate fallback so they never bleed together. |
+| [packages/core/src/learning/strategy-memory.ts](../../../packages/core/src/learning/strategy-memory.ts) | Independent bounded successful (`48`, hard cap `256`) and unsuccessful (`48`, hard cap `256`) buckets with deterministic utility-recency eviction; problem signature extraction; cross-problem transfer (`recommended` + `avoid`); transient vs. persistent failure backoff; context-change, staleness, and subject-scoped evidence invalidation (preventing generic tag bleed across distinct subjects); strict prototype-safe JSON restore validating config, enums, tags, and evidence IDs. |
+| [packages/core/src/learning/evidence-ingestion.ts](../../../packages/core/src/learning/evidence-ingestion.ts) | Observation-only evidence ingestion rejecting future ticks, stale evidence, self-reports, excessive hops (`> maxHops`), and non-finite/out-of-range confidences; source/trust/`0.85^hops` weighting; bounded FIFO deduplication ring (`256`, hard cap `1024`) and provenance tail (`64`, hard cap `256`); strict restore validation for config, `dedupKeys`, and `invalidationReason`. |
 | [packages/core/src/learning/practice-and-drift.ts](../../../packages/core/src/learning/practice-and-drift.ts) | Applies pacing modes (`disabled` blocks gains and drift); adds bounded cross-cycle `consumedEpisodeIds` ring (cap `256`, hard cap `1024`) on trait drift so applied episodes cannot be re-submitted after buffer flush; exposes `getCapabilityPracticeSummary`. |
 | [packages/core/src/learning/emergence-runtime.ts](../../../packages/core/src/learning/emergence-runtime.ts) | Enforces pacing modes, `minElapsedTick`, structural meaningful-evidence filtering, fresh-evidence gating on both reinforcement and post-deactivation re-activation, and deterministic bounding of `consumedEpisodeIds` (`512`, evicting expired IDs first). |
 | [packages/core/src/memory/episodic/store.ts](../../../packages/core/src/memory/episodic/store.ts) | Adds `queryRelatedEpisodes` for deterministic overlap-ranked retrieval across actions/contexts/tags; hardens `restoreEpisodicMemory` against invalid/missing episode IDs and `__proto__` keys. |
-| [packages/core/src/learning/store.ts](../../../packages/core/src/learning/store.ts) | Integrates `evolutionPacing`, `strategyMemory`, and `evidenceIngestion`; exposes `ingestObservedEvidence` and `getActionRecommendation`; distinguishes `originalTemplate`, `temporaryState`, learned preferences (`actionStats`, `strategyMemory`), capabilities (`practice`), and emergent characteristics (`emergence`, `traitChanges`, `traitDrift`) on `AgentLearningSnapshot`; keeps legacy V1 serialized payloads restorable while persisting all V3 fields on continuation; resets every accumulated change on `restartAgentLearning` with `baseConfig` preserved by reference. |
+| [packages/core/src/learning/store.ts](../../../packages/core/src/learning/store.ts) | Integrates `evolutionPacing`, `strategyMemory`, and `evidenceIngestion`; gates `traitEvidence` drift input with `isEpisodeMeaningfulForPacing`; exposes `ingestObservedEvidence` and `getActionRecommendation`; distinguishes `originalTemplate`, `temporaryState`, learned preferences (`actionStats`, `strategyMemory`), capabilities (`practice`), and emergent characteristics (`emergence`, `traitChanges`, `traitDrift`) on `AgentLearningSnapshot`; preserves explicit `evolutionPacing: null` on serialized continuations even if caller supplies a mode override while persisting all V3 fields on continuation; resets every accumulated change on `restartAgentLearning` with `baseConfig` preserved by reference. |
 | [packages/core/src/learning/policies/](../../../packages/core/src/learning/policies/index.ts) | Adds `interface.ts` (`DecisionPolicy`, `PolicyRegistry`, `createBoundedPolicyHistory`, `createHeuristicPolicy`, `createLearnedPolicy`, `createPolicyRegistry`); adds `maxHistoryEntries: 512` and `maxRegisteredPolicies: 16` to `POLICY_LIMITS`; preserves offline heuristic default (`toHook() === undefined`, zero artifacts, zero RNG draws); adds optional deterministic `evictionPolicy: 'dropNew' | 'leastVisitedOldest'` to `trainTabularQPolicy` with checksum-verified `statesEvicted` / `evictionPolicy` metadata. |
 
-## 4. Recommended Lead integration patch (outside this task's write scope)
+## 4. Required Lead integration patch & write-scope blockers
 
-`packages/core/src/simulation/**` and `packages/core/src/decision/kernel.ts` are Lead-owned and were left untouched:
+The following files are outside this task's write scope (`packages/**/learning/**`, `packages/**/memory/**`, `packages/**/evolution/**`, `packages/**/policies/**`, `packages/**/learning.ts`, `packages/**/memory.ts`, `packages/**/evolution.ts`, `tests/v3/learning/**`, `docs/v3/milestones/learning.md`) and were left untouched:
 
-1. **`simulation/model.ts:110`**: pass `evolutionPacing: config.runtime?.v3?.experiments?.evolution ? 'standard' : 'disabled'` (or an explicit pacing option once added to `RunOptionsSchema`) into `createAgentLearningState`.
-2. **`simulation/subsystems.ts:253` & `:240`**: stop tagging non-adaptive `walk` dispatch episodes with `['route', 'solo']` and only emit `exploration`/`route` tags on real discovery events; keep routine pacing `rest` lower salience (`<= 0.5`) so only recovery after setbacks feeds `resilient`/`cautious`.
-3. **`decision/kernel.ts:527`**: optionally read `getActionRecommendation` / `getContextualActionValueEstimate` in adaptive mode so agents transfer proven strategies and respect transient failure reconsideration cleanly.
+1. **`packages/core/src/simulation/model.ts:110` & `tests/acceptance/behavior.test.ts:27` (blocks defaulting new simulations to `standard` pacing)**:
+   - `model.ts:110` calls `createAgentLearningState(personalityConfig, runId, ...)` without `evolutionPacing`, so new simulations inherit `evolutionPacing: null` (legacy unpaced).
+   - Flipping `createAgentLearningState`'s omitted-option default to `'standard'` inside `store.ts` alone would fail out-of-scope `tests/acceptance/behavior.test.ts:27` (executed by `node scripts/v3/verify.mjs unit`), which omits `evolutionPacing` and asserts `pathfinder` activates after 5 discoveries at tick `125` (whereas `standard` requires `minElapsedTick: 360`, `minEpisodeCount: 7`, `minSpanTicks: 180`).
+   - Required wider-scope fix: pass `evolutionPacing: 'standard'` (or the selected mode from `RunOptions`/`V3Options` once added to `packages/schema/src/v3/options.ts`) in `simulation/model.ts:110`, and/or migrate `tests/acceptance/behavior.test.ts:27` and `packages/core/src/learning/learning.test.ts:605` to either test `standard` pacing or explicitly opt into legacy unpaced mode.
+2. **`packages/core/src/simulation/subsystems.ts:253` & `:240`**: stop tagging non-adaptive `walk` dispatch episodes with `['route', 'solo']` and only emit `exploration`/`route` tags on real discovery events; keep routine pacing `rest` lower salience (`<= 0.5`).
+3. **`packages/core/src/decision/kernel.ts:527` (blocks adaptive decision integration)**:
+   - `kernel.ts` currently calls `getActionValueEstimate` rather than `getContextualActionValueEstimate` / `getActionRecommendation`.
+   - Required wider-scope fix: wire `getActionRecommendation` (which already supports both `target:<k>|energy:<b>` and `adaptation.ts` positional `<k>|<b>` formats) into adaptive action selection so related successful strategies transfer and failed strategies respect backoff/reconsideration after fresh evidence while preserving the offline heuristic default.
 4. **`apps/web/src/worker/policy.worker.ts`**: adopt `createPolicyRegistry` / `createLearnedPolicy` once the policy worker protocol is completed.
 
 ## 5. Verification status
 
-### Executed in this environment (Linux x64, Node `v26.14.0`, no `node_modules`)
+### Executed in this environment (Linux x64, Node `v26.14.0`)
 
-- `node --experimental-strip-types --test tests/v3/learning/native.spec.mjs tests/v3/contracts/native.spec.mjs packages/core/src/decision/adaptation.spec.mjs tests/core/primitives.spec.mjs tests/acceptance/native.mjs` — **38/38 passed** (after fixing the artifact-spread checksum in `native.spec.mjs`; re-run confirmed below):
-  - Covers `disabled`/`slow`/`standard`/`accelerated` pacing & relative rates (`0`, `0.5`, `1.0`, `1.5`)
-  - Reproduces baseline unpaced rapid `walk`-only evolution (`61 t`, `2` traits, `5` activations, `0.400` delta) and confirms `disabled`/`slow`/`standard` suppress it over `1800 t`
+- `node --experimental-strip-types --test tests/v3/learning/native.spec.mjs tests/v3/contracts/native.spec.mjs packages/core/src/decision/adaptation.spec.mjs tests/core/primitives.spec.mjs tests/acceptance/native.mjs` — **38/38 passed**:
+  - Covers `disabled`/`slow`/`standard`/`accelerated` pacing & relative rates (`0`, `0.5`, `1.0`, `1.5`), and verifies `requireMeaningfulEvidence: false` is rejected across modes
+  - Reproduces baseline unpaced rapid `walk`-only evolution (`61 t`, `2` traits, `5` activations, `0.400` delta) and confirms `disabled`, `slow`, `standard`, AND `accelerated` suppress both routine `walk`-only and routine `rest`-only loops over `1800 t`
+  - Confirms routine low-value `rest` episodes with `traitEvidence` are gated out under `accelerated` pacing
   - Consumed-episode re-activation prevention & bounded `consumedEpisodeIds`
-  - Contextual similarity/family transfer with `clear` vs `blocked` isolation (`0` similarity)
-  - Strategy memory independent bucket caps, deterministic eviction, failure backoff, context-change & evidence invalidation, transfer recommendations, and tamper-rejecting round-trip restore
-  - Evidence ingestion reliability/trust/hop weighting, future/self/max-hop/duplicate rejection, and bounded FIFO rings
+  - Contextual similarity/family transfer across both key-value and positional context key formats, with `clear` vs `blocked` isolation (`0` similarity and non-opposing contextual aggregate fallback)
+  - Strategy memory independent bucket caps, deterministic eviction, failure backoff, context-change & subject-scoped evidence invalidation, transfer recommendations, and tamper-rejecting round-trip restore
+  - Evidence ingestion reliability/trust/hop weighting, future/self/max-hop/duplicate rejection, bounded FIFO rings, and strict restore validation
   - Practice pacing & trait drift cross-cycle duplicate prevention
-  - Bounded policy history, non-evictable offline heuristic default, shared `DecisionPolicy` interface, and `AgentLearningState` end-to-end continuation vs restart & legacy V1 restore
-- `stripTypeScriptTypes(..., { mode: 'strip' })` passed cleanly for all 18 created/modified `.ts` files.
-- Static hygiene scan confirmed zero `any`, zero `Math.random`/`Date.now`/`performance.now`, and zero `.ts` relative import specifiers inside `packages/core/src/`.
+  - Bounded policy history, non-evictable offline heuristic default, shared `DecisionPolicy` interface, and `AgentLearningState` end-to-end continuation vs restart & legacy V1 / explicit `evolutionPacing: null` restore
+- `node scripts/v3/verify.mjs static` — **passed** (`oxlint`: 0 warnings/0 errors on 433 files; `tsc -b`: exit 0; `tsc --noEmit ... scripts/v3/browser.config.ts`: exit 0).
+- `node scripts/v3/verify.mjs targeted tests/v3/learning/learning.test.ts packages/core/src/learning/learning.test.ts packages/core/src/memory/episodic/episodic.test.ts tests/policy/tabular-q.test.ts tests/policy/evaluation.test.ts tests/acceptance/behavior.test.ts packages/core/src/simulation/core.test.ts packages/core/src/simulation/subsystems.test.ts` — **8/8 files, 65/65 tests passed**.
 
-### Pending verifier run (requires installed `node_modules` / Zod / Vitest / `tsc` / `oxlint`)
+### Full verifier suite (run after wider-scope integration if desired)
 
-- `pnpm lint`
-- `pnpm typecheck`
-- `node scripts/v3/verify.mjs targeted tests/v3/learning/learning.test.ts packages/core/src/learning/learning.test.ts packages/core/src/memory/episodic/episodic.test.ts tests/policy/tabular-q.test.ts tests/policy/evaluation.test.ts tests/acceptance/behavior.test.ts packages/core/src/simulation/core.test.ts packages/core/src/simulation/subsystems.test.ts`
+- `node scripts/v3/verify.mjs unit` (not run here; builds web bundle and runs the full Vitest suite)

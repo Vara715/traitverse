@@ -638,7 +638,59 @@ export function getContextualActionValueEstimate(
     })
   }
 
-  const aggregate = getActionAggregateStats(state, actionId, safeTick)
+  const aggregate = targetSig !== null && targetSig.blocked !== null
+    ? (() => {
+        let contextCount = 0
+        let totalCount = 0
+        let successCount = 0
+        let failureCount = 0
+        let weightedValue = 0
+        let weightedMean = 0
+        let weightedUncertainty = 0
+        let lastTick = 0
+        for (const entry of state.contexts.values()) {
+          if (entry.actionId !== actionId) continue
+          const entrySig = extractProblemSignature({ actionId: entry.actionId, contextKey: entry.contextKey })
+          if (entrySig.blocked !== null && entrySig.blocked !== targetSig.blocked) continue
+          contextCount += 1
+          totalCount += entry.count
+          successCount += entry.successCount
+          failureCount += entry.failureCount
+          weightedValue += entry.estimatedValue * entry.count
+          weightedMean += entry.meanReward * entry.count
+          const entryUncertainty = computeActionUncertainty(
+            entry.count,
+            entry.variance,
+            Math.max(0, safeTick - entry.lastTick),
+            state.config,
+          )
+          weightedUncertainty += entryUncertainty * entry.count
+          if (entry.lastTick > lastTick) lastTick = entry.lastTick
+        }
+        if (totalCount === 0) return null
+        return Object.freeze({
+          actionId,
+          contextCount,
+          totalCount,
+          successCount,
+          failureCount,
+          estimatedValue: clamp(
+            normalizeZero(weightedValue / totalCount),
+            state.config.rewardMin,
+            state.config.rewardMax,
+            'actionAggregate.estimatedValue',
+          ),
+          meanReward: clamp(
+            normalizeZero(weightedMean / totalCount),
+            state.config.rewardMin,
+            state.config.rewardMax,
+            'actionAggregate.meanReward',
+          ),
+          uncertainty: clampUnit(normalizeZero(weightedUncertainty / totalCount), 'actionAggregate.uncertainty'),
+          lastTick,
+        })
+      })()
+    : getActionAggregateStats(state, actionId, safeTick)
   if (aggregate) {
     return Object.freeze({
       actionId,

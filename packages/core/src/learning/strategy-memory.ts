@@ -229,6 +229,15 @@ const VALID_FAMILIES = new Set<string>([
 ])
 const VALID_OUTCOME_CLASSES = new Set<string>(['successful', 'unsuccessful', 'mixed'])
 const VALID_RECONSIDER_STATUS = new Set<string>(['available', 'backoff', 'reconsiderReady'])
+const VALID_INVALIDATION_REASONS = new Set<string>([
+  'contextChanged',
+  'newEvidence',
+  'obstacleCleared',
+  'stateChanged',
+  'energyRecovered',
+  'cooldownExpired',
+  'failureStale',
+])
 const VALID_ENERGY = new Set<string>(['low', 'medium', 'high'])
 const TRANSIENT_FAILURE_REASONS = new Set<string>([
   'stuck',
@@ -984,6 +993,14 @@ export function invalidateFailedStrategiesForEvidence(
       (tagSet !== null && tagSet.size > 0)
     if (!hasFilter) continue
 
+    if (
+      input.subjectId !== undefined &&
+      record.subjectId !== null &&
+      record.subjectId !== input.subjectId
+    ) {
+      continue
+    }
+
     const matches =
       (input.actionId !== undefined && record.actionId === input.actionId) ||
       (input.actionFamily !== undefined && record.actionFamily === input.actionFamily) ||
@@ -1194,6 +1211,9 @@ export function restoreStrategyMemory(data: unknown): StrategyMemoryState {
   if (!isPlainObject(data) || data['kind'] !== 'strategyMemory' || data['version'] !== 1) {
     throw new Error('Unsupported serialized strategy memory format')
   }
+  if (data['config'] !== undefined && !isPlainObject(data['config'])) {
+    throw new RangeError('Invalid serialized strategy memory config')
+  }
   const config = defaultStrategyMemoryConfig(data['config'] as Partial<StrategyMemoryConfig>)
   const rawList = data['strategies']
   if (!Array.isArray(rawList) || rawList.length > config.maxTotalStrategies) {
@@ -1250,21 +1270,49 @@ export function restoreStrategyMemory(data: unknown): StrategyMemoryState {
       throw new RangeError(`Serialized strategy evidenceEpisodeIds exceed limit: ${strategyKey}`)
     }
 
+    if (raw['subjectId'] !== null && typeof raw['subjectId'] !== 'string') {
+      throw new RangeError(`Invalid serialized strategy subjectId: ${strategyKey}`)
+    }
+    const rawEnergy = rawSig['energyBucket']
+    if (rawEnergy !== null && (typeof rawEnergy !== 'string' || !VALID_ENERGY.has(rawEnergy))) {
+      throw new RangeError(`Invalid serialized strategy energyBucket: ${strategyKey}`)
+    }
+    const rawInvalidationReason = rawRec['lastInvalidationReason']
+    if (
+      rawInvalidationReason !== null &&
+      (typeof rawInvalidationReason !== 'string' || !VALID_INVALIDATION_REASONS.has(rawInvalidationReason))
+    ) {
+      throw new RangeError(`Invalid serialized strategy lastInvalidationReason: ${strategyKey}`)
+    }
+    if (!Array.isArray(rawSig['tags']) || rawSig['tags'].length > STRATEGY_MEMORY_LIMITS.hardMaxTagsPerSignature) {
+      throw new RangeError(`Invalid serialized strategy tags: ${strategyKey}`)
+    }
+    for (const tag of rawSig['tags']) {
+      if (typeof tag !== 'string' || tag.length > 32) {
+        throw new RangeError(`Invalid serialized strategy tag entry: ${strategyKey}`)
+      }
+    }
+    for (const epId of rawEvidence) {
+      if (typeof epId !== 'string' || epId.length === 0 || epId.length > 128) {
+        throw new RangeError(`Invalid serialized strategy evidenceEpisodeId: ${strategyKey}`)
+      }
+    }
+
     const record: StrategyRecord = Object.freeze({
       strategyKey,
       actionId,
       actionFamily: actionFamily as StrategyActionFamily,
       contextKey,
-      subjectId: raw['subjectId'] === null ? null : String(raw['subjectId']),
+      subjectId: raw['subjectId'] === null ? null : raw['subjectId'],
       signature: Object.freeze({
         actionFamily: rawSig['actionFamily'] as StrategyActionFamily,
         domain: String(rawSig['domain']),
         targetKind: rawSig['targetKind'] === null ? null : String(rawSig['targetKind']),
-        energyBucket: rawSig['energyBucket'] === null ? null : rawSig['energyBucket'] as 'low' | 'medium' | 'high',
+        energyBucket: rawEnergy === null ? null : rawEnergy as 'low' | 'medium' | 'high',
         crowded: rawSig['crowded'] === null ? null : Boolean(rawSig['crowded']),
         blocked: rawSig['blocked'] === null ? null : Boolean(rawSig['blocked']),
         mode: rawSig['mode'] === null ? null : String(rawSig['mode']),
-        tags: Object.freeze(Array.isArray(rawSig['tags']) ? rawSig['tags'].slice(0, 8).map(String) : []),
+        tags: Object.freeze(rawSig['tags'].slice(0, STRATEGY_MEMORY_LIMITS.hardMaxTagsPerSignature) as string[]),
       }),
       outcomeClass: outcomeClass as StrategyOutcomeClass,
       attempts: assertInt(readStrictNumber(raw['attempts'], `strategy.${strategyKey}.attempts`), 1, STRATEGY_MEMORY_LIMITS.maxTick, `strategy.${strategyKey}.attempts`),
@@ -1279,15 +1327,17 @@ export function restoreStrategyMemory(data: unknown): StrategyMemoryState {
       confidence,
       failureReasons: Object.freeze(
         rawReasons.map((item) => {
-          if (!isPlainObject(item)) throw new RangeError('Invalid failure reason entry')
+          if (!isPlainObject(item) || typeof item['reason'] !== 'string') {
+            throw new RangeError('Invalid failure reason entry')
+          }
           return Object.freeze({
-            reason: String(item['reason']).slice(0, STRATEGY_MEMORY_LIMITS.maxReasonLength),
+            reason: item['reason'].slice(0, STRATEGY_MEMORY_LIMITS.maxReasonLength),
             count: assertInt(readStrictNumber(item['count'], 'failureReason.count'), 1, STRATEGY_MEMORY_LIMITS.maxTick, 'failureReason.count'),
             lastTick: assertInt(readStrictNumber(item['lastTick'], 'failureReason.lastTick'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'failureReason.lastTick'),
           })
         }),
       ),
-      evidenceEpisodeIds: Object.freeze(rawEvidence.map(String)),
+      evidenceEpisodeIds: Object.freeze(rawEvidence as string[]),
       firstTick: assertInt(readStrictNumber(raw['firstTick'], `strategy.${strategyKey}.firstTick`), 0, STRATEGY_MEMORY_LIMITS.maxTick, `strategy.${strategyKey}.firstTick`),
       lastTick: assertInt(readStrictNumber(raw['lastTick'], `strategy.${strategyKey}.lastTick`), 0, STRATEGY_MEMORY_LIMITS.maxTick, `strategy.${strategyKey}.lastTick`),
       lastSuccessTick: raw['lastSuccessTick'] === null ? null : assertInt(readStrictNumber(raw['lastSuccessTick'], 'lastSuccessTick'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'lastSuccessTick'),
@@ -1297,7 +1347,7 @@ export function restoreStrategyMemory(data: unknown): StrategyMemoryState {
         blockedUntilTick: rawRec['blockedUntilTick'] === null ? null : assertInt(readStrictNumber(rawRec['blockedUntilTick'], 'blockedUntilTick'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'blockedUntilTick'),
         attemptCountSinceFailure: assertInt(readStrictNumber(rawRec['attemptCountSinceFailure'], 'attemptCountSinceFailure'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'attemptCountSinceFailure'),
         lastInvalidationTick: rawRec['lastInvalidationTick'] === null ? null : assertInt(readStrictNumber(rawRec['lastInvalidationTick'], 'lastInvalidationTick'), 0, STRATEGY_MEMORY_LIMITS.maxTick, 'lastInvalidationTick'),
-        lastInvalidationReason: rawRec['lastInvalidationReason'] === null ? null : rawRec['lastInvalidationReason'] as StrategyInvalidationReason,
+        lastInvalidationReason: rawInvalidationReason === null ? null : rawInvalidationReason as StrategyInvalidationReason,
         lastFailureSignatureKey: rawRec['lastFailureSignatureKey'] === null ? null : String(rawRec['lastFailureSignatureKey']),
         persistentFailure: Boolean(rawRec['persistentFailure']),
       }),

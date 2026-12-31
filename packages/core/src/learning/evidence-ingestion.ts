@@ -147,6 +147,13 @@ const VALID_EVENTS = new Set<string>([
   'energyRecovered',
   'discovery',
 ])
+const VALID_INVALIDATION_REASONS = new Set<string>([
+  'contextChanged',
+  'newEvidence',
+  'obstacleCleared',
+  'stateChanged',
+  'energyRecovered',
+])
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function normalizeZero(value: number): number {
@@ -449,12 +456,20 @@ export function restoreEvidenceIngestion(data: unknown): EvidenceIngestionState 
   if (!isPlainObject(data) || data['kind'] !== 'evidenceIngestion' || data['version'] !== 1) {
     throw new Error('Unsupported serialized evidence ingestion state format')
   }
+  if (data['config'] !== undefined && !isPlainObject(data['config'])) {
+    throw new RangeError('Invalid serialized evidenceIngestion config')
+  }
   const config = defaultEvidenceIngestionConfig(data['config'] as Partial<EvidenceIngestionConfig>)
   const rawDedup = data['dedupKeys']
   if (!Array.isArray(rawDedup) || rawDedup.length > config.maxDedupKeys) {
     throw new RangeError('Serialized evidenceIngestion dedupKeys exceed limit')
   }
-  const dedupKeys = rawDedup.map(String)
+  for (const key of rawDedup) {
+    if (typeof key !== 'string' || key.length === 0 || key.length > 256) {
+      throw new RangeError('Invalid serialized evidenceIngestion dedupKey entry')
+    }
+  }
+  const dedupKeys = rawDedup as string[]
   const dedupSet = new Set(dedupKeys)
   const rawProv = data['provenance']
   if (!Array.isArray(rawProv) || rawProv.length > config.maxProvenanceEntries) {
@@ -467,8 +482,18 @@ export function restoreEvidenceIngestion(data: unknown): EvidenceIngestionState 
     if (!VALID_SOURCES.has(source) || !VALID_EVENTS.has(eventType)) {
       throw new RangeError('Invalid serialized evidence source or eventType')
     }
+    const invalidationReason = item['invalidationReason']
+    if (
+      invalidationReason !== null &&
+      (typeof invalidationReason !== 'string' || !VALID_INVALIDATION_REASONS.has(invalidationReason))
+    ) {
+      throw new RangeError('Invalid serialized evidence invalidationReason')
+    }
+    if (typeof item['dedupKey'] !== 'string' || item['dedupKey'].length === 0 || item['dedupKey'].length > 256) {
+      throw new RangeError('Invalid serialized evidence dedupKey')
+    }
     return Object.freeze({
-      dedupKey: String(item['dedupKey']),
+      dedupKey: item['dedupKey'],
       tick: assertInt(readStrictNumber(item['tick'], 'evidence.tick'), 0, EVIDENCE_INGESTION_LIMITS.maxTick, 'evidence.tick'),
       observedTick: assertInt(readStrictNumber(item['observedTick'], 'evidence.observedTick'), 0, EVIDENCE_INGESTION_LIMITS.maxTick, 'evidence.observedTick'),
       source: source as EvidenceSourceKind,
@@ -481,9 +506,9 @@ export function restoreEvidenceIngestion(data: unknown): EvidenceIngestionState 
       rawConfidence: clamp(readStrictNumber(item['rawConfidence'], 'evidence.rawConfidence'), 0, 1),
       effectiveConfidence: clamp(readStrictNumber(item['effectiveConfidence'], 'evidence.effectiveConfidence'), 0, 1),
       shouldInvalidateFailures: Boolean(item['shouldInvalidateFailures']),
-      invalidationReason: item['invalidationReason'] === null
+      invalidationReason: invalidationReason === null
         ? null
-        : String(item['invalidationReason']) as IngestedEvidenceRecord['invalidationReason'],
+        : invalidationReason as IngestedEvidenceRecord['invalidationReason'],
       detail: String(item['detail'] ?? '').slice(0, EVIDENCE_INGESTION_LIMITS.maxDetailLength),
     })
   })

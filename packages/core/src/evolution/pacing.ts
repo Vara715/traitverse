@@ -6,7 +6,7 @@
  * - `disabled` (`0.0x`): blocks emergent trait progression, trait drift, and practice gains.
  * - `slow` (`0.5x`): long warmup (900 ticks / 30 s), higher evidence/span/cooldown gates, halved step deltas.
  * - `standard` (`1.0x`): calibrated to prevent rapid short-run evolution (360 ticks / 12 s warmup) while allowing sustained meaningful evidence to progress.
- * - `accelerated` (`1.5x`): faster sandbox experimentation (60 ticks / 2 s warmup, 1.5x step deltas) while keeping hard per-trait and per-run caps intact.
+ * - `accelerated` (`1.5x`): faster sandbox experimentation (60 ticks / 2 s warmup, 1.5x step deltas) while keeping meaningful-evidence filtering and hard per-trait/per-run caps intact.
  *
  * Zero Node or browser globals; pure deterministic ES2022.
  */
@@ -290,11 +290,11 @@ export const EVOLUTION_PACING_PROFILES: Readonly<Record<EvolutionPacingMode, Evo
       practiceRateMultiplier: 1.5,
       practiceStepMultiplier: 1.5,
       practiceCooldownMultiplier: 0.5,
-      requireMeaningfulEvidence: false,
-      minActionOutcomeRewardAbs: 0.05,
-      minRestRewardAbs: 0.05,
-      minRoutineSalience: 0.2,
-      description: '1.5x sandbox rate: 60-tick (2s) warmup, baseline evidence gates, 1.5x steps, bounded caps preserved.',
+      requireMeaningfulEvidence: true,
+      minActionOutcomeRewardAbs: 0.25,
+      minRestRewardAbs: 0.35,
+      minRoutineSalience: 0.65,
+      description: '1.5x sandbox rate: 60-tick (2s) warmup, mandatory meaningful-evidence filtering, baseline evidence gates, 1.5x steps, bounded caps preserved.',
     }),
   })
 
@@ -334,6 +334,11 @@ export function resolveEvolutionPacingConfig(
     if (typeof input.requireMeaningfulEvidence !== 'boolean') {
       throw new RangeError('evolutionPacing.requireMeaningfulEvidence must be a boolean')
     }
+    if (!input.requireMeaningfulEvidence) {
+      throw new RangeError(
+        'evolutionPacing.requireMeaningfulEvidence cannot be disabled; meaningful evidence is mandatory across enabled modes',
+      )
+    }
     resolved.requireMeaningfulEvidence = input.requireMeaningfulEvidence
   }
   return Object.freeze(resolved)
@@ -360,7 +365,7 @@ export function getEvolutionPacingProfile(
 /**
  * Determine whether an episode represents meaningful experience for evolution progression
  * under the active pacing profile. Prevents routine low-salience movement or idle rest
- * loops from driving rapid emergent trait progression in `slow` and `standard` pacing.
+ * loops from driving rapid emergent trait progression across all enabled pacing modes.
  */
 export function isEpisodeMeaningfulForPacing(
   episode: PacingEpisodeLike,
