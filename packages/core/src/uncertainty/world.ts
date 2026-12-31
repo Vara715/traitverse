@@ -31,7 +31,7 @@ export const sampleUncertainty: FeaturePorts['uncertainty'] = ({ options }, { st
 }
 
 function capabilities(run: Run, actor: Actor) {
-  return run.config.runtime?.adaptive
+  return run.config.runtime?.adaptive || run.features?.learningEnabled
     ? getEffectiveCapabilities(actor.personalityConfig.capabilities, actor.learning.practice).values
     : actor.abilities
 }
@@ -39,10 +39,10 @@ function capabilities(run: Run, actor: Actor) {
 function sight(run: Run, actor: Actor) {
   const { width, height } = run.config.scenario
   const sensor = defaultSensorConfig(actor.radius)
-  const range = sensor.range * (0.5 + capabilities(run, actor).perceptionRange)
+  const range = sensor.range * (0.5 + capabilities(run, actor).perceptionRange) * actor.sightScale
   const frame = perceiveWorld({ id: actor.id, position: actor.position, radius: actor.radius,
     heading: headingFromVelocity(actor.velocity) },
-  { width, height, objects: [...run.objects.values()], agents: run.actors }, run.tick + 1, { ...sensor, range })
+  { width, height, objects: [...run.objects.values()], agents: run.actors }, run.tick, { ...sensor, range })
   return frame.objects.map(row => row.object)
 }
 
@@ -70,7 +70,7 @@ function canUseFocus(run: Run) {
 function canInteract(run: Run, actor: Actor, target: WorldObject, seen: readonly WorldObject[]) {
   if (!overlapsObject(actor.position, actor.radius, target) ||
       (actor.remaining > 1 && !actor.lastAction?.interruptible)) return false
-  const tick = run.tick + 1
+  const tick = run.tick
   const proposed = { ...target, active: true }
   const known = new Map(seen.map(o => [o.id, o]))
   known.set(target.id, proposed)
@@ -124,20 +124,10 @@ export class UncertaintyWorld {
 
   get objects() { return this.run.objects }
 
-  protectExits() {
+  obstructsExit(object: WorldObject) {
     const reserved = this.reservation
-    if (!reserved) return
-    if (this.objects.get(reserved.barrier.id) !== reserved.barrier) {
-      this.reservation = null
-      return
-    }
-    const radius = this.run.actors[0]!.radius
-    this.run.pending = this.run.pending.filter(({ command, sequence }) => {
-      if (command.type !== 'addObject' ||
-          !reserved.exits.some(p => obstructsReservedExit(p, radius, reserved.barrier, command.object))) return true
-      this.run.reject(sequence, 'Object obstructs a temporary barrier exit')
-      return false
-    })
+    return reserved && this.objects.get(reserved.barrier.id) === reserved.barrier &&
+      reserved.exits.some(p => obstructsReservedExit(p, this.run.actors[0]!.radius, reserved.barrier, object))
   }
 
   candidates(round: number): Candidate[] {
@@ -174,7 +164,7 @@ export class UncertaintyWorld {
   draw(id: AgentId) {
     const actor = this.run.actors.find(a => a.id === id)!
     const draw = actor.streams.get('world').next()
-    this.run.features!.invoke('uncertainty', sampleUncertainty, this.run.tick + 1, id, { stream: 'world', draw })
+    this.run.features!.invoke('uncertainty', sampleUncertainty, this.run.tick, id, { stream: 'world', draw })
     return draw
   }
 

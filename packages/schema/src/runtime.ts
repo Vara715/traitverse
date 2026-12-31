@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { parseBoundary } from './boundary'
-import { FeatureSnapshotSchema, UtilityFactorsSchema } from './v3/views'
+import { DecisionInfluencesSchema, FeatureSnapshotSchema, UtilityFactorsSchema } from './v3/views'
 import { ObjectKindSchema, WorldObjectSchema } from '@traitverse/schema/content'
 import { AgentIdSchema, ContentIdSchema, ExtentSchema, LIMITS, ObjectIdSchema, PointSchema, RunIdSchema,
   TickSchema, UnitSchema, issue, uniqueIds } from '@traitverse/schema/shared'
@@ -28,7 +28,7 @@ export type Observation = z.infer<typeof ObservationSchema>
 
 const feasible = z.object({
   feasible: z.literal(true), actionId: ContentIdSchema, utility: z.number().finite().min(-16).max(16),
-  factors: UtilityFactorsSchema,
+  factors: UtilityFactorsSchema, influences: DecisionInfluencesSchema.optional(),
 }).strict()
 export const DecisionRecordSchema = z.object({
   tick: TickSchema, agentId: AgentIdSchema, observations: z.array(ObservationSchema).max(LIMITS.observations),
@@ -84,6 +84,10 @@ const snapshotView = z.object({
     if (snapshot.v3.agents.length !== ids.size || snapshot.v3.agents.some(a => !ids.has(a.agentId))) {
       issue(ctx, ['v3', 'agents'], 'Feature roster must match snapshot')
     }
+    const active = snapshot.v3.uncertainty?.active
+    if (active && (snapshot.status === 'ended' || active.startTick > snapshot.tick || active.expiresAt <= snapshot.tick)) {
+      issue(ctx, ['v3', 'uncertainty'], 'Disturbance outside its active window')
+    }
     snapshot.v3.agents.forEach((a, i) => {
       if (a.knowledge?.some(k => k.receivedTick > snapshot.tick)) issue(ctx, ['v3', 'agents', i], 'Future report')
     })
@@ -111,5 +115,10 @@ export const parseSnapshot = (input: unknown): Snapshot => parseBoundary(Snapsho
 export function legacySnapshot(input: unknown): Snapshot {
   const snapshot = parseSnapshot(input)
   delete snapshot.v3
+  for (const agent of snapshot.agents) {
+    for (const option of agent.lastDecision?.alternatives ?? []) {
+      if (option.feasible) delete option.influences
+    }
+  }
   return snapshot
 }

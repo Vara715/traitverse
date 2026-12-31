@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AgentIdSchema, ContentIdSchema as id, LIMITS, ObjectIdSchema, RunIdSchema,
   SignedSchema, TickSchema, UnitSchema, integer, issue, uniqueIds } from '../shared'
 import { ActionKnowledgeSchema, TraitValuesSchema, TransientStateSchema } from './options'
+import { UncertaintyKindSchema } from './world'
 import { STREAM_NAMES, V3_LIMITS, V3_VERSION } from './keys'
 
 export const UtilityFactorsSchema = z.object({
@@ -15,18 +16,35 @@ export const SocialKnowledgeSchema = z.object({
 }).strict().refine(row => row.observedTick <= row.receivedTick, 'Report precedes observation')
 export type SocialKnowledge = z.infer<typeof SocialKnowledgeSchema>
 
+// Sub-contributions already included in the nine compatibility factors.
+export const DecisionInfluencesSchema = z.object({
+  personality: SignedSchema, interactions: SignedSchema, state: SignedSchema,
+  choice: SignedSchema, learned: SignedSchema,
+}).strict()
+
 export const DecisionExplanationSchema = z.object({
   selected: z.object({
     actionId: id, utility: z.number().finite().min(-16).max(16), factors: UtilityFactorsSchema,
+    influences: DecisionInfluencesSchema.optional(),
   }).strict().nullable(),
   observedSubjects: z.array(subject).max(V3_LIMITS.evidence),
   alternativesConsidered: integer(LIMITS.actions),
 }).strict()
 export type DecisionExplanation = z.infer<typeof DecisionExplanationSchema>
 
+const disturbance = z.object({
+  kind: UncertaintyKindSchema, target: ObjectIdSchema, startTick: TickSchema,
+  expiresAt: z.number().int().nonnegative().safe(),
+  category: z.enum(['environmental', 'personal', 'shared']), probability: UnitSchema, draw: UnitSchema,
+  recipients: z.array(AgentIdSchema).max(LIMITS.agents),
+}).strict()
+
 // A separate sequence keeps optional diagnostics out of the V1 event and learning order.
 const change = z.discriminatedUnion('type', [
   z.object({ type: z.literal('uncertaintySampled'), stream: z.enum(STREAM_NAMES), value: UnitSchema }).strict(),
+  disturbance.extend({ type: z.literal('uncertaintyLifecycle'),
+    phase: z.enum(['started', 'expired', 'superseded', 'ended']) }),
+  z.object({ type: z.literal('executionFailed'), actionId: id, probability: UnitSchema, draw: UnitSchema }).strict(),
   z.object({ type: z.literal('traitChanged'), traitId: id, before: UnitSchema, after: UnitSchema,
     cause: z.enum(['drift', 'emergence', 'evolution', 'carryover']) }).strict(),
   z.object({ type: z.literal('stateChanged'), state: TransientStateSchema.keyof(), before: UnitSchema, after: UnitSchema }).strict(),
@@ -52,15 +70,22 @@ export const FeatureEventSchema: z.ZodType<FeatureEvent, z.ZodTypeDef, unknown> 
 
 const agent = z.object({
   agentId: AgentIdSchema, traits: TraitValuesSchema.optional(), transientStates: TransientStateSchema.optional(),
+  strain: z.object({ mentalFatigue: UnitSchema, perceivedUrgency: UnitSchema }).strict().optional(),
   learning: ActionKnowledgeSchema.optional(), knowledge: z.array(SocialKnowledgeSchema).max(V3_LIMITS.knowledge).optional(),
 }).strict()
 export type FeatureAgentView = z.infer<typeof agent>
 const view = z.object({
   version: z.literal(V3_VERSION), agents: z.array(agent).min(2).max(LIMITS.agents),
+  uncertainty: z.object({ lifecycleChecksum: z.string().regex(/^[0-9a-f]{8}$/),
+    active: disturbance.extend({ agentId: AgentIdSchema }).nullable() }).strict().optional(),
   history: z.array(FeatureEventSchema).max(V3_LIMITS.history),
 }).strict().superRefine((value, ctx) => {
   uniqueIds(value.agents.map(a => a.agentId), ctx, ['agents'], 'agentId')
   const roster = new Set<string>(value.agents.map(a => a.agentId))
+  const active = value.uncertainty?.active
+  if (active && (!roster.has(active.agentId) || active.recipients.some(id => !roster.has(id)))) {
+    issue(ctx, ['uncertainty', 'active'], 'Unknown uncertainty participant')
+  }
   function checkReport(report: SocialKnowledge, owner: string, path: (string | number)[]) {
     if (owner === report.from || !roster.has(report.from) ||
         (report.subject.startsWith('agent:') && !roster.has(report.subject))) {
@@ -74,6 +99,9 @@ const view = z.object({
     if (!roster.has(entry.agentId)) issue(ctx, ['history', i], 'Unknown agent')
     if (previous && (entry.tick < previous.tick || entry.sequence <= previous.sequence)) {
       issue(ctx, ['history', i], 'Expected ordered feature events')
+    }
+    if (entry.change.type === 'uncertaintyLifecycle' && entry.change.recipients.some(id => !roster.has(id))) {
+      issue(ctx, ['history', i], 'Unknown uncertainty recipient')
     }
     if (entry.change.type === 'decisionExplained' && entry.change.explanation.observedSubjects.some(
       subject => subject.startsWith('agent:') && !roster.has(subject))) {
